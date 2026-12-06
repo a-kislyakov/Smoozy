@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smoozy · SSH keys on All servers</title>
+  <link rel="stylesheet" href="../../../App/Desktop%20app%20and%20delivery/web/the-drawing.css">
+  <style>
+    body { overflow: auto; min-height: 100%; height: auto; }
+    button, select, input { font: inherit; }
+    button { cursor: default; }
+    button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .preview-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+      padding: 9px max(16px, calc((100% - 1120px) / 2));
+      background: var(--sunk); border-bottom: 1px solid var(--line); color: var(--ink2);
+    }
+    .preview-controls strong { color: var(--ink); margin-right: auto; }
+    .preview-select { display: flex; align-items: center; gap: 7px; }
+    select, input:not([type="checkbox"]) {
+      min-width: 0; border: 1px solid var(--line); border-radius: var(--r-sm);
+      background: var(--bg); color: var(--ink); padding: 5px 8px;
+    }
+    input:not([type="checkbox"]) { cursor: text; }
+    .preview-window {
+      width: min(1120px, calc(100% - 32px)); margin: 20px auto;
+      border: 1px solid var(--line); border-radius: var(--r-xl);
+      background: var(--bg); overflow: clip; container-type: inline-size;
+    }
+    .preview-window.narrow { width: min(680px, calc(100% - 32px)); }
+    .preview-title {
+      display: flex; align-items: center; gap: 12px; height: var(--title-h);
+      border-bottom: 1px solid var(--line); padding-inline: 14px;
+      background: var(--rail); color: var(--ink2); font-weight: 600;
+    }
+    .preview-lights { display: flex; gap: 7px; }
+    .preview-lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--track); }
+    .preview-layout { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); min-height: 564px; }
+    .preview-rail { background: var(--rail); border-right: 1px solid var(--line); padding: 11px 8px; color: var(--ink2); }
+    .preview-rail small { display: block; padding: 1px 9px 5px; font-size: var(--t-sm); }
+    .preview-rail-row { display: flex; gap: 7px; align-items: center; min-height: 35px; border-radius: var(--r-md); padding: 4px 9px; }
+    .preview-rail-row .preview-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .preview-rail-row[aria-current] { background: var(--sel); color: var(--ink); font-weight: 600; }
+    .preview-rail hr { border: 0; border-top: 1px solid var(--line); margin: 12px 5px; }
+    .preview-icon { width: 15px; height: 15px; flex: none; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+    .preview-pane { display: flex; flex-direction: column; min-width: 0; }
+    .preview-heading {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px 14px;
+      flex-wrap: wrap; padding: 13px var(--gutter); border-bottom: 1px solid var(--line);
+    }
+    .preview-heading h1, .preview-heading h2 { margin: 0; font-size: var(--t-lg); font-weight: 620; }
+    .preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .preview-button, .preview-icon-button {
+      border: 1px solid var(--line); border-radius: var(--r-md); color: var(--ink);
+      background: var(--bg); min-height: 30px; padding: 4px 10px; font-size: var(--t-md);
+      white-space: nowrap;
+    }
+    .preview-button:hover, .preview-icon-button:hover { background: var(--sel); color: var(--ink); }
+    .preview-button.primary { background: var(--accent-solid); color: var(--on-fill); border-color: var(--accent-solid); font-weight: 600; }
+    .preview-button.primary:hover { filter: brightness(1.09); }
+    .preview-icon-button { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; padding: 2px; color: var(--ink2); }
+    .preview-icon-button.quiet { background: transparent; border-color: transparent; }
+    .preview-icon-button.quiet:hover { background: var(--sel); }
+    .preview-server {
+      display: grid; grid-template-columns: 1.15fr .7fr 1.3fr minmax(105px, .75fr);
+      gap: var(--rowgap); padding: 13px var(--gutter); border-bottom: 1px solid var(--soft);
+    }
+    .preview-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .preview-meta { color: var(--ink2); font-size: var(--t-sm); overflow-wrap: anywhere; }
+    .preview-badge { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: var(--r-xs); margin-right: 6px; background: var(--badge, var(--b1)); }
+    .preview-rail-row .preview-badge { margin: 0; }
+    .preview-connection { align-self: start; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 9px; text-align: center; color: var(--ink2); font-size: var(--t-sm); }
+    .preview-connection.connected { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 42%, var(--line)); background: color-mix(in srgb, var(--ok) 9%, var(--bg)); }
+    .preview-empty { padding: 25px var(--gutter); border-bottom: 1px solid var(--line); }
+    .preview-empty p { margin-top: 3px; color: var(--ink2); }
+    .preview-keys { padding-bottom: 24px; }
+    .preview-keys .preview-heading { border-bottom: 0; padding-top: 15px; }
+    .preview-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 10px; padding-inline: var(--gutter);
+    }
+    .preview-card {
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+      position: relative; min-width: 0; min-height: 78px; padding: 9px 10px;
+      border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--sunk);
+    }
+    .preview-card-top { display: flex; gap: 5px; align-items: center; }
+    .preview-card-top .preview-name { flex: 1; }
+    .preview-card .preview-button { min-height: 25px; padding: 2px 8px; }
+    .preview-card .preview-actions { justify-content: space-between; }
+    .preview-card .preview-issue { color: var(--bad); font-size: var(--t-sm); }
+    .preview-demo-status { font-size: var(--t-sm); color: var(--ok); }
+    .preview-more summary { list-style: none; cursor: default; }
+    .preview-more summary::-webkit-details-marker { display: none; }
+    .preview-menu {
+      display: grid; min-width: 148px; padding: 4px; position: absolute;
+      inset: 36px 7px auto auto; z-index: 1; background: var(--bg); border: 1px solid var(--line);
+      border-radius: var(--r-lg); box-shadow: 0 6px 21px var(--shade);
+    }
+    .preview-menu button { text-align: left; border: 0; }
+    .preview-menu button.danger { color: var(--bad); }
+    .preview-foot { margin-top: auto; padding: 7px var(--gutter); color: var(--ink2); background: var(--rail); border-top: 1px solid var(--line); font-size: var(--t-sm); }
+    .preview-dialog {
+      max-height: calc(100% - 36px); width: min(420px, calc(100% - 32px));
+      overflow: auto; border: 1px solid var(--line); border-radius: var(--r-xl);
+      background: var(--bg); color: var(--ink); box-shadow: 0 18px 48px var(--shade); padding: 17px 19px;
+    }
+    .preview-dialog::backdrop { background: var(--shade); }
+    .preview-dialog h2 { font-size: var(--t-xl); margin: 0 0 13px; font-weight: 630; }
+    .preview-form { display: grid; gap: 8px; }
+    .preview-field { display: grid; align-items: center; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; }
+    .preview-field label { color: var(--ink2); }
+    .preview-field input, .preview-field select { width: 100%; }
+    .preview-form-key-actions { margin: 0 0 2px 88px; }
+    .preview-form-key-actions button { min-height: 25px; }
+    .preview-dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin-top: 15px; }
+    .preview-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+    .preview-detail dt { color: var(--ink2); }
+    .preview-detail dd { margin: 0; overflow-wrap: anywhere; }
+    .preview-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 6px; border-bottom: 1px solid var(--line); }
+    @container (max-width: 840px) {
+      .preview-layout { grid-template-columns: 159px minmax(0, 1fr); }
+      .preview-server { grid-template-columns: 1fr 1fr; gap: 5px 12px; }
+    }
+    @container (max-width: 700px) {
+      .preview-layout { grid-template-columns: 49px minmax(0, 1fr); }
+      .preview-rail { padding-inline: 4px; }
+      .preview-rail small, .preview-rail .preview-label { display: none; }
+      .preview-rail-row { justify-content: center; padding: 4px 2px; }
+      .preview-rail-row[aria-current] { flex-direction: column; }
+      .preview-pane { --gutter: 14px; }
+    }
+    @container (max-width: 390px) {
+      .preview-server { grid-template-columns: 1fr; }
+      .preview-connection { justify-self: start; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="example-grid" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></symbol>
+    <symbol id="example-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="example-copy" viewBox="0 0 20 20"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="example-more" viewBox="0 0 20 20"><path d="M4 10h1m4.5 0h1m4.5 0h1"/></symbol>
+    <symbol id="example-queue" viewBox="0 0 20 20"><path d="M3 5h14M3 10h11M3 15h7"/></symbol>
+    <symbol id="example-history" viewBox="0 0 20 20"><path d="M3 10a7 7 0 1 1 2 5M3 5v5h5m2-4v4l3 2"/></symbol>
+    <symbol id="example-transfers" viewBox="0 0 20 20"><path d="M6 3v14m-3-3 3 3 3-3m5 3V3m-3 3 3-3 3 3"/></symbol>
+    <symbol id="example-settings" viewBox="0 0 20 20"><path d="M17 7a4 4 0 0 1-5 4l-6 6a2 2 0 0 1-3-3l6-6a4 4 0 0 1 4-5l-2 2 3 3 3-2z"/></symbol>
+  </svg>
+  <header class="preview-controls">
+    <strong>SSH keys on All servers</strong>
+    <div class="preview-select">
+      <label for="preview-state">Preview</label>
+      <select id="preview-state">
+        <option value="servers">Servers and keys</option>
+        <option value="first">First run</option>
+        <option value="missing">Missing key</option>
+        <option value="add">Add server with a key</option>
+        <option value="draft">Return to a server draft</option>
+      </select>
+    </div>
+    <div class="preview-select"><label for="preview-theme">Theme</label><select id="preview-theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div class="preview-select"><label for="preview-width">Width</label><select id="preview-width"><option value="normal">Standard</option><option value="narrow">Narrow</option></select></div>
+  </header>
+
+  <div class="preview-window" id="preview-window">
+    <div class="preview-title"><span class="preview-lights" aria-hidden="true"><i></i><i></i><i></i></span>Smoozy</div>
+    <div class="preview-layout">
+      <aside class="preview-rail" aria-label="Smoozy sidebar">
+        <small>Servers</small>
+        <div class="preview-rail-row" aria-current="page" title="All servers">
+          <svg class="preview-icon" aria-hidden="true"><use href="#example-grid"/></svg>
+          <span class="preview-label">All servers</span>
+          <button type="button" class="preview-icon-button quiet" aria-label="Add a server" data-action="add"><svg class="preview-icon" aria-hidden="true"><use href="#example-plus"/></svg></button>
+        </div>
+        <div id="preview-rail-servers"></div>
+        <hr>
+        <div class="preview-rail-row" title="Queue"><svg class="preview-icon" aria-hidden="true"><use href="#example-queue"/></svg><span class="preview-label">Queue</span></div>
+        <div class="preview-rail-row" title="History"><svg class="preview-icon" aria-hidden="true"><use href="#example-history"/></svg><span class="preview-label">History</span></div>
+        <div class="preview-rail-row" title="Transfers"><svg class="preview-icon" aria-hidden="true"><use href="#example-transfers"/></svg><span class="preview-label">Transfers</span></div>
+        <hr>
+        <div class="preview-rail-row" title="Settings"><svg class="preview-icon" aria-hidden="true"><use href="#example-settings"/></svg><span class="preview-label">Settings</span></div>
+      </aside>
+
+      <main class="preview-pane">
+        <header class="preview-heading">
+          <h1>Servers</h1>
+          <button type="button" class="preview-button primary" data-action="add">Add a server</button>
+        </header>
+        <div id="preview-server-list"></div>
+
+        <section class="preview-keys" aria-labelledby="preview-keys-heading">
+          <header class="preview-heading">
+            <h2 id="preview-keys-heading">SSH keys</h2>
+            <div class="preview-actions">
+              <button type="button" class="preview-button" data-action="choose">Choose a key…</button>
+              <button type="button" class="preview-button" data-action="new">New key…</button>
+            </div>
+          </header>
+          <div class="preview-grid" id="preview-keys"></div>
+        </section>
+
+        <footer class="preview-foot" id="preview-server-count"></footer>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="preview-dialog" id="preview-dialog" aria-labelledby="preview-dialog-title">
+    <h2 id="preview-dialog-title"></h2>
+    <form class="preview-form" id="preview-add-form">
+      <div class="preview-field"><label for="draft-host">Host</label><input id="draft-host" placeholder="203.0.113.59"></div>
+      <div class="preview-field"><label for="draft-port">Port</label><input id="draft-port" inputmode="numeric" value="22"></div>
+      <div class="preview-field"><label for="draft-user">Username</label><input id="draft-user" placeholder="root or ubuntu"></div>
+      <div class="preview-field"><label for="draft-key">SSH key</label><select id="draft-key"></select></div>
+      <div class="preview-actions preview-form-key-actions">
+        <button type="button" class="preview-button" data-action="pick-for-draft">Choose a key…</button>
+        <button type="button" class="preview-button" data-action="new-for-draft">New key…</button>
+      </div>
+      <div class="preview-field"><label for="draft-name">Name</label><input id="draft-name" placeholder="optional"></div>
+      <label><input type="checkbox" id="draft-setup"> Get this server ready</label>
+      <div class="preview-dialog-footer">
+        <button type="button" class="preview-button" data-action="close">Cancel</button>
+        <button type="submit" class="preview-button primary" id="draft-add">Add</button>
+      </div>
+    </form>
+    <div id="preview-dialog-content"></div>
+  </dialog>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const state = byId("preview-state");
+    const dialog = byId("preview-dialog");
+    const dialogTitle = byId("preview-dialog-title");
+    const addForm = byId("preview-add-form");
+    const dialogContent = byId("preview-dialog-content");
+    const keyField = byId("draft-key");
+    const setup = byId("draft-setup");
+    const exampleKeys = [
+      { id: "vast", name: "Vast", fingerprint: "o1P3H2Dk", use: "Lighting box", managed: true, passphrase: true },
+      { id: "runpod", name: "RunPod", fingerprint: "cW72w8cN", use: "4x4090" },
+      { id: "hyperstack", name: "Hyperstack", fingerprint: "ZA6hQv4Y", use: "Spare GPU", managed: true },
+    ];
+    const sampleServers = [
+      { name: "Lighting box", host: "root@203.0.113.59:40122", status: "Rendering", job: "kitchen_final", gpu: "8 × NVIDIA RTX PRO 6000, 96 GB each", specs: "2015 GB RAM · 30214 GB free disk", badge: "b1" },
+      { name: "4x4090", host: "root@203.0.113.60:40122", status: "Idle", job: "", gpu: "4 × NVIDIA GeForce RTX 4090, 24 GB each", specs: "251 GB RAM · 812 GB free disk", badge: "b6" },
+      { name: "Spare GPU", host: "ubuntu@203.0.113.61", status: "—", job: "", gpu: "Hardware not read yet", specs: "", badge: "b2" },
+    ];
+    const makeIcon = (name) => `<svg class="preview-icon" aria-hidden="true"><use href="#example-${name}"/></svg>`;
+    const escapeText = (text) => text.replace(/[&<>"]/g, character => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[character]
+    ));
+    let keys = [];
+    let returnToDraft = false;
+    let lastOpener = null;
+
+    function displayPage() {
+      const firstRun = state.value === "first";
+      const servers = firstRun ? [] : sampleServers;
+      byId("preview-rail-servers").innerHTML = servers.map(server =>
+        `<div class="preview-rail-row" title="${server.name}"><i class="preview-badge" style="--badge:var(--${server.badge})"></i><span class="preview-label">${server.name}</span></div>`
+      ).join("");
+      byId("preview-server-list").innerHTML = servers.length
+        ? servers.map((server, index) => `<article class="preview-server">
+            <div><div class="preview-name"><i class="preview-badge" style="--badge:var(--${server.badge})"></i>${server.name}</div>
+            <div class="preview-meta mono">${server.host}</div></div>
+            <div><div>${server.status}</div><div class="preview-meta">${server.job}</div></div>
+            <div><div class="preview-meta mono">${server.gpu}</div><div class="preview-meta">${server.specs}</div></div>
+            <span class="preview-connection ${index < 2 ? "connected" : ""}">${index < 2 ? "●  Connected" : "○  Connect"}</span>
+          </article>`).join("")
+        : '<div class="preview-empty"><strong>No servers yet</strong><p>Add a server when you have its SSH connection details.</p></div>';
+      byId("preview-server-count").textContent = servers.length ? "3 servers · 2 connected" : "0 servers";
+      drawKeys();
+    }
+
+    function drawKeys() {
+      byId("preview-keys").innerHTML = keys.map(key => `<article class="preview-card">
+        <div class="preview-card-top">
+          <div class="preview-name">${escapeText(key.name)}</div>
+          ${key.missing ? "" : `<button type="button" class="preview-icon-button quiet" title="Copy public key" aria-label="Copy public key for ${escapeText(key.name)}" data-action="copy" data-key="${key.id}">${makeIcon("copy")}</button>`}
+          <details class="preview-more">
+            <summary class="preview-icon-button quiet" title="More actions" aria-label="More actions for ${escapeText(key.name)}">${makeIcon("more")}</summary>
+            <div class="preview-menu">
+              <button type="button" class="preview-button" data-action="details" data-key="${key.id}">Details</button>
+              ${key.missing ? `<button type="button" class="preview-button" data-action="replace" data-key="${key.id}">Choose a replacement…</button>` : ""}
+              ${key.passphrase ? `<button type="button" class="preview-button" data-action="forget" data-key="${key.id}">Clear remembered passphrase</button>` : ""}
+              <button type="button" class="preview-button danger" data-action="remove" data-key="${key.id}">${key.managed ? "Delete key…" : "Remove from Smoozy…"}</button>
+            </div>
+          </details>
+        </div>
+        <div class="preview-actions">
+          ${key.missing
+            ? `<span class="preview-issue">●  Key file missing</span><button type="button" class="preview-button" data-action="recover" data-key="${key.id}">Locate…</button>`
+            : `<button type="button" class="preview-button" data-action="add" data-key="${key.id}" aria-label="Add a server with ${escapeText(key.name)}">Add server</button><span class="preview-demo-status" role="status"></span>`}
+        </div>
+      </article>`).join("") || '<p class="preview-meta">No SSH keys yet</p>';
+    }
+
+    function showAdd(key = "", keepDraft = false) {
+      if (!keepDraft) {
+        addForm.reset();
+        setup.checked = false;
+      }
+      updateAddButton();
+      keyField.replaceChildren(new Option("Choose a key", ""));
+      for (const available of keys.filter(key => !key.missing)) {
+        keyField.add(new Option(available.name, available.id));
+      }
+      keyField.value = key;
+      showDialog("Add a server", "", true);
+      (keepDraft ? keyField : byId("draft-host")).focus();
+    }
+
+    function showDialog(title, content, form = false) {
+      dialogTitle.textContent = title;
+      addForm.hidden = !form;
+      dialogContent.hidden = form;
+      dialogContent.innerHTML = content;
+      if (!dialog.open) dialog.showModal();
+      if (!form) dialogContent.querySelector("input, button")?.focus();
+    }
+
+    function showPicker(forDraft) {
+      returnToDraft = forDraft;
+      const choices = keys.filter(key => !key.missing).map(key => `<div class="preview-pick"><span>${escapeText(key.name)}</span>
+        ${forDraft ? `<button class="preview-button" type="button" data-action="use" data-key="${key.id}">Use this key</button>` : ""}</div>`).join("");
+      showDialog("Choose a key", `${forDraft ? choices : ""}<div class="preview-dialog-footer">
+        <button type="button" class="preview-button" data-action="close">Cancel</button>
+        <button type="button" class="preview-button primary" data-action="import">Choose a file…</button>
+        </div>`);
+    }
+
+    function showNew(forDraft) {
+      returnToDraft = forDraft;
+      showDialog("New key", `<div class="preview-form">
+        <div class="preview-field"><label for="new-key-name">Name</label><input id="new-key-name" value="RunPod rental"></div>
+        <div class="preview-field"><label for="new-passphrase">Passphrase</label><input id="new-passphrase" type="password" placeholder="optional"></div>
+        <div class="preview-field"><label for="new-type">Type</label><select id="new-type"><option>Ed25519</option><option>ECDSA</option><option>RSA</option></select></div>
+        </div><div class="preview-dialog-footer">
+        <button type="button" class="preview-button" data-action="close">Cancel</button>
+        <button type="button" class="preview-button primary" data-action="create">${forDraft ? "Create and use key" : "Create and copy public key"}</button>
+        </div>`);
+    }
+
+    function updateAddButton() {
+      byId("draft-add").textContent = setup.checked ? "Add and set up" : "Add";
+    }
+
+    function finishKeyWork(key) {
+      if (returnToDraft) {
+        returnToDraft = false;
+        showAdd(key, true);
+      } else {
+        dialog.close();
+      }
+    }
+
+    function closeOrGoBack() {
+      finishKeyWork(keyField.value);
+    }
+
+    function selectState() {
+      if (dialog.open) dialog.close();
+      returnToDraft = false;
+      keys = state.value === "first" ? [] : exampleKeys.map(key => ({ ...key }));
+      if (state.value === "missing") {
+        keys.find(key => key.id === "hyperstack").missing = true;
+      }
+      displayPage();
+      if (state.value === "add") showAdd("vast");
+      if (state.value === "draft") {
+        showAdd("vast");
+        byId("draft-host").value = "203.0.113.74";
+        byId("draft-port").value = "40122";
+        byId("draft-user").value = "root";
+        byId("draft-name").value = "Kitchen lighting";
+        setup.checked = true;
+        updateAddButton();
+        showNew(true);
+      }
+    }
+
+    document.addEventListener("click", event => {
+      const control = event.target.closest("[data-action]");
+      if (!control) return;
+      const action = control.dataset.action;
+      const keyId = control.dataset.key;
+      const key = keys.find(key => key.id === keyId);
+      if (!dialog.open) lastOpener = control;
+      const menu = control.closest("details");
+      if (menu) menu.open = false;
+
+      switch (action) {
+        case "add": showAdd(keyId || ""); break;
+        case "choose": showPicker(false); break;
+        case "pick-for-draft": showPicker(true); break;
+        case "new": showNew(false); break;
+        case "new-for-draft": showNew(true); break;
+        case "close": closeOrGoBack(); break;
+        case "use": finishKeyWork(keyId); break;
+        case "copy":
+          control.closest(".preview-card").querySelector('[role="status"]').textContent = "Copied in preview";
+          break;
+        case "import":
+        case "create": {
+          const suppliedName = byId("new-key-name")?.value.trim();
+          const name = action === "import" ? "Imported key" : suppliedName || "New key";
+          const id = `example-${keys.length + 1}`;
+          keys.push({ id, name, fingerprint: "eXmP4NFA", use: "", managed: action === "create" });
+          drawKeys();
+          finishKeyWork(id);
+          break;
+        }
+        case "details":
+          showDialog(key.name, `<dl class="preview-detail"><dt>Fingerprint</dt><dd class="mono">SHA256:${key.fingerprint}…</dd>
+            <dt>Location</dt><dd class="mono">~/.ssh/${key.id}</dd><dt>Used by</dt><dd>${key.use || "—"}</dd>
+            <dt>Passphrase</dt><dd>${key.passphrase ? "Remembered" : "—"}</dd></dl>
+            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Done</button></div>`);
+          break;
+        case "recover":
+          showDialog(`Locate ${key.name}`, `<p>Choose the same key at its new location. It was last found at <span class="mono">~/.ssh/${key.id}</span>.</p>
+            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
+              <button type="button" class="preview-button primary" data-action="close">Choose a file…</button></div>`);
+          break;
+        case "replace":
+          showDialog(`Replace ${key.name}`, `<p>Replacing this key clears its remembered passphrase. Servers using it will need a new key.</p>
+            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
+              <button type="button" class="preview-button primary" data-action="close">Choose a replacement…</button></div>`);
+          break;
+        case "forget":
+          showDialog("Clear remembered passphrase", `<p>Smoozy will ask for the passphrase the next time it connects with ${escapeText(key.name)}.</p>
+            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
+              <button type="button" class="preview-button primary" data-action="close">Clear</button></div>`);
+          break;
+        case "remove":
+          showDialog(key.managed ? `Delete ${key.name}?` : `Remove ${key.name} from Smoozy?`, `<p>${key.managed
+            ? "The key files will be deleted from your computer."
+            : "The key files will stay on your computer."}</p>
+            ${key.use ? `<p><strong>${key.use}</strong> uses this key.</p>` : ""}
+            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
+              <button type="button" class="preview-button" data-action="close">${key.managed ? "Delete" : "Remove"}</button></div>`);
+          break;
+      }
+    });
+    dialog.addEventListener("cancel", event => {
+      if (returnToDraft) {
+        event.preventDefault();
+        closeOrGoBack();
+      }
+    });
+    dialog.addEventListener("close", () => {
+      if (!dialog.open) lastOpener?.focus();
+    });
+    addForm.addEventListener("submit", event => {
+      event.preventDefault();
+      showDialog("Add a server", '<p>End of preview.</p><div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Done</button></div>');
+    });
+    setup.addEventListener("change", updateAddButton);
+    state.addEventListener("change", selectState);
+    byId("preview-theme").addEventListener("change", event => { document.documentElement.dataset.theme = event.target.value; });
+    byId("preview-width").addEventListener("change", event => { byId("preview-window").classList.toggle("narrow", event.target.value === "narrow"); });
+    selectState();
+  </script>
+</body>
+</html>

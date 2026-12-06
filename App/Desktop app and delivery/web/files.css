@@ -1,0 +1,170 @@
+/* **Files — only what this shape needs that the drawing did not carry.**
+ *
+ * `web/the-drawing.css` is the mockup's own stylesheet, lifted, and a test
+ * compares every declaration in it against the mockup's — so nobody edits a
+ * declaration in it by hand. **The browser's own classes are all already
+ * there**: `.files`, `.crumbs`, `.ftools`, `.flist`, `.frow`, `.fic`,
+ * `.fname`, `.fmeta`, `.deny`, `.fhint`, `.fbar`, `.dropzone`, `.fwait`,
+ * `.fask`, `.menuset`, `.ctx`, `.clist`, `.mwarn`, `.mcheck`, `.mnote` and the
+ * rest. **What is here is five rules, and every one of them exists because the
+ * drawing wrote an element this application may not write** — or, for the
+ * last, because the drawing shows its menus side by side rather than opening
+ * one.
+ *
+ * There is no colour of this application's own below: every value is one of the
+ * drawing's own tokens.
+ */
+
+/* **The path's own parts, and the crumbs' controls.**
+ *
+ * The mockup writes each part as `<a data-go="browse">`, which is an anchor with
+ * no address. **This application may not have one**: the content policy is
+ * `default-src 'none'` and the shell refuses a navigation outright
+ * (`Desktop app and delivery` H31), so a path part is a real button and reads
+ * as the link the drawing drew. Same for the offer inside a refusal, which the
+ * mockup writes as `<a href="#">`. **The path bar holds the path alone**:
+ * Refresh is the toolbar's last `.ib` (the twenty-ninth notes, note 2).
+ * **The whole list's refusal carries the same offer, drawn the same way**
+ * (UI consistency, finding 59: a bordered button there, a link on a row). */
+.crumbs button.mini,
+.deny button.mini,
+.fwb button.mini {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 550;
+  cursor: pointer;
+}
+.crumbs button.mini:hover,
+.deny button.mini:hover,
+.fwb button.mini:hover {
+  text-decoration: underline;
+}
+.crumbs button.mini:focus-visible,
+.deny button.mini:focus-visible,
+.fwb button.mini:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* **The tail of the colliding-names list.**
+ *
+ * The mockup writes it as `<span style="color:var(--ink3)">…and 37 more</span>`
+ * — one of its 88 inline `style=` attributes, every one of them inert under
+ * `style-src 'self'`. The value is the drawing's own token; only its home
+ * moves. */
+.clist .more {
+  color: var(--ink3);
+}
+
+/* **The upload and download bars, on the toolbar's lower edge** —
+ * `Design/File Browser § Upload and download bars`, the Creator's note 11 on
+ * the 0.4.0 test copy. **The holder takes no height** and each bar is drawn
+ * over the toolbar's own 8-pixel bottom padding, in a fixed place: the
+ * upload's above, the download's on the edge. So the path bar, the toolbar and
+ * the list keep their places with no bar, one or two. The shared fills are
+ * blue for uploads and green for downloads (Design/Whole app, note 10). */
+.fbars {
+  position: relative;
+  height: 0;
+  flex: none;
+}
+.fbars > .underway-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 3px;
+  border-radius: 0;
+  z-index: 1;
+}
+.fbars > .underway-bar[hidden] {
+  display: none;
+}
+.fbars > .fup {
+  bottom: 4px;
+}
+.fbars > .fdown {
+  bottom: 0;
+}
+
+/* **The one right-click menu, where it was asked for.**
+ *
+ * `.ctx` is the drawing's own panel and every rule inside it is the drawing's.
+ * What the drawing has no rule for is **where one sits**, because the mockup
+ * lays its three menus side by side over a shade to show them at once. The two
+ * numbers arrive as custom properties set from the page — the route
+ * `web/servers.css`'s `.svctx` already takes — so they are values rather than
+ * declarations and H33's rule is kept. */
+.fctx {
+  position: fixed;
+  left: var(--fctx-x, 0);
+  top: var(--fctx-y, 0);
+  z-index: 30;
+}
+
+/* **The transfer count in the bottom bar**, a link to Transfers, drawn as the
+   drawing's `data-fb="xfers"` is: the accent, at the bar's weight of a value.
+   The Creator's notes piece 6. */
+.fbar .ftrans { font-size: inherit; font-weight: 550; }
+
+/* **A folder's size hover line, placed where it opens** — the drawing's
+ * `.fsztip`, at the pointer's row or beside a greyed menu item. The menu it
+ * may sit beside is fixed at the pointer above everything (`.fctx`), so the
+ * line is fixed too and goes above it; the two numbers arrive as custom
+ * properties, as `.fctx`'s do (H33). The Creator's twenty-third notes, note 2. */
+.files .fsztip {
+  position: fixed;
+  left: var(--fsz-x, 0);
+  top: var(--fsz-y, 0);
+  z-index: 31;
+}
+
+/* **The typing field, as the input it has to be.**
+ *
+ * The drawing's `.fname .fedit` is a `<span>`, which as a block fills the name
+ * column by itself; an input does not, so it is given the column's width here,
+ * the 5 px it reaches past each side included, exactly as the drawing's span
+ * does. Its selected text takes the drawing's `.fsel` colours, so *New folder*
+ * reads selected the way the drawing draws it (`Design/File Browser § Acting on
+ * files`; the Creator's note 4 on the test copy). */
+.fname input.fedit {
+  width: calc(100% + 10px);
+  min-width: 0;
+}
+.fname input.fedit::selection {
+  background: var(--accent-solid);
+  color: var(--on-fill);
+}
+
+/* **The reading cover is over the part of the list in view**, wherever the
+   list is scrolled: its top is the list's scroll, `--fwait-top`, and it is the
+   list's own height (UI consistency, finding 29). */
+.flist > .fwait { inset: auto 0 auto 0; top: var(--fwait-top, 0px); height: 100%; }
+
+/* `File Browser` M19: only the affected rows are locked. */
+.frow.file-act-busy { pointer-events: none; }
+.frow.fpaste-pending { pointer-events: none; }
+/* **A row at work says only that it is working**: *Creating folder…* takes
+   the place of the last attempt's refusal and its hint, and the refusal comes
+   back only if the new attempt is refused too. A second press of Return, or
+   *Retry with admin access*, drew the new attempt under the old refusal, its
+   pressed control a lone turning mark on a line of its own (the Creator's
+   note 4 on the Mac test copy of 2026-11-27). */
+.frow.file-act-busy .fname > .deny,
+.frow.file-act-busy .fname > .fhint { display: none; }
+
+/* **The line above the list keeps its room when it says nothing**: hidden, it
+ * is still laid out, blank, and empty it holds one line's height, so the list
+ * never moves when an upload starts or ends or an answer comes and goes
+ * (`Design/File Browser § Upload and download bars`, 2026-11-18, the part of
+ * the Creator's note 11 on the 0.4.0 test copy the bars left open). */
+.files .fnotyet[hidden] {
+  display: block;
+  visibility: hidden;
+}
+.files .fnotyet:empty::before {
+  content: "\200b";
+}

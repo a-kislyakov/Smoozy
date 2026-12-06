@@ -1,0 +1,23 @@
+/* The report box — the page half of `web/reporting.js`. Built at step 11's
+ * piece R4.
+ *
+ * **The box is the drawing's own and so are its rules**: `.rp-about`,
+ * `.rp-lab`, `.rp-say`, `.rp-what`, `.rp-where`, `.rp-wp`, `.rp-send` and
+ * `.rp-addr` are lifted whole in `the-drawing.css`, with `.modal`, `.mbox`,
+ * `.mact`, `.btn` and `.mini`, and the underway mark on *Save report* is the
+ * drawing's own `.wk`. Nothing here repeats one of them.
+ *
+ * **What this file adds is only what the drawing never drew**: the one failure
+ * shape inside the box, for the write that did not land. It sits in the box's
+ * own column with nothing pushed sideways. **From 2026-11-09** (the
+ * twenty-eighth notes, note 6) the same shape says, under the address, that
+ * the mail link did not open.
+ */
+.rp-box .rp-not-saved .failure,
+.rp-box .rp-mail-failed .failure { margin: 0; }
+
+/* **The save folder keeps its end in sight** — the last folder, where the
+   report goes — and its start is cut short instead, whole on hover (the UI at
+   every size, E-05). The line runs right to left so the ellipsis falls at the
+   start; the folder is one left-to-right value inside it. */
+#rpwp { direction: rtl; text-align: left; }

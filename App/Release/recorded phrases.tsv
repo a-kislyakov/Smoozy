@@ -1,0 +1,145 @@
+# Scope | Match | Prior wording | Source (tab separated)
+app	phrase	This Smoozy is older than one used here before. Install the latest Smoozy.	Audits/Build/The last words sweep — the scout's list.md:19 (last sweep entry 1)
+app	phrase	is in your Downloads folder, which has just opened.	Audits/Build/The last words sweep — the scout's list.md:25 (last sweep entry 2)
+app	phrase	Deleting it breaks them until their dependency check runs again.	Audits/Build/The last words sweep — the scout's list.md:36 (last sweep entry 3)
+app	phrase	Not done. Admin access is not used on this path.	Audits/Build/The last words sweep — the scout's list.md:42 (last sweep entry 4)
+app	phrase	Not done. The path goes through a link.	Audits/Build/The last words sweep — the scout's list.md:48 (last sweep entry 5)
+app	phrase	Replacing them puts back the paths the check fixed.	Audits/Build/The last words sweep — the scout's list.md:54 (last sweep entry 6)
+app	phrase	Folder made, but owned by root.	Audits/Build/The last words sweep — the scout's list.md:60 (last sweep entry 7)
+app	phrase	Not done. Another admin action ran at the same time.	Audits/Build/The last words sweep — the scout's list.md:66 (last sweep entry 8)
+app	phrase	Set up Smoozy on this server to move files between disks.	Audits/Build/The last words sweep — the scout's list.md:72 (last sweep entry 9)
+app	phrase	Set up Smoozy on this server to calculate folder sizes.	Audits/Build/The last words sweep — the scout's list.md:72 (entry 9)
+app	phrase	The folder is fixed once the job is submitted.	Audits/Build/The last words sweep — the scout's list.md:82 (last sweep entry 10)
+app	phrase	The folder is made when the render starts.	Audits/Build/The last words sweep — the scout's list.md:94 (last sweep entry 12)
+app	phrase	Could not tell whether the server accepted the job. Check the Queue before sending it again.	Audits/Build/The last words sweep — the scout's list.md:104 (last sweep entry 13)
+app	phrase	An earlier job's status is unknown, so the rest were not sent.	Audits/Build/The last words sweep — the scout's list.md:110 (last sweep entry 14)
+app	phrase	Answer the first frame in Queue.	Audits/Build/The last words sweep — the scout's list.md:115 (last sweep entry 15)
+app	phrase	Some things may not work as expected.	Audits/Build/The last words sweep — the scout's list.md:121 (last sweep entry 16)
+app	phrase	A check covers only the Blender it ran with.	Audits/Build/The last words sweep — the scout's list.md:127 (last sweep entry 17)
+app	phrase	macOS may be asking for access to Documents. Look for its question.	Audits/Build/The last words sweep — the scout's list.md:136 (last sweep entry 18)
+app	phrase	Its original folder is not known, so its files were looked for in your search folders. Matches apply to this server only.	Audits/Build/The last words sweep — the scout's list.md:142 (last sweep entry 19)
+app	phrase	Smoozy's server software is too old to abandon a setup; it ran a recovery instead. Nothing was cleared.	Audits/Build/The last words sweep — the scout's list.md:152 (last sweep entry 20)
+app	phrase	Other actions on this server are queued.	Audits/Build/The last words sweep — the scout's list.md:157 (last sweep entry 21)
+app	phrase	This server's processor is not supported.	Audits/Build/The last words sweep — the scout's list.md:162 (last sweep entry 22)
+app	phrase	The server reports its processor as	Audits/Build/The last words sweep — the scout's list.md:162 (last sweep entry 22)
+app	phrase	Smoozy's service on the server did not respond to the clear. Work on the server is still held back.	Audits/Build/The last words sweep — the scout's list.md:168 (last sweep entry 23)
+app	phrase	The server is still holding its work back. This setup did not finish.	Audits/Build/The last words sweep — the scout's list.md:168 (last sweep entry 23)
+app	phrase	The server was not restarted: its connection could not be marked for the restart.	Audits/Build/The last words sweep — the scout's list.md:174 (last sweep entry 24)
+app	phrase	Smoozy's server software cannot be replaced: 1 job from an earlier setup needs an answer this computer cannot give. A new server will not have it.	Audits/Build/The last words sweep — the scout's list.md:179 (last sweep entry 25)
+app	phrase	The restart has begun; Cancel only stops the wait.	Audits/Build/The last words sweep — the scout's list.md:185 (last sweep entry 26)
+app	phrase	Smoozy's service on the server did not respond.	Audits/Build/The last words sweep — the scout's list.md:190 (last sweep entry 27)
+app	phrase	Smoozy on this server is out of date. Not updated: could not check it for jobs.	Audits/Build/The last words sweep — the scout's list.md:199 (last sweep entry 28)
+app	phrase	Connect and enter the passphrase before automatic reconnect is available.	Audits/Build/The last words sweep — the scout's list.md:205 (last sweep entry 29)
+app	phrase	The render and queue keep running, untracked.	Audits/Build/The last words sweep — the scout's list.md:211 (last sweep entry 30)
+app	phrase	Whatever is still running keeps running, untracked.	Audits/Build/The last words sweep — the scout's list.md:211 (last sweep entry 30)
+app	phrase	— server identity changed	Audits/Build/The last words sweep — the scout's list.md:217 (last sweep entry 31)
+app	phrase	This address reports a different server identity.	Audits/Build/The last words sweep — the scout's list.md:217 (last sweep entry 31)
+app	phrase	The output folder on the server was full when the render ended; free space there, then Submit again.	Audits/Build/The last words sweep — the scout's list.md:227 (last sweep entry 32)
+app	phrase	The frames end up split across two folders.	Audits/Build/The last words sweep — the scout's list.md:233 (last sweep entry 33)
+app	phrase	Could not track these jobs. Nothing was changed.	Audits/Build/The last words sweep — the scout's list.md:239 (last sweep entry 34)
+app	phrase	Requires a connection to the server.	Audits/Build/The last words sweep — the scout's list.md:244 (last sweep entry 35)
+app	phrase	Blender wrote nothing under Errors.	Audits/Build/The last words sweep — the scout's list.md:254 (last sweep entry 36)
+app	phrase	Blender wrote nothing under Output.	Audits/Build/The last words sweep — the scout's list.md:254 (last sweep entry 36)
+app	phrase	The pinned message was unreadable for 30 seconds and was replaced. Requests sent in that time were lost.	Audits/Build/The last words sweep — the scout's list.md:260 (last sweep entry 37)
+app	phrase	Change the job in Smoozy, then resubmit it.	Audits/Build/The last words sweep — the scout's list.md:265 (last sweep entry 38)
+app	phrase	Already resubmitted at	Audits/Build/The last words sweep — the scout's list.md:265 (last sweep entry 38)
+app	phrase	Not added: the pinned message is full. It won't answer /status until there is room.	Audits/Build/The last words sweep — the scout's list.md:270 (last sweep entry 39)
+app	phrase	Button expired or its server did not respond. Nothing was done.	Audits/Build/The last words sweep — the scout's list.md:275 (last sweep entry 40)
+app	phrase	Nothing changed.	Audits/Build/The last words sweep — the scout's list.md:275 (last sweep entry 40)
+app	phrase	All but Off send endings and questions.	Audits/Build/The last words sweep — the scout's list.md:280 (last sweep entry 41)
+app	phrase	Previous picture	Audits/Build/The word sweep, the app and the website — what landed.md:20
+app	phrase	Next picture	Audits/Build/The word sweep, the app and the website — what landed.md:20
+app	phrase	Choose its new location	Audits/Build/The word sweep, the app and the website — what landed.md:21
+app	phrase	Default here	Audits/Build/The word sweep, the app and the website — what landed.md:22
+app	exact	It holds	Audits/Build/The word sweep, the app and the website — what landed.md:23
+app	phrase	You pointed at	Audits/Build/The word sweep, the app and the website — what landed.md:23
+app	phrase	To use the key you pointed at, use Choose a replacement.	Audits/Build/The word sweep, the app and the website — what landed.md:24
+app	phrase	The one already in the list holds	Audits/Build/The word sweep, the app and the website — what landed.md:25
+app	exact	Stop it	Audits/Build/The word sweep, the app and the website — what landed.md:26
+app	phrase	Where downloads go	Audits/Build/The word sweep, the app and the website — what landed.md:27
+app	phrase	Somewhere else	Audits/Build/The word sweep, the app and the website — what landed.md:28
+app	exact	Everything downloads.	Audits/Build/The word sweep, the app and the website — what landed.md:29
+app	phrase	Host, or paste the ssh line	Audits/Build/The word sweep, the app and the website — what landed.md:35
+app	phrase	No username in that line.	Audits/Build/The word sweep, the app and the website — what landed.md:36
+app	phrase	No host in that line.	Audits/Build/The word sweep, the app and the website — what landed.md:36
+app	phrase	with an ssh line pasted that has no username	Audits/Build/The word sweep, the app and the website — what landed.md:37
+app	phrase	Stopping work on	Audits/Build/The word sweep, the app and the website — what landed.md:38
+app	phrase	Whatever is still running keeps running on the server.	Audits/Build/The word sweep, the app and the website — what landed.md:39
+app	exact	Nothing to prepare	Audits/Build/The word sweep, the app and the website — what landed.md:40
+app	phrase	The server is back, but its GPU still does not respond.	Audits/Build/The word sweep, the app and the website — what landed.md:41
+app	phrase	Smoozy on this server did not respond while the step's progress was saved.	Audits/Build/The word sweep, the app and the website — what landed.md:42
+app	phrase	the server said the file or folder is not there	Audits/Build/The word sweep, the app and the website — what landed.md:46
+app	phrase	the server said permission was denied	Audits/Build/The word sweep, the app and the website — what landed.md:46
+app	phrase	the server said it is already there	Audits/Build/The word sweep, the app and the website — what landed.md:46
+app	exact	the connection to the server ended	Audits/Build/The word sweep, the app and the website — what landed.md:46
+app	phrase	the server refused it	Audits/Build/The word sweep, the app and the website — what landed.md:46
+app	phrase	Could not read the server's output.	Audits/Build/The word sweep, the app and the website — what landed.md:53
+app	phrase	Values are the file's own until changed.	Audits/Build/The word sweep, the app and the website — what landed.md:56
+app	phrase	Could not read the server to confirm these.	Audits/Build/The word sweep, the app and the website — what landed.md:57
+app	exact	not known	Audits/Build/The word sweep, the app and the website — what landed.md:58
+app	phrase	Interrupted. Running again.	Audits/Build/The word sweep, the app and the website — what landed.md:59
+app	phrase	Interrupted and re-run	Audits/Build/The word sweep, the app and the website — what landed.md:60
+app	phrase	The render was interrupted twice and not run again.	Audits/Build/The word sweep, the app and the website — what landed.md:61
+app	phrase	Interrupted twice. Not run again.	Audits/Build/The word sweep, the app and the website — what landed.md:62
+app	phrase	You stopped this render. The frame it was on may not be saved.	Audits/Build/The word sweep, the app and the website — what landed.md:63
+app	phrase	The server was destroyed before the next connection. Its record of this job is lost.	Audits/Build/The word sweep, the app and the website — what landed.md:64
+app	phrase	This file's dependency check already included a replaced file.	Audits/Build/The word sweep, the app and the website — what landed.md:65
+app	phrase	They cannot be restored one at a time.	Audits/Build/The word sweep, the app and the website — what landed.md:66
+app	phrase	no GPU reading when the job was sent	Audits/Build/The word sweep, the app and the website — what landed.md:70
+app	phrase	the same, without progress	Audits/Build/The word sweep, the app and the website — what landed.md:76
+app	phrase	nothing, unless you ask	Audits/Build/The word sweep, the app and the website — what landed.md:77
+app	phrase	Token not stored on this computer.	Audits/Build/The word sweep, the app and the website — what landed.md:78
+app	phrase	Replace the token to store it.	Audits/Build/The word sweep, the app and the website — what landed.md:78
+app	phrase	If one folder has two matches, one is used and named.	Audits/Build/The word sweep, the app and the website — what landed.md:79
+app	phrase	Each limit applies to all transfers on all servers combined.	Audits/Build/The word sweep, the app and the website — what landed.md:80
+app	phrase	with the frame, where the job has one	Audits/Build/The word sweep, the app and the website — what landed.md:81
+app	phrase	Never your keys.	Audits/Build/The word sweep, the app and the website — what landed.md:82
+app	phrase	Each time names its clock.	Audits/Build/The word sweep, the app and the website — what landed.md:83
+app	phrase	Resize the rail	Audits/Build/The word sweep, the app and the website — what landed.md:84
+app	phrase	Could not confirm the stop. Try again.	Audits/Build/The word sweep, the app and the website — what landed.md:90
+app	phrase	Its jobs keep their choice.	Audits/Build/The word sweep, the app and the website — what landed.md:93
+app	phrase	Their jobs keep their choice.	Audits/Build/The word sweep, the app and the website — what landed.md:93
+app	phrase	Job range unknown.	Audits/Build/The word sweep, the app and the website — what landed.md:94
+app	phrase	Video file status unknown.	Audits/Build/The word sweep, the app and the website — what landed.md:95
+app	phrase	Telegram is too slow right now. Try again in a minute.	Audits/Build/The word sweep, the app and the website — what landed.md:97
+app	phrase	No output was recorded.	Audits/Build/The word sweep, the app and the website — what landed.md:98
+app	phrase	Blender quit with an error.	Audits/Build/The word sweep, the app and the website — what landed.md:99
+app	phrase	“the answer” was refused by this server.	Audits/Build/The word sweep, the app and the website — what landed.md:100
+app	phrase	“the action” was refused by this server.	Audits/Build/The word sweep, the app and the website — what landed.md:100
+app	phrase	an action was not confirmed. It may not have been done.	Audits/Build/The word sweep, the app and the website — what landed.md:101
+site	phrase	It keeps going when you quit, lose the connection or turn your computer off.	Audits/Build/The word sweep, the app and the website — what landed.md:109
+site	phrase	Textures upload once.	Audits/Build/The word sweep, the app and the website — what landed.md:110
+site	phrase	Frames can download as they render.	Audits/Build/The word sweep, the app and the website — what landed.md:111
+site	phrase	In the order of a job, from renting a server to deleting it. Smoozy explains its own screens. This page covers the rest.	Audits/Build/The word sweep, the app and the website — what landed.md:112
+site	phrase	Smoozy lists the first steps itself.	Audits/Build/The word sweep, the app and the website — what landed.md:113
+site	phrase	Ubuntu or Debian. Smoozy sets up no other Linux.	Audits/Build/The word sweep, the app and the website — what landed.md:114
+site	phrase	SSH line	Audits/Build/The word sweep, the app and the website — what landed.md:115
+site	phrase	Enter the password of the user Smoozy logs in as, from your provider.	Audits/Build/The word sweep, the app and the website — what landed.md:116
+site	phrase	the Blender versions you tick	Audits/Build/The word sweep, the app and the website — what landed.md:117
+site	phrase	so it shows up as a folder	Audits/Build/The word sweep, the app and the website — what landed.md:118
+site	phrase	the free disk shown for the server	Audits/Build/The word sweep, the app and the website — what landed.md:118
+site	phrase	the job's first frame renders on its own	Audits/Build/The word sweep, the app and the website — what landed.md:119
+site	phrase	the server's other jobs go on	Audits/Build/The word sweep, the app and the website — what landed.md:119
+site	phrase	and keeps going. Open Smoozy and connect to see where it got to.	Audits/Build/The word sweep, the app and the website — what landed.md:120
+site	phrase	It walks you through making a bot.	Audits/Build/The word sweep, the app and the website — what landed.md:121
+site	phrase	With more than one, it asks which.	Audits/Build/The word sweep, the app and the website — what landed.md:122
+site	phrase	and it is about that job alone.	Audits/Build/The word sweep, the app and the website — what landed.md:122
+app	phrase	Smoozy's service on the server	Audits/Build/The last words sweep — the scout's list.md:190
+app	phrase	Smoozy's server software	Audits/Build/The last words sweep — the scout's list.md:289
+app	phrase	Could not read saved data.	Audits/Build/The last words sweep — the scout's list.md:291
+app	phrase	Could not read Smoozy's data.	Audits/Build/The last words sweep — the scout's list.md:291
+app	phrase	cannot make a folder here	Audits/Build/The last words sweep — the scout's list.md:297
+app	phrase	Download as it renders	Audits/Build/The last words sweep — the scout's list.md:299
+app	phrase	Nothing was done.	Audits/Build/The last words sweep — the scout's list.md:293
+site	word	machine	Website/Rules.md rule 1 (name for the rented computer)
+site	word	box	Website/Rules.md rule 1 (name for the rented computer)
+site	word	node	Website/Rules.md rule 1 (name for the rented computer)
+site	word	instance	Website/Rules.md rule 1 (name for the rented computer)
+site	word	host	Website/Rules.md rule 1 (name for the rented computer)
+site	word	local machine	Website/Rules.md rule 2 (name for the user’s computer)
+site	word	workstation	Website/Rules.md rule 2 (name for the user’s computer)
+site	word	desktop	Website/Rules.md rule 2 (name for the user’s computer)
+site	phrase	the frames came home	Website/Rules.md rule 3
+site	phrase	your assets go up	Website/Rules.md rule 3
+site	phrase	it stands ready	Website/Rules.md rule 3
+site	word	layers	Website/Rules.md rule 4 (Blender View Layers)

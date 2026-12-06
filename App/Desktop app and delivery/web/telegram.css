@@ -1,0 +1,43 @@
+/* **The Telegram section's and the walkthrough's own rules** —
+ * Preparation/Design/Settings.md § Telegram.
+ *
+ * `.sucard`, `.fmts`, `.fmt.choice3`, `.rb`, `.sws`, `.bsteps`, `.tg-nm`,
+ * `.ckdot`, `.sunote.amber`, `.modal` and `.mbox` are all lifted in
+ * `the-drawing.css`, and so, from 2026-10-24, are the bot step's own —
+ * `.botroute`, `#botexisting`, `#botcreate`, `.botstartlink` and
+ * `#botcopyresult`, which the page's boxes carry the drawing's identifiers for. **What is here is only what the drawing wrote inline or
+ * did not need.**
+ */
+
+/* The part of the section that exists only once Telegram is on is one more
+ * column of the section, with the section's own gap. */
+.tg-on {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tg-on[hidden],
+.stgs .sunote[hidden] {
+  display: none;
+}
+
+/* A failure holder with nothing in it takes no room. */
+.tg-failure:empty {
+  display: none;
+}
+
+/* **The token row draws either the dots or the not-stored line**, and the one
+ * not drawn takes no room. */
+.stgrow [hidden] {
+  display: none;
+}
+
+/* **A picture every [5] minutes is as tall as the other four choices** (UI
+   consistency, finding 31): the minutes field overhangs its line rather than
+   growing the row by nine pixels. Its margins take back its whole height —
+   half its 1.62 line each way, its padding and its border — so it adds
+   nothing to the name's line in any face. Taking back the padding and border
+   alone held in the Mac's faces and left the name a pixel taller in Windows'
+   (hosted run 43746222478), where the field's monospaced face sits lower. */
+.fmt .fmn .fld { margin-block: calc(-0.81em - 5px); }

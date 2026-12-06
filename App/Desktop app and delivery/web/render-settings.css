@@ -1,0 +1,160 @@
+/* **The render settings panel — only what this shape needs that the drawing
+   did not carry.**
+
+   `web/the-drawing.css` is the mockup's own stylesheet, lifted, and a test
+   compares every declaration in it against the mockup's — so nobody edits a
+   declaration in it by hand, and every class this page uses is already there.
+   **What is left is one thing: the mockup writes its fields as static spans,
+   and a page a person types into writes them as real controls.**
+
+   **Every selector below is wrapped in `:where(…)`, which contributes no
+   specificity at all**, so each of the drawing's own rules beats it. That is
+   deliberate: these say what the browser must stop doing to a form control, and
+   they must never say what a field looks like — the drawing decides that, and
+   `.set.fromfile .fld` and `.set.typed .fld` are the two rules that carry this
+   page's whole italic-grey-against-upright-bold convention. */
+
+:where(.sheet input, .sheet select, .sheet button) {
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* A control the keyboard can reach has to show where it is. The boxes, the two
+   engine rows and the two device rows are pressed with a key as well as with a
+   pointer, and none of them is a native button. **Their ring is on the tick or
+   the dot, in `focus.css`**, not round the whole line (the Creator's
+   twenty-seventh notes, note 1). */
+
+/* **The panel's body is piece 5's `.suscroll` and the drawing's is `.cols`.**
+
+   That piece hands every panel one body element carrying the Set up tab's own
+   scrolling class — `flex: 1; overflow-y: auto; padding: …; gap: …` — and the
+   drawing makes `.cols` the scroller for this panel, with the submit strip
+   under it inside the sheet. **Two scrollers nested one inside the other put
+   the submit strip halfway up the panel and cut the third column off**, which
+   is what this page drew before these two lines.
+
+   They are scoped to this panel's own wrapper, so nothing else moves, and they
+   take nothing away: `.cols` still scrolls, `.sfoot` still sits under it, and
+   the drawing decides both. **Making piece 5's body class a per-panel choice is
+   a one-line change in a file this piece may not edit**, and it is written down
+   in this piece's account as the tidy that would remove these rules. */
+[data-panel="set"] .suscroll {
+  padding: 0;
+  gap: 0;
+}
+
+/* **A field and its unit, held on one line** — `Design/Whole app §
+   Typography`, Creator-stated 2026-09-28: a number and its unit are never
+   split across two lines. `.set` wraps, so the resolution field and its *%*
+   sit in one piece that does not, spaced as the row spaces them. */
+:where(.set .withunit) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+/* **The read's failure sits in its own box**, as the drawing draws it —
+   `<div class="noread rdfail">`, `Preparation/Design/Mockup/Smoozy.html` § the
+   four read endings. **The application has one failure shape** (`.qfail
+   .failure`, `web/the-failure-shape.js`) and it carries no box of its own,
+   because on a job's entry the entry is the box; set straight on this page it
+   put its red dot on the panel's own edge, outside the margin of the grey
+   *not read* box above it (the Creator's item 15 on 0.1.7). **So the box is
+   given here, on this panel only, with `.noread`'s own measures and
+   `.rdfail`'s page background.** `.rdfail` itself is not put on the shape: its
+   paragraph rule would fight the shape's own indent for the second sentence. */
+[data-panel="set"] .suscroll > .qfail.failure {
+  margin: 0 0 14px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+}
+
+/* **A box that runs the full width of its panel has square corners** —
+   `Design/Whole app § Type and spacing`, the Creator's notes on the test copy
+   of 2026-11-12, note 6. The drawing's `.sheet > .noread` is its rule; here
+   the band sits in piece 5's `.suscroll`, one step further down. The failed
+   read's box above takes the same. */
+[data-panel="set"] .suscroll > .noread { border-radius: 0; }
+
+/* **A submission that went: the server's name in the sentence's own ink** —
+   the drawing's `res-sent` draws *Submitted to RunPod 4090.* with no bold, and
+   this page draws every value in a `<b>` (`saidInto`). Ordinary ink at the
+   page's own text size is `Design/Render Settings § Submitting`'s, the
+   Creator's note 10 on the test copy. */
+.rs-sent b { font-weight: inherit; }
+
+/* **What the submission answered — *Submitting.*, a refusal — sits where a
+   submission that went sits: under Render, right-aligned in Render's column,
+   on the foot's second line** (`Design/Render Settings § Submitting`, the
+   Creator's tenth notes, note 8). The drawing's `.rs-sent` carries its own
+   `margin-left: auto`; the answer line is this page's and the drawing has no
+   state for it, so its push to the right is written here. Its class is set by
+   what it says (`.alertnote` or `.bar-note underval`), so it is named by its
+   box, and the value column's 91-pixel inset those classes carry is taken off.
+   The two are never shown together. */
+.sfoot .sfl2 > [data-box="submit-answer"] {
+  margin-left: auto;
+  padding-left: 0;
+  text-align: right;
+}
+
+/* **Smoozy's own dropdown, closed** — the Creator's fifth notes, note 2. The
+   page's three dropdowns are a button and a list (`aDropdown` in
+   `web/render-settings.js`), never a `select`. Its look is the drawing's
+   (`.pick .pkb`, `.pick .ddl`). Only mechanism is here: a control with nothing
+   picked keeps its height with a character that takes no width. */
+.pick > .pkb:empty::before { content: "\200B"; }
+
+/* **A dropdown with no room below opens upward** — the Creator's thirteenth
+   notes, note 1. Where the page finds the list would pass the window's bottom
+   with more room above (`theListIsKeptInsideTheWindow` in
+   `web/render-settings.js`), it carries `up`. ~~Its rule, `.pick .ddl.up`, was
+   written here as mechanism.~~ **From 2026-10-19 the drawing draws it**
+   (`res-tglist`), so the rule is the drawing's, lifted into
+   `web/the-drawing.css`, and its copy here went with piece N. */
+
+/* **A simulation line keeps its scene, its switch and its range on one line**
+   (the UI at every size, D-13): the scene's name takes a column of its own,
+   cut short where it is longer and whole on hover, so the switches of every
+   scene line up and the range never runs out of the foot. */
+[data-box="simulation-row"] > .soname { flex: 0 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-box="simulation-row"] > :not(.soname) { flex: none; }
+
+/* ══ UI consistency (2026-11-13), what only this page draws. ══ */
+/* **What the read answered sits in the held line under the version row, at
+   the header's left edge**, covering the pick line while it stands, as the
+   read's own line does (findings 15 and 48). */
+.pkline > [data-box="read-answer"] { padding-left: 0; }
+.pkline > [data-box="read-answer"]:not([hidden]) ~ :not(.pkheld) { visibility: hidden; }
+/* **The submission's refusal is cut short on line 2, whole on hover**, as the
+   submitted line is, so it never wraps and moves Render (finding 47). */
+.sfoot .sfl2 > [data-box="submit-answer"] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* **The job's name is a field like every other on the page**: the field's
+   face and height (finding 30); the drawing's `.sfoot .fake` gives the name
+   ordinary ink. The drawing's is a span; an input needs the face given back. */
+input.fake { font: inherit; font-size: var(--t-md); }
+/* **Telegram's line is the dropdown's height before Telegram is installed**,
+   so Render does not move when the install lands and the dropdown comes
+   (finding 62): the dropdown's line, 1.62 of its 12.5 pixels, its 4-pixel
+   padding and its border. */
+.sftg[data-box="telegram-not-installed"] { min-height: calc(1.62 * var(--t-md) + 10px); }
+/* **The Submitting again band runs the panel's width, square**, as the File
+   not read band does here (UI consistency, the small ones; the drawing's
+   `.sheet > .agnband`, one step further down). */
+[data-panel="set"] .suscroll > .agnband { margin-left: 0; margin-right: 0; border-radius: 0; }
+/* **A greyed field keeps a field's height** (UI consistency, finding 46): it
+   shows no value, as the drawing's greyed rows do, but holds a line of the
+   field's own text unseen, so the rows below do not rise by ten pixels each
+   when several scenes are ticked. */
+span.fld:empty::before { content: "\200B"; }

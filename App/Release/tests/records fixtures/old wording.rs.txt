@@ -1,0 +1,7 @@
+// "Some things may not work as expected."
+const NOTICE: &str = "Some things may not work as expected.";
+
+#[cfg(test)]
+mod tests {
+    const PINNED_BEFORE: &str = "Some things may not work as expected.";
+}

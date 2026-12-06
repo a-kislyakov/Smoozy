@@ -1,0 +1,1 @@
+- 2026-11-29 — GPT-6.2 Sol at medium (Codex) — filed the byte-checked stage log moved from Start Here.

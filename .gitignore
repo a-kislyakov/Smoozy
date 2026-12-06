@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Editor / OS cruft
+*.swp
+Thumbs.db
+
+# Blender reference sources — kept locally, never in the repo.
+# They skew GitHub's language statistics and nothing in the project builds from them.
+Blender Sources/
+
+# Local release archives and public test fixtures.
+/Local archive/
+
+__pycache__/
+*.pyc

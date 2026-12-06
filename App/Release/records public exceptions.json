@@ -1,0 +1,133 @@
+[
+  {
+    "kind": "patched SSH example",
+    "paths": [
+      "Preparation/Design/Mockup/Signatures/Smoozy.signatures.md"
+    ],
+    "match": "~/\\.ssh/id_ed25519",
+    "reason": "Release Runner step 5a explicitly replaces this signature line's key path with `~/.ssh/id_ed25519`."
+  },
+  {
+    "kind": "private path",
+    "paths": [
+      "App/",
+      "Preparation/"
+    ],
+    "match": "\\/Users\\/(?:\\$USER|<user>|\\[redacted\\]|\\.\\.\\.|…|Ann|a|alex|alice|artis\\.\\.\\.blender_org|artist|artist2|b|blender|hjalti|jan-hendrik|me|somebody|someone)?",
+    "reason": "Invented user home paths in App test fixtures, mockup examples, redacted research excerpts, and bare /Users/ folder references."
+  },
+  {
+    "kind": "private path",
+    "paths": [
+      "App/",
+      "Preparation/"
+    ],
+    "match": "\\/private\\/(?:tmp(?:\\/(?!claude-501\\/-Users\\b)[A-Za-z0-9_.$\\[\\]{}<>…\\/-]*)?|tm…y_rel\\.blend|var\\/(?:tmp|folders(?:\\/(?:…|n3\\/[A-Za-z0-9_]+)(?:\\/[A-Za-z0-9_.-]+)*\\/?)?)?)?",
+    "reason": "Throwaway /private/tmp and macOS system cache paths in tests and Blender Research hand-test records, excluding any path carrying a macOS home username."
+  },
+  {
+    "kind": "private path",
+    "paths": [
+      "App/",
+      "Preparation/"
+    ],
+    "match": "~\\/\\.ssh(?:\\/(?:|<name>|id_<algorithm>(?:\\.pub)?|id_(?:ed25519|rsa|ecdsa|ed25519_sk|ecdsa_sk|mldsa44_ed25519)(?:\\.pub)?|authorized_keys2?|config|environment|known_hosts|rc|J|k|hyperstack(?:\\.pub)?|\\$\\{key\\.id\\}|id_ed25519_runpod|id_ed25519_scaleway))?",
+    "reason": "Standard OpenSSH file names, documentation placeholders, and invented key names in App tests and Design mockup screens."
+  },
+  {
+    "kind": "/Volumes/",
+    "paths": [
+      "App/",
+      "Preparation/"
+    ],
+    "match": "\\/Volumes\\/(?:|<name>|…|Archive|Assets|Backup|Blender|Lib|More|NAS|NoSuchShare|Old|Old Projects|Other|Renders|SAMSUNG T7|SMOOZYTINY|Studio|T|Team|Tex Drive|Textures|U|Work|Work — renders|stick|unplugged|work)",
+    "reason": "Invented external-drive fixture paths in App tests, the Design mockup, and Blender Research mount tests."
+  },
+  {
+    "kind": ".smoozy-keys",
+    "paths": [
+      "App/Desktop app and delivery/tests/",
+      "App/Release/",
+      "App/Telegram/tests/",
+      "Preparation/"
+    ],
+    "match": "\\.smoozy-keys",
+    "reason": "Names the external ~/.smoozy-keys/ folder convention in documentation, the export check, and opt-in live-bot test harnesses, with no secret value in the tree."
+  },
+  {
+    "kind": "Smoozy-v2-releases",
+    "paths": [
+      "App/Release/",
+      "Preparation/Groundwork/Start Here.md",
+      "Preparation/Groundwork/Start Here — the stage log to 2026-11-04.md"
+    ],
+    "match": "Smoozy-v2-releases",
+    "reason": "Single historical 2026-09-21 stage-log line reviewed since 0.2.0, plus the export check's own scan term."
+  },
+  {
+    "kind": "private key header",
+    "paths": [
+      "App/Desktop app and delivery/src/keys/",
+      "App/Keys/",
+      "Preparation/Architecture/"
+    ],
+    "match": "-----BEGIN (?:OPENSSH |RSA |DSA |EC |ENCRYPTED )?PRIVATE KEY-----",
+    "reason": "Key-container header constants, truncated parser fixtures, and RFC/OpenSSH format documentation with no real private key body."
+  },
+  {
+    "kind": "token shape",
+    "paths": [
+      "App/Desktop app and delivery/",
+      "App/Release/records public exceptions.json",
+      "App/Telegram/"
+    ],
+    "match": "(?:1234567890?:AAH-not_a_real_token_0123456789abcd|1000000001:NotTheCreatorsTokenNotTheCreatorsTok)",
+    "reason": "Explicitly fake Telegram bot tokens used in unit and simulated walkthrough tests."
+  },
+  {
+    "kind": "token shape",
+    "paths": [
+      "App/Release/records public exceptions.json",
+      "Preparation/Architecture/The manuals — keys, secrets, and what cannot be told apart.md"
+    ],
+    "match": "sk-ecdsa-sha2-nistp256-cert-v01",
+    "reason": "OpenSSH hardware security-key certificate algorithm identifier, not an API secret."
+  },
+  {
+    "kind": "personal mail address",
+    "paths": [
+      "Preparation/Design/Mockup/Smoozy.html"
+    ],
+    "match": "(?:u003c)?codasm@pm\\.me",
+    "reason": "Third-party open-source crate author attribution embedded in the mockup's third-party licence data."
+  },
+  {
+    "kind": "IPv4 outside a fenced example",
+    "paths": [
+      ".github/workflows/",
+      "App/",
+      "Preparation/"
+    ],
+    "match": "(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|1\\.2\\.3\\.4|10(?:\\.\\d{1,3}){3}|192\\.0\\.2\\.\\d{1,3}|198\\.51\\.100\\.\\d{1,3}|203\\.0\\.113\\.\\d{1,3})",
+    "reason": "Loopback, unspecified, RFC 1918 private, and RFC 5737 documentation/test IPv4 addresses."
+  },
+  {
+    "kind": "IPv4 outside a fenced example",
+    "paths": [
+      ".github/workflows/",
+      "App/",
+      "Preparation/"
+    ],
+    "match": "(?:0\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|3\\.(?:0|1|18)\\.\\d{1,3}\\.\\d{1,3}|4\\.(?:6|7)\\.\\d{1,3}\\.\\d{1,3}|5\\.24\\.04\\.2|15\\.1\\.3\\.5)",
+    "reason": "Four-part version, Ubuntu package, OpenSSL/SSH, and RFC section numbers matching dotted-quad syntax in prose and tests."
+  },
+  {
+    "kind": "IPv4 outside a fenced example",
+    "paths": [
+      "App/",
+      "Preparation/"
+    ],
+    "match": "(?:5\\.180\\.183\\.7[78]|31\\.59\\.39\\.104|38\\.80\\.122\\.(?:0|52)|38\\.128\\.232\\.130|45\\.13\\.90\\.71|50\\.120\\.65\\.61|62\\.4\\.19\\.88|63\\.250\\.56\\.241|77\\.20\\.144\\.9|85\\.218\\.235\\.6|88\\.198\\.44\\.2|91\\.150\\.160\\.38|94\\.72\\.10\\.8|104\\.171\\.203\\.61|142\\.170\\.96\\.180|142\\.214\\.185\\.187|154\\.54\\.102\\.31|154\\.64\\.230\\.50|159\\.65\\.12\\.4|178\\.164\\.79\\.201|184\\.144\\.255\\.144|185\\.216\\.22\\.240|188\\.42\\.19\\.7|194\\.146\\.25\\.61|195\\.5\\.177\\.123|212\\.83\\.33\\.54|213\\.173\\.108\\.12|213\\.181\\.122\\.(?:2|44)|216\\.81\\.248\\.60)",
+    "reason": "Sample server addresses in App tests and the Design mockup, plus destroyed throwaway rental addresses recorded in closed Architecture and Blender Research notes (reviewed at 0.4.2)."
+  }
+]

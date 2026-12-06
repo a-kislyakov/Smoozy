@@ -1,0 +1,14 @@
+# Identifiers verified against the Free Software Foundation's licence list, 2026-11-29.
+# MPL compatibility depends on the terms described in its entry.
+# CDLA-Permissive-2.0 is in the current tree and has no entry on that list.
+0BSD https://www.gnu.org/licenses/license-list.html#Zero-BSD
+Apache-2.0 https://www.gnu.org/licenses/license-list.html#apache2
+BSD-3-Clause https://www.gnu.org/licenses/license-list.html#ModifiedBSD
+CC0-1.0 https://www.gnu.org/licenses/license-list.html#CC0
+ISC https://www.gnu.org/licenses/license-list.html#ISC
+MIT https://www.gnu.org/licenses/license-list.html#Expat
+MIT-0 https://www.gnu.org/licenses/license-list.html#Expat0
+MPL-2.0 https://www.gnu.org/licenses/license-list.html#MPL-2.0
+Unicode-3.0 https://www.gnu.org/licenses/license-list.html#Unicodev3
+Unlicense https://www.gnu.org/licenses/license-list.html#Unlicense
+Zlib https://www.gnu.org/licenses/license-list.html#ZLib

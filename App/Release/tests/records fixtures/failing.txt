@@ -1,0 +1,4 @@
+# Links
+
+[A missing file](missing-file.md).
+> [This quotation is skipped](another-missing-file.md).

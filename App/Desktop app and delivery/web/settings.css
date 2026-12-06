@@ -1,0 +1,35 @@
+/* **Settings' own rules** — Preparation/Design/Settings.md.
+ *
+ * **The numbers are the drawing's and their one home is the mockup**, which is
+ * `web/smoozy.css`'s standing rule. `.stgwrap`, `.stgnav`, `.stgbody`, `.stgs`,
+ * `.stgrow`, `.folders`, `.sfrow`, `.sfdragging`, `.sfghost`, `.sfhit`, `.sws`,
+ * `.cmp`, `.trow`, `.modal` and `.mbox` are all lifted in `the-drawing.css`.
+ * **What is here is only what the drawing wrote inline or did not need.**
+ */
+
+/* **The restore control arrives from `said-once.js`'s builder as a section of
+ * its own**, and `said-once.css` still pads it for the bare pane it used to
+ * stand in. Inside this screen the body already gives it room, so that padding
+ * is taken back off here. *(`said-once.css`'s two rules are owed deletion and
+ * that file is not this piece's.)* */
+.stgs .said-once {
+  padding: 0;
+}
+
+/* An answer holder with nothing in it takes no room in the section's gap. */
+.stg-answer:empty {
+  display: none;
+}
+
+.stgs .sfrow .grip {
+  touch-action: none;
+}
+
+/* **A switch and its answer are one piece in the box** (UI consistency,
+   findings 19 and 61): the line under it is the piece's, so the last switch
+   leaves no line on the box's own border, and a failed save starts at the
+   rows' own 12 pixels, not against the box's left edge. */
+.cmp > .trowbox { border-bottom: 1px solid var(--soft); }
+.cmp > .trowbox:last-child { border-bottom: 0; }
+.cmp > .trowbox > .trow { border-bottom: 0; }
+.cmp > .trowbox > .stg-answer { padding: 0 12px 7px; }

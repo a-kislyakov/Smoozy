@@ -1,0 +1,3 @@
+# Links
+
+[Relative file](failing.md), [relative file with fragment](passing.md#links), and [external](https://example.com/).

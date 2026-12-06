@@ -1,0 +1,4 @@
+# Signatures — The records plan
+
+- 2026-11-29 — Claude Opus 5.5 (Claude Code) — the adjudicator: merged two independent read-only reviews (Gemini 4 Neon (High) through `agy`, GPT-6.2 Sol at medium through `codex`), checked their claims against the repository, and wrote this plan. Dropped the ruling ledger and the drawing split; kept the front door, the board rotation, the records check, the export script and the freeze banner; added the release receipt. **The reviewers were not auditors and no auditor has seen this text.**
+- 2026-11-29 — DeepSeek Flash (DeepSeek Harness) — the lead agent, revising at the Creator's direction on the same day: the standing roster is dropped for seats named job by job, the compiler pin is approved, secret scanning is approved, and the public stories are dropped as too marketingy. **No auditor has seen this revision.**

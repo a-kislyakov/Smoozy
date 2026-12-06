@@ -1,0 +1,36 @@
+/* Design/Whole app, Selecting text — the eighteenth notes, note 2.
+ * Only values worth pasting elsewhere and printed words opt in. Keep both
+ * forms: the desktop engines do not all use the same spelling.
+ */
+* {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default !important;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.selectable,
+.selectable *,
+.lbody,
+.lbody * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Creator note 12: retain the text cursor where the user can type. This
+ * overrides the drawing's cursor rules while preserving text selection. */
+input:is(:not([type]), [type="text"], [type="password"], [type="search"], [type="number"], [type="email"], [type="url"], [type="tel"]):not([readonly], :disabled),
+textarea:not([readonly], :disabled),
+[contenteditable="true"],
+[contenteditable="true"] * {
+  cursor: text !important;
+}
+
+/* A pane divider keeps its resize cursor throughout the drag. */
+.seam,
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+}
