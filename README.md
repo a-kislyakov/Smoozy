@@ -1,43 +1,46 @@
 # Smoozy
 
-Smoozy turns a rented bare-metal GPU server into a personal Blender render farm — automating the setup, file upload, rendering, and download, so a 3D artist never has to touch a terminal.
+A desktop app that turns a rented Linux GPU server into a personal Blender render farm.
 
-## Who it is for
+[Website & Help](https://smoozy.app) · [Downloads](https://github.com/a-kislyakov/Smoozy/releases)
 
-Smoozy is for solo 3D artists and small studios working in Blender 4.5 or newer who want to render on rented Linux GPU servers without managing Linux by hand.
+Rent a GPU server from any provider that gives you SSH access, add it with your SSH key, and Smoozy handles the rendering workflow directly between your computer and your server — no account, no subscription, no middleman.
 
 ## What it does
 
-Smoozy is a desktop app for macOS, Windows, and Linux. You rent a Linux server from any provider that gives you SSH access, add it with your SSH key, and Smoozy connects directly from your computer to your server. There is no Smoozy account and no Smoozy server in between.
+- **Dependency check & smart uploads.** Scans `.blend` files for missing linked files before rendering, remaps paths for Linux, and skips assets already on the server.
+- **Persistent server queue.** Queue jobs, render a single test frame first, and change render settings without reopening Blender. Close Smoozy or lose your connection — the server keeps rendering and reconnects when you return.
+- **Automatic resumable downloads.** Downloads finished frames automatically and resumes interrupted transfers.
+- **Telegram notifications & control.** Connect your own Telegram bot for progress updates, frame previews, alerts, and basic job control from your phone.
+- **Server setup.** Installs system packages, NVIDIA drivers where supported, and official Blender 4.5+ (or a Linux Blender archive you upload) side by side on Ubuntu and Debian. On other Linux distributions, it connects and lets you browse files.
 
-- **Prepares the server.** On Ubuntu and Debian servers, Smoozy installs system requirements, sets up NVIDIA drivers where the server allows it, and installs official Blender 4.5 or newer — or a Linux Blender archive you upload — side by side. On other Linux distributions, Smoozy connects and browses files.
-- **Checks and uploads scenes.** Checks `.blend` files for missing linked files, packs or sends them alongside the scene, and uploads files to the server.
-- **Runs renders on the server.** Queues and runs Blender renders that keep going on the server if you close Smoozy or lose your internet connection, and reconnects to running jobs when you open it again.
-- **Downloads finished frames.** Downloads rendered frames to your computer and resumes interrupted transfers.
-- **Optional Telegram updates.** Sends render updates through your own Telegram bot if you connect one.
+**What it doesn’t do:** rent servers for you, split one frame or job across multiple servers, or install Blender add-ons. On Windows, passphrase-protected SSH keys are not supported yet.
 
-**What Smoozy does not do:** it does not rent servers for you, split one frame or one job across several servers, or install Blender add-ons. On Windows, SSH keys protected by a passphrase are not supported yet.
+## Download
 
-## Get it
+Pre-built downloads are on the [Releases page](https://github.com/a-kislyakov/Smoozy/releases) (or at [smoozy.app](https://smoozy.app)):
 
-Pre-built downloads are published at <https://github.com/a-kislyakov/Smoozy/releases>:
+- **macOS** — Apple silicon, macOS 11 or newer (`Smoozy-macos.zip`, signed and notarized)
+- **Windows** — Windows 10 or newer, 64-bit Intel or AMD (`smoozy-desktop-windows.exe`)
+- **Linux** — `.deb` packages for Ubuntu 24.04, Ubuntu 26.04, and Debian 13 (64-bit Intel or AMD)
 
-- **macOS** — Mac with Apple silicon on macOS 11 or newer (`Smoozy-macos.zip`).
-- **Windows** — Windows 10 or newer on 64-bit Intel or AMD (`smoozy-desktop-windows.exe`).
-- **Linux** — `.deb` packages for Ubuntu 24.04, Ubuntu 26.04, and Debian 13 on 64-bit Intel or AMD.
+Smoozy checks this repository for updates on launch and every three hours while open, and asks before installing anything.
 
-Smoozy checks this releases page for a newer version when it starts and every three hours while it is open.
+## About the repo
+
+I’m a 3D artist, not a developer — Smoozy was born out of necessity on an old MacBook Pro and built iteratively over months with AI coding agents. Every feature started as written specs, architecture rules, and tests before code was written; those planning and design documents live in `Preparation/` beside the Rust and web code in `App/`. (More background at [smoozy.app/about](https://smoozy.app/about).)
+
+And about the name: in Russian, *smoozy* is how you pronounce *smoothie* — which is what you make in a blender.
 
 ## Build from source
 
-Keep `App/`, `Preparation/`, and the root `COPYING` file together: the desktop build runs `App/Release/notices.py` to embed `COPYING` and generate third-party licence notices from Cargo's locked dependency tree, and the test suite reads `Preparation/`.
+Keep `App/`, `Preparation/`, and the root `COPYING` file together: the desktop build runs `App/Release/notices.py` to embed `COPYING` and generate third-party licence notices from Cargo’s lockfile, and the test suite reads `Preparation/`.
 
-### Tools needed
+### Requirements
 
-- ~~**Rust** (`stable`) via `rustup`, and **Python 3.9 or newer** (`python3` on macOS and Linux, `python` on Windows).~~
-- **Rust** (`1.98.0`) via `rustup`, and **Python 3.9 or newer** (`python3` on macOS and Linux, `python` on Windows). Updated 2026-11-29.
-- **Node.js and `npm`** when bundling a macOS `.app` or Linux `.deb` with Tauri (`@tauri-apps/cli@2.11.4`).
-- **On Ubuntu or Debian**, the system packages used by `.github/workflows/desktop-build.yml`:
+- **Rust `1.98.0`** via `rustup` (pinned in `App/rust-toolchain.toml`) and **Python 3.9 or newer** (`python3` on macOS/Linux, `python` on Windows).
+- **Node.js and `npm`** if bundling a macOS `.app` or Linux `.deb` with Tauri (`@tauri-apps/cli@2.11.4`).
+- **On Ubuntu or Debian**, the system packages used in `.github/workflows/desktop-build.yml`:
 
   ```sh
   sudo apt-get update
@@ -53,20 +56,20 @@ From `App/`:
 cargo build --release --locked -p smoozy-desktop
 ```
 
-To build a macOS `.app` or Linux `.deb` bundle, run from `App/Desktop app and delivery`:
+To bundle a macOS `.app` or Linux `.deb`, run from `App/Desktop app and delivery`:
 
 ```sh
 npm install --no-save @tauri-apps/cli@2.11.4
 npx tauri build --config tauri.conf.json -- --locked
 ```
 
-On Windows, Smoozy ships the unbundled `smoozy-desktop.exe` beside `COPYING` and `THIRD-PARTY-LICENSES.txt` (see `.github/workflows/desktop-build.yml`).
+On Windows, Smoozy ships the standalone `smoozy-desktop.exe` beside `COPYING` and `THIRD-PARTY-LICENSES.txt` (see `.github/workflows/desktop-build.yml`).
 
-### Build and use your own server program
+### Build and test your own server program
 
-A release build of `smoozy-desktop` only places a server program listed in a manifest signed by the maintainer's offline release key. If you build `smoozy-desktop` with `--release` at the version of a published release, it fetches and verifies that published release's server program; a release build will never place an unsigned `smoozy-server` binary.
+A `--release` build of `smoozy-desktop` only installs a `smoozy-server` binary listed in a manifest signed by the maintainer’s offline release key — it never installs an unsigned server binary.
 
-To run your own `smoozy-server` without the maintainer's signing key, build `smoozy-server` as a static Linux binary (`x86_64-unknown-linux-musl`, with `clang` installed as configured in `App/.cargo/config.toml`) and run a development build of `smoozy-desktop` pointed at a separate data folder:
+To run your own `smoozy-server` without the maintainer’s signing key, compile it as a static Linux binary (`x86_64-unknown-linux-musl`, with `clang` installed as configured in `App/.cargo/config.toml`) and launch a debug build of `smoozy-desktop` pointed at a separate data folder:
 
 ```sh
 rustup target add x86_64-unknown-linux-musl
@@ -81,16 +84,16 @@ cargo build --locked -p smoozy-desktop
 
 On macOS, `bash "App/Build a test copy.sh"` builds both from `main` into `~/Applications/Smoozy Test.app` (requires the `x86_64-unknown-linux-musl` Rust target, Python 3, `clang`, and at least 10 GB of free disk space).
 
-### What only the maintainer can do
+### Maintainer-only steps
 
-Signing and notarizing the macOS app bundle with the maintainer's Apple Developer ID (`smoozy-release sign-the-mac-bundle`), signing server-package release manifests and desktop update files (`smoozy-release compose`), and publishing official releases to this repository require the maintainer's keys and accounts. Everything else builds from this repository.
+Signing and notarizing the macOS bundle with Apple Developer ID (`smoozy-release sign-the-mac-bundle`), signing release manifests and desktop update files (`smoozy-release compose`), and publishing official releases here require the maintainer’s keys and accounts. Everything else builds straight from this repository.
 
-## Problems and contributions
+## Problems & contributions
 
-Bug reports and pull requests are welcome at <https://github.com/a-kislyakov/Smoozy>. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue, sending a change, or running the test suite.
+Bug reports, ideas, and pull requests are welcome at [github.com/a-kislyakov/Smoozy](https://github.com/a-kislyakov/Smoozy). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue, sending a change, or running the test suite.
 
 ## Licence
 
-Copyright © 2026 Alexander Kislyakov — Smoozy is free software under the GNU General Public License, version 3 or any later version (see `COPYING`), with no warranty.
+Copyright © 2026 Alexander Kislyakov — free software under the GNU General Public License, version 3 or any later version (see `COPYING`), with no warranty.
 
 Blender is made by the Blender Foundation. Smoozy is not made or endorsed by them.
