@@ -158,3 +158,8 @@ input.fake { font: inherit; font-size: var(--t-md); }
    field's own text unseen, so the rows below do not rise by ten pixels each
    when several scenes are ticked. */
 span.fld:empty::before { content: "\200B"; }
+
+/* **Another file's settings on their way** (`Design/Render Settings § One file's
+   page at a time`, 2026-12-18): the busy mark stands over this page alone. */
+.rs-wait { position: relative; min-height: var(--rs-wait, 160px); }
+.rs-wait-head { flex: 1; box-sizing: border-box; min-height: var(--rs-wait, 0); }

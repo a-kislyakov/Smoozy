@@ -189,3 +189,22 @@
 2026-12-06 — Claude Opus 5.5 (Claude Code), builder — *Two text rules* and *The All servers redesign*.
 
 2026-12-06 — Gemini 4 Neon (Antigravity) — *Keyboard shortcuts*: Escape clears focus when nothing is open to close (fresh test copy note 2).
+
+2026-12-16 — GPT-6 (Codex), builder — The sidebar’s one status slot, progress ring, neutral square and visible away squares; Creator choice A.
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: a panel scrolls as one under 220 pixels of room; one turning mark size (UI audit).
+
+2026-12-17 — GPT-6 (Codex) — Recorded the layout corrections from the UI audit.
+
+2026-12-17 — GPT-6 (Codex) — Clarified link alignment and when the report box scrolls.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *Menus and boxes on one screen, 2026-12-17* (UI review).
+
+2026-12-17 — GPT-6 (Codex) — Recorded the shared menu rules and keeping the app menu within the window.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *One screen, one rule, 2026-12-17* (UI review, batch C).
+
+2026-12-18 — GPT-6 (Codex), builder — Recorded the Creator’s alignment rule for buttons visible together.
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+2026-12-20 — GPT-6 (Codex) — Recorded the seven-entry title-bar menu and preserved keyboard routes.

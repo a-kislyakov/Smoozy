@@ -2193,6 +2193,47 @@ mod on_a_desk_with_a_socket_pair {
         assert_eq!(clashing, vec![the_bytes_of(&onto.join("b.png")).as_slice()]);
         assert_eq!(std::fs::read(onto.join("b.png")).expect("untouched"), b"old b", "the question moved something");
 
+        // ***Replace* answers for the files its question named and no others**
+        // (the completion review, item 21): a clash it never showed is asked
+        // about, and both files stand.
+        let agreed = std::collections::HashSet::from([the_bytes_of(&onto.join("another.png"))]);
+        let past_it = smoozy_desktop::managing_files::a_move_is_made_and_watched(
+            &point.sessions,
+            &record,
+            &marked,
+            &cut,
+            &the_bytes_of(&there),
+            Some(CollisionAnswer::Replace),
+            &[],
+            &run,
+            None,
+            &smoozy_desktop::managing_files::TheSignOfLife::nobody(),
+            Some(&agreed),
+        )
+        .await;
+        assert!(matches!(past_it, WhatThePasteCameTo::AsksFirst(_)), "{past_it:?}");
+        let copied_past_it = smoozy_desktop::managing_files::a_copy_is_made_and_watched(
+            &point.sessions,
+            &record,
+            &marked,
+            &a_copy_of(vec![the_bytes_of(&from)]),
+            &the_bytes_of(&there),
+            Some(CollisionAnswer::Replace),
+            &[],
+            &run,
+            None,
+            &|_, _| {},
+            &smoozy_desktop::managing_files::TheSignOfLife::nobody(),
+            Some(&agreed),
+        )
+        .await;
+        assert!(
+            matches!(copied_past_it, smoozy_desktop::managing_files::WhatTheCopyCameTo::AsksFirst(_)),
+            "{copied_past_it:?}"
+        );
+        assert_eq!(std::fs::read(onto.join("b.png")).expect("stands"), b"old b");
+        assert_eq!(std::fs::read(from.join("b.png")).expect("stands"), b"new b");
+
         // **Replace.**
         let came_to = a_move_is_made(
             &point.sessions,
@@ -2807,6 +2848,7 @@ mod on_a_desk_with_a_socket_pair {
             Some(&area_text),
             &|_, _| {},
             &TheSignOfLife { every: std::time::Duration::from_millis(100), alive: &told },
+            None,
         )
         .await;
         let log = machine.what_happened();

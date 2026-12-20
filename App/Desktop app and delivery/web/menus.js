@@ -1,4 +1,4 @@
-// **The four menus, drawn by the application** — Desktop app and delivery
+// **The title bar menu** — Desktop app and delivery
 // §18.2, §18.3 and §18.5, and only ever on Windows and Linux.
 //
 // **On a Mac this module draws nothing at all.** The four go in the system's
@@ -7,10 +7,9 @@
 // screen, not the window" — **that line is the mockup's and not Smoozy's**, and
 // the mockup's own guidance says so.
 //
-// **On Windows and Linux the same four sit behind one button in the title
-// bar** (K2, K3, K10). On Windows that is an application choice rather than a
-// platform necessity — the platform's own alternative is a window-owned bar —
-// and Design chose the one button.
+// Windows and Linux share one short menu with an Edit submenu (2026-12-20).
+// The complete command list still supplies shortcuts for the sidebar, even
+// though its destinations have no second entry here.
 //
 // **The keys, and the mechanism is this side's here** — K14. The shell's
 // accelerator works only with a platform-native menu bar, so on these two
@@ -19,16 +18,16 @@
 // application's, derived once in `src/menus.rs` and handed over; nothing here
 // invents one and nothing here spells one.
 //
-// **K7: cut, copy, paste and select all act on whatever has focus.** The menu
+// **K7: the Edit commands act on whatever has focus.** The menu
 // takes focus when it opens, so this module puts it back before it acts —
-// otherwise the four would act on the menu button. **What has focus is kept as
+// otherwise they would act on the menu button. **What has focus is kept as
 // it changes, by one listener on the document**, and never read at the moment of
 // the click: a click is raised after the press has already moved focus to the
 // button, so reading it there reads the button. That is right whatever any
 // engine does with focus on a press, which settles the question rather than
 // resting on it (F-8, 2026-09-12).
 //
-// **Those four presses are the engine's, not Smoozy's** — see `theKeysAreCaught`
+// **The editing keys are the engine's** — see `theKeysAreCaught`
 // below, which carries the ruling. **Whether the keystrokes work in the web view
 // without a native menu is an assumption** and is labelled as one at K18 and at
 // section 22 item 52; there is no Windows machine and no Linux desktop computer
@@ -66,8 +65,8 @@
 
 import { whenTold } from "./event-route.js";
 import { theMarkOnAControl } from "./the-underway-shape.js";
+import { theMenuKeyIsPressed, theMenuItemIsShown } from "./the-focus-moves.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
-import { theBrowserCanUpload, theUploadIsAskedFor } from "./files.js";
 
 const shell = window.__TAURI__;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -79,9 +78,11 @@ const THE_USER_CHOSE_A_GOING = "menus:a-going";
 // The one panel, and whether it is open.
 let panel = null;
 let opener = null;
+let editButton = null;
+let editList = null;
 
 // What had focus before the menu took it. K7's routing lives here: the Edit
-// menu's four act on this rather than on the button the user just pressed.
+// commands act on this rather than on the button the user just pressed.
 //
 // **It is kept as focus changes rather than read when the menu opens.** The
 // opener's handler runs on the click, and a click is raised after the press has
@@ -118,38 +119,51 @@ function theMark() {
   return svg;
 }
 
-function close() {
-  if (!panel) return;
+function close(restore = false) {
+  if (!panel || panel.hidden) return;
+  closeEdit();
   panel.hidden = true;
   if (opener) opener.setAttribute("aria-expanded", "false");
+  if (restore) theFocusMovesTo(hadFocus?.isConnected ? hadFocus : opener, { preventScroll: true });
+}
+
+function theMenuFitsTheWindow() {
+  if (!panel || panel.hidden) return;
+  const { top, left } = panel.getBoundingClientRect();
+  panel.style.setProperty("--mb-max-h", `${Math.max(0, window.innerHeight - top - 8)}px`);
+  panel.style.setProperty("--mb-max-w", `${Math.max(0, window.innerWidth - left - 8)}px`);
+  for (const list of panel.children) {
+    const focused = list.querySelector(":focus");
+    if (focused) theMenuItemIsShown(list, focused);
+  }
 }
 
 function open() {
   if (!panel) return;
-  // The focus listener has already remembered what had focus.
-  const uploads = panel.querySelectorAll("[data-upload-kind]");
-  if (uploads.length) {
-    const disabled = !theBrowserCanUpload();
-    for (const button of uploads) {
-      button.disabled = disabled;
-      button.classList.toggle("off", disabled);
-    }
-  }
   panel.hidden = false;
-  // **The panel never runs below the window**: held to the room under the
-  // button, it scrolls inside it (the UI at every size, A-02).
-  // The height is a value the stylesheet reads (`--mb-max-h`, `web/menus.css`),
-  // never a declaration on the element (H33).
-  const list = panel.firstElementChild;
-  if (list) {
-    list.style.setProperty("--mb-max-h", "none");
-    const room = window.innerHeight - list.getBoundingClientRect().top - 8;
-    if (list.getBoundingClientRect().height > room) list.style.setProperty("--mb-max-h", `${Math.max(room, 80)}px`);
-  }
-  if (opener) opener.setAttribute("aria-expanded", "true");
+  theMenuFitsTheWindow();
+  opener.setAttribute("aria-expanded", "true");
+  panel.firstElementChild.scrollTop = 0;
+  theFocusMovesTo(editButton, { preventScroll: true });
 }
 
-// **The Edit menu's four, on whatever has focus** — K7. The focused thing may
+function openEdit() {
+  editList.hidden = false;
+  editButton.setAttribute("aria-expanded", "true");
+  editList.scrollTop = 0;
+  theFocusMovesTo(editList.querySelector("button"), { preventScroll: true });
+}
+
+function closeEdit(restore = false) {
+  editList.hidden = true;
+  editButton.setAttribute("aria-expanded", "false");
+  if (restore) {
+    theFocusMovesTo(editButton, { preventScroll: true });
+    theMenuItemIsShown(panel.firstElementChild, editButton);
+  }
+}
+
+// **The Edit commands, on whatever has focus** — K7. The focused thing may
 // be an engine-drawn field, and this is the one route to it the page has.
 function onWhateverHasFocus(which) {
   theFocusMovesTo(hadFocus);
@@ -163,10 +177,6 @@ function onWhateverHasFocus(which) {
 
 function chosen(item) {
   close();
-  if (item.upload_kind) {
-    theUploadIsAskedFor(item.upload_kind);
-    return;
-  }
   if (item.on_whatever_has_focus) {
     onWhateverHasFocus(item.on_whatever_has_focus);
     return;
@@ -181,8 +191,9 @@ function chosen(item) {
 function drawItem(item) {
   const button = document.createElement("button");
   button.type = "button";
+  button.setAttribute("role", "menuitem");
+  button.tabIndex = -1;
   button.dataset.item = item.id;
-  if (item.upload_kind) button.dataset.uploadKind = item.upload_kind;
 
   const label = document.createElement("span");
   // Prose. It came through the typography application point (X1, K8), so the
@@ -201,41 +212,91 @@ function drawItem(item) {
     button.appendChild(key);
   }
 
-  button.addEventListener("click", () => chosen(item));
+  if (item.id === "edit") {
+    editButton = button;
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-controls", "mnu-edit");
+    button.setAttribute("aria-expanded", "false");
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (editList.hidden) openEdit();
+      else closeEdit(true);
+    });
+  } else {
+    button.addEventListener("click", () => chosen(item));
+  }
   return button;
 }
 
-function drawMenus(bar) {
-  const list = document.createElement("div");
-  list.className = "ctx";
-
+// The button's seven entries use the same labels, keys and actions as the
+// command catalogue. Only this choice of groups and order is title-bar specific.
+function titleBarEntries(bar) {
+  const items = new Map();
   for (const menu of bar.menus) {
-    const heading = document.createElement("button");
-    heading.type = "button";
-    heading.className = "hd off";
-    heading.disabled = true;
-    heading.textContent = menu.title;
-    list.appendChild(heading);
-
-    for (const entry of menu.entries) {
-      if (!entry.item) {
-        list.appendChild(document.createElement("hr"));
-        continue;
-      }
-      list.appendChild(drawItem(entry.item));
-    }
-    if (menu !== bar.menus[bar.menus.length - 1]) {
-      list.appendChild(document.createElement("hr"));
+    for (const { item } of menu.entries) {
+      if (item) items.set(item.id, item);
     }
   }
+  return [
+    { id: "edit", label: bar.menus.find((menu) => menu.id === "edit").title },
+    items.get("window.full-screen"),
+    null,
+    items.get("smoozy.check-for-updates"),
+    items.get("smoozy.help"),
+    items.get("smoozy.report-a-problem"),
+    items.get("smoozy.about"),
+    null,
+    items.get("smoozy.quit"),
+  ];
+}
+
+function drawList(name, entries) {
+  const list = document.createElement("div");
+  list.className = "ctx";
+  list.setAttribute("role", "menu");
+  list.setAttribute("aria-label", name);
+  list.tabIndex = -1;
+  for (const item of entries) {
+    list.appendChild(item ? drawItem(item) : document.createElement("hr"));
+  }
   return list;
+}
+
+function drawMenus(bar) {
+  // Sibling lists give each level its own scroll area and arrow-key order.
+  const list = drawList(bar.the_buttons_name, titleBarEntries(bar));
+  const edit = bar.menus.find((menu) => menu.id === "edit");
+  editList = drawList(edit.title, edit.entries.map((entry) => entry.item));
+  editList.id = "mnu-edit";
+  editList.hidden = true;
+  panel.appendChild(list);
+  panel.appendChild(editList);
+
+  list.addEventListener("keydown", (key) => {
+    if (key.target === editButton && key.key === "ArrowRight") {
+      key.preventDefault();
+      key.stopPropagation();
+      openEdit();
+      return;
+    }
+    theMenuKeyIsPressed(list, key, () => close(true), true);
+  });
+  editList.addEventListener("keydown", (key) => {
+    if (key.key === "ArrowLeft" || key.key === "Escape") {
+      key.preventDefault();
+      key.stopPropagation();
+      closeEdit(true);
+      return;
+    }
+    theMenuKeyIsPressed(editList, key, () => close(true), true);
+  });
 }
 
 // **The key handler** — K14, on the two systems that draw their own labels.
 // It reads the combination the application derived rather than parsing the
 // label it drew, so the label and the keystroke cannot say different things.
 //
-// **The Edit menu's four are not among what is caught, and that is a ruling.**
+// **The Edit commands are left to the engine.**
 // Smoozy used to match cut, copy, paste and select all, cancel the press, and
 // perform the act itself through the one old engine call. **K16 carries the one
 // published thing anybody has read on this point and it says the opposite** —
@@ -246,7 +307,7 @@ function drawMenus(bar) {
 // did the identical thing through the identical call, so there was no third
 // route.
 //
-// **So the engine keeps those four presses.** The drawn labels stay, which cost
+// **So the engine keeps the editing keys.** The drawn labels stay, which cost
 // nothing and are K15's, and the menu items keep acting by click. **The worst
 // case of this is the case section 22 item 52 already prices** — the keys do
 // nothing and the menu items are what holds — while the worst case of the old
@@ -264,7 +325,7 @@ function theKeysAreCaught(bar) {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      close();
+      close(true);
       return;
     }
     for (const item of pressed) {
@@ -279,8 +340,8 @@ function theKeysAreCaught(bar) {
       if (event.metaKey) continue;
       if ((event.key || "").toLowerCase() !== press.key) continue;
       event.preventDefault();
-      // **Nothing that arrives here acts on what has focus** — the Edit menu's
-      // four are left to the engine above — so there is nothing to route and
+      // **Nothing that arrives here acts on what has focus** — the editing keys
+      // are left to the engine above — so there is nothing to route and
       // the focus listener at the head of this file needs no help.
       chosen(item);
       return;
@@ -312,13 +373,17 @@ async function theMenusAreDrawn() {
   opener.addEventListener("click", (event) => {
     event.stopPropagation();
     if (panel.hidden) open();
-    else close();
+    else close(true);
   });
 
   panel = document.createElement("div");
   panel.className = "mb";
   panel.hidden = true;
-  panel.appendChild(drawMenus(bar));
+  drawMenus(bar);
+  panel.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !panel.contains(event.relatedTarget) && event.relatedTarget !== opener) close();
+  });
+  window.addEventListener("resize", theMenuFitsTheWindow);
 
   strip.appendChild(opener);
   strip.appendChild(panel);
@@ -938,7 +1003,7 @@ whenTold("menus:quit-box", (delivery) => {
   const body = document.createElement("p");
   body.className = "msub";
   body.dataset.qb = "body";
-  for (const one of [said.transfersStop, said.setupsStop, said.jobsKeepRendering]) {
+  for (const one of [said.transfersStop, said.transfersAfter, said.setupsStop, said.jobsKeepRendering]) {
     if (!one) continue;
     if (body.childNodes.length) body.appendChild(document.createTextNode(" "));
     body.appendChild(aSpan(one));

@@ -27,11 +27,11 @@ use smoozy_state::identities::Identity;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::keys::LendsTheRecord;
-use crate::notifications::kinds::{what_this_ending_posts, AGroupMember, AJobsRecordedEnding};
+use crate::notifications::kinds::{the_batchs_fraction, what_this_ending_posts, AGroupMember, AJobsRecordedEnding};
 use crate::notifications::{picture, APost, TheNotificationService};
 use crate::record::job_records::JobRecords;
 use crate::servers::the_machines_work::with_the_record;
-use crate::typography::Verbatim;
+use crate::typography::{Prose, Verbatim};
 
 /// **What these endings post, each composed from the job's own record.**
 ///
@@ -80,6 +80,7 @@ pub fn what_these_endings_post(
                 .what_the_note_carried
                 .last_frame_figure
                 .or(held.what_the_note_carried.given_up_where_it_was),
+            files: the_files_of(&held),
         };
         // **The name is the job's, called what Queue calls it**, and a batch
         // is called what its members are: an all-scenes submission gives
@@ -94,9 +95,24 @@ pub fn what_these_endings_post(
             crate::the_previews::the_picture_held_for(connection, &held.job)
         })
         .flatten();
-        for what in what_this_ending_posts(&ended, &members) {
+        for mut what in what_this_ending_posts(&ended, &members) {
             if posts.iter().any(|posted| posted.key == what.key) {
                 continue;
+            }
+            // **One scene of several names itself** (`Design/Desktop app and
+            // delivery`, 2026-12-18): *Product spins · Side view failed*.
+            let is_the_batch = matches!(
+                what.key,
+                crate::presentation::the_presentation_key::ThePresentationKey::AGroupsFinishing(_)
+            );
+            let called = match held.scene_name.as_deref().filter(|scene| !scene.is_empty()) {
+                Some(scene) if !is_the_batch && members.len() > 1 => format!("{name} \u{00B7} {scene}"),
+                _ => name.clone(),
+            };
+            if let Some(fraction) = the_batchs_fraction(&members)
+                .filter(|_| is_the_batch && name.chars().count() > A_NAME_THAT_LEAVES_ROOM)
+            {
+                what.body = Prose::new(format!("{fraction} \u{00B7} {}", what.body.as_str()));
             }
             let carried = match what.kind {
                 crate::notifications::kinds::Kind::AJobFinished => held_picture.as_ref(),
@@ -105,7 +121,7 @@ pub fn what_these_endings_post(
             posts.push(
                 APost::from(
                     what,
-                    Verbatim::new(name.clone()),
+                    Verbatim::new(called),
                     picture::the_picture_for(std::env::consts::OS, carried),
                 )
                 .on_the_server(Verbatim::new(on.clone())),
@@ -121,8 +137,18 @@ fn a_member(record: &LocalJobRecord) -> AGroupMember {
         ending: record.the_ending_learned(),
         started: record.what_the_note_carried.started.clone(),
         ended: record.what_the_note_carried.ended.clone(),
+        files: the_files_of(record),
     }
 }
+
+/// The files written and owed, as the note counted them.
+fn the_files_of(record: &LocalJobRecord) -> Option<(u64, u64)> {
+    record.what_the_note_carried.the_files_counted.map(|counted| (counted.written, counted.owed))
+}
+
+/// **How long a name may be before a batch's fraction is said on the second
+/// line too**, where the systems cut the first one.
+const A_NAME_THAT_LEAVES_ROOM: usize = 24;
 
 /// **Each is attempted and forgotten** (T23), through the one service and its
 /// switches (T8, T17a): a kind the user switched off is not attempted.

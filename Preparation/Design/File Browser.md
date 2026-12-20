@@ -147,7 +147,7 @@ A new folder made with admin access belongs to the login, so files can be upload
 
 **Where the system file picker cannot take files and folders in one go, the same Upload control asks which kind first.** That is one control either way: the fallback is a question inside Upload, never a second control beside it. **On Windows the picker cannot** — its dialog offers a choice of folders rather than files, and never both at once. **On Linux the shared picker the desktop itself provides cannot either**, and which of the two a Linux Smoozy actually meets — that shared one, or a dialog the interface toolkit draws on its own — is not settled, so Upload asks the question there too. **On macOS it looks as though it can**, but that rests on two documented settings that no page names together, so it is checked once at Build rather than assumed. Label: **settled at Architecture** (2026-08-23). **It was checked, and it can** ([architecture](../Architecture/File%20Browser.md) H3, observed 2026-09-04): **on a Mac, Upload opens one panel that takes files and folders together, and asks nothing first.** On Windows and Linux the question stays, worded for that computer. *Added 2026-10-04, the Creator's note 2 on the test copy: on their Mac the question said the picker could not take both, which is not true there.*
 
-**On Windows, the Smoozy menu offers *Upload files…* and *Upload folders…*.** Each opens its own picker for the folder currently open in Files. The items are available when Files is ready to upload. The page's *Upload* button still asks which kind first. *Added 2026-11-25, Creator-stated, note 2 on 0.4.1.*
+**Windows and Linux keep file and folder selection inside Upload.** The two Windows shortcuts in the title-bar menu were removed on 2026-12-20 by the Creator’s decision. The destination remains the folder open in Files.
 
 **What a folder upload will do is shown before it goes, and it is a count rather than a tree.** The [architecture](../Architecture/File%20Browser.md) H3a settles what Smoozy actually knows at the moment of dropping: paths and nothing else — no sizes, no counts, no walk of what is inside. So a tree drawn at that moment would be drawn from nothing.
 
@@ -415,3 +415,32 @@ A paste draws its destination rows at once, with their names and Moving… or Co
 - **⌘F on a Mac, Ctrl+F on Windows and Linux, puts the cursor in it; Esc in it clears it.**
 
 *Added 2026-11-29. Changed 2026-11-29, Creator-stated: want 10 of the product review, confirmed 2026-11-28 (`Audits/Build/Product review wants, 2026-11-27/The check.md`, section 10). Under Rule 10 the list is filtered on composition over the cache, the [architecture](../Architecture/File%20Browser.md)'s L22a. Drawn in `fb-filter`; *No matches.* is not drawn. Claude Opus 5.5, builder. No auditor has seen it.*
+
+## File list layout, 2026-12-16
+
+The toolbar reserves room for *Render settings…*, *Check dependencies…* and the selection count. The two buttons only appear when one .blend file is selected. The toolbar wraps by available width and keeps its height as the selection changes.
+
+The folder path opens at the current folder. A fade at the left edge shows when earlier folders are offscreen. The current folder's name stays readable. In the bottom bar the upload path shortens first and reads in full on hover. The item count and free space stay whole.
+
+The file rows share one Tab stop. Up and Down move between rows, including a row with a permission refusal. Screen readers announce the name, kind and size. Refusal actions are available from the active row. A .blend version keeps its grey tag when selected and stays on the name's line. Long names end in an ellipsis.
+
+*Creator-stated, 2026-12-16, from the UI audit.*
+
+## Toolbar and menus, 2026-12-17
+
+In a narrow window, the selection count keeps its space after the toolbar buttons. A wrapped row starts with a control at the left edge. Picking a file leaves the buttons and toolbar height in place.
+
+File row menus follow the shared menu rules in [Whole app](Whole%20app.md#menus-and-boxes-on-one-screen-2026-12-17).
+
+## Choices and questions stay where they belong, 2026-12-18
+
+*Added 2026-12-18, from the render completion review (`Audits/Build/Smoozy-render-completion-review.md`). No auditor has seen it.*
+
+- **A choice belongs to its server and folder.** Going to another folder lets it go, with the row a Shift-click runs from, even where that folder holds a file of the same name. The same folder read again keeps both.
+- **A file another screen asks for is chosen when its own folder is drawn**, never looked up in the list still on screen. Until then nothing is chosen. A filter that hides it is cleared; one that does not is kept. A file that is gone, or hidden while hidden files are off, chooses nothing.
+- **Going to another server takes the last one's path, toolbar and rows off the screen at once.** Boxes asking about its files close.
+- **A name being typed is selected whole once**, as typing begins. A redraw after that keeps the text and the cursor.
+- **A paste is of the Cut or Copy it was pressed on.** Where another was taken since: *Clipboard changed. Nothing was pasted.* *Replace* answers only for the files its question named; where another file is now in the way, the question is asked again.
+- **A paste's question is shown only over its own server.** Where the user has gone to another, it waits and is shown on the way back. It goes when that server's connection is replaced. Its heading names no server, because it never stands over another one.
+- **So are an upload's questions**, *N already exist* and *This upload may not fit*. Each waits for its own server, and its follow-up does too. Several waiting on one server show one at a time, in the order they came up. A question is never shown again once it is answered, or once its upload is stopped in Transfers. It stays through a reconnect, since the upload is still waiting on it. An upload that could not start says so on its own server. *(Added 2026-12-19, from the workflow review (`Audits/Build/Smoozy-workflow-review.md`), item 24. No auditor has seen it.)*
+- **A paste's result names the folder where another is in view**: *Moved scene.blend.* in the folder it landed in, *Moved scene.blend to /home/ubuntu.* anywhere else on that server. A paste that only partly ran keeps its counts and adds *Destination: /home/ubuntu.*

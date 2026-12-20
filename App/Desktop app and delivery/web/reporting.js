@@ -132,10 +132,47 @@ function theBoxIsMade() {
   const label = anElement("label", "ask");
   label.className = "rp-lab";
   label.htmlFor = "rpsay";
-  const field = anElement("input", "ask");
+  const fieldWrap = anElement("div", "ask");
+  fieldWrap.className = "rp-grow";
+  const field = document.createElement("textarea");
   field.className = "fld rp-say";
   field.id = "rpsay";
-  field.type = "text";
+  field.rows = 3;
+  const measure = document.createElement("span");
+  measure.className = "fld rp-say rp-measure";
+  measure.setAttribute("aria-hidden", "true");
+  fieldWrap.append(field, measure);
+  // **The caret stays in view as the field grows** (the UI review of
+  // 2026-12-17, UI_O4): a long paste grew the field below the box's foot and
+  // left the box where it was, with the caret out of sight until the next
+  // key. The copy beneath the field carries a mark where the caret is, and
+  // the box scrolls just enough to show that line.
+  const caretMark = document.createElement("span");
+  const measureTheField = () => {
+    const at = typeof field.selectionEnd === "number" ? field.selectionEnd : field.value.length;
+    measure.textContent = field.value.slice(0, at);
+    caretMark.textContent = "\u200b";
+    measure.appendChild(caretMark);
+    measure.appendChild(document.createTextNode(field.value.slice(at) + " "));
+  };
+  const theCaretIsKeptInView = () => {
+    if (typeof caretMark.getBoundingClientRect !== "function") return;
+    // The caret's whole line: the mark's own height is its letters', and the
+    // line is as tall as the field's line height.
+    const mark = caretMark.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(measure).lineHeight) || mark.height;
+    const caret = { top: mark.top - (line - mark.height) / 2, bottom: mark.top + (line + mark.height) / 2 };
+    const room = box.getBoundingClientRect();
+    const style = getComputedStyle(box);
+    const top = room.top + parseFloat(style.paddingTop || "0");
+    const bottom = room.bottom - parseFloat(style.paddingBottom || "0");
+    if (caret.bottom > bottom) box.scrollTop += Math.ceil(caret.bottom - bottom);
+    else if (caret.top < top) box.scrollTop -= Math.ceil(top - caret.top);
+  };
+  field.addEventListener("input", () => {
+    measureTheField();
+    theCaretIsKeptInView();
+  });
 
   const what = anElement("p", "ask");
   what.className = "rp-what";
@@ -198,7 +235,7 @@ function theBoxIsMade() {
     heading,
     about,
     label,
-    field,
+    fieldWrap,
     what,
     where,
     notSaved,
@@ -271,6 +308,7 @@ function theBoxIsMade() {
     aboutAt,
     label,
     field,
+    measureTheField,
     whatParts,
     saveIn,
     folder,
@@ -335,6 +373,7 @@ function theBoxIsDrawn(said) {
   const fresh = said.opening !== theOpeningDrawn;
   if (fresh) {
     parts.field.value = "";
+    parts.measureTheField();
     theOpeningDrawn = said.opening;
   }
 

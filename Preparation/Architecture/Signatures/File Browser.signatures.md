@@ -110,3 +110,6 @@
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: L5 narrowed and U4a, the upload *may not fit* warning.
 2026-12-01 — Gemini 4 Neon at high (agy), builder — note 3 on the 2026-12-01 Mac test copy: `N1b` hides *Go to projects* only in `projects` itself.
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+2026-12-20 — GPT-6 (Codex) — Retired H4a and retained both picker paths under H4.

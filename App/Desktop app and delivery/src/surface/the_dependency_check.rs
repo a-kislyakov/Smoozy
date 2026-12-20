@@ -689,6 +689,10 @@ pub struct WhatTheRunHolds {
     /// selection (`Dependency Upload & Remap` F22). An anchor with nothing
     /// chosen, or one past the rows, is not used.
     pub anchors: BTreeMap<String, usize>,
+    /// **The groups the user has folded, by file**, as the page last named
+    /// them: a range leaves their rows out (`Dependency Upload & Remap` F22,
+    /// 2026-12-19).
+    pub folded: BTreeMap<String, Vec<String>>,
     /// **The sittings running now**, and whether the user asked each to stop
     /// — `Dependency Upload & Remap` G15: stopping is the desktop ceasing to
     /// issue readings, and `Dependency Upload & Remap` F6 stops the search.
@@ -1783,7 +1787,21 @@ pub struct ATab {
     /// The folder that tells two same-named tabs apart, only while another
     /// open tab has the same name.
     pub folder: Option<Verbatim>,
+    /// **Where that folder is cut, so the part that differs stays** — with
+    /// `folder`, and only with it (the UI review of 2026-12-17, UI_O3).
+    pub the_folders_cut: Option<TheFoldersCut>,
     pub hover: Verbatim,
+}
+
+/// **A folder in three parts**: what may give way before the part that
+/// differs from the other tabs' folders, that part, and what may give way
+/// after it. *lighting_sequence_* · *001* · nothing, beside *…002*. The three
+/// read whole are the folder.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TheFoldersCut {
+    pub before: Verbatim,
+    pub the_part_that_differs: Verbatim,
+    pub after: Verbatim,
 }
 
 /// **`Dependency Upload & Remap` G14d: the progress ask's answer** — each
@@ -2283,11 +2301,13 @@ pub fn the_tabs_named(files: &[Vec<u8>]) -> TheTabs {
         .enumerate()
         .map(|(at, path)| {
             let (start, end) = the_name_cut_in_the_middle(&names[at]);
+            let folder = the_folder_that_tells_it_apart(at, &paths, &names);
             ATab {
                 name: Verbatim::new(names[at].clone()),
                 the_names_start: Verbatim::new(start),
                 the_names_end: Verbatim::new(end),
-                folder: the_folder_that_tells_it_apart(at, &paths, &names).map(Verbatim::new),
+                the_folders_cut: folder.as_ref().map(|(folder, others)| the_folder_cut_around_what_differs(folder, others)),
+                folder: folder.map(|(folder, _)| Verbatim::new(folder)),
                 hover: Verbatim::new(path.clone()),
             }
         })
@@ -2323,7 +2343,10 @@ fn the_name_cut_in_the_middle(name: &str) -> (String, String) {
 /// open tab has the same name**, compared byte for byte, so two names that
 /// differ only in capitals are two names. Where no one folder differs from
 /// all of them, the nearest that differs from any.
-fn the_folder_that_tells_it_apart(at: usize, paths: &[String], names: &[String]) -> Option<String> {
+/// Returned with the other tabs' folders at the same depth, for
+/// [`the_folder_cut_around_what_differs`]; a tab with no folder there has
+/// none.
+fn the_folder_that_tells_it_apart(at: usize, paths: &[String], names: &[String]) -> Option<(String, Vec<Option<String>>)> {
     let folders = |path: &str| -> Vec<String> {
         let mut parts: Vec<String> = path.split(['/', '\\']).filter(|part| !part.is_empty()).map(str::to_string).collect();
         parts.pop();
@@ -2339,15 +2362,58 @@ fn the_folder_that_tells_it_apart(at: usize, paths: &[String], names: &[String])
     let mine = folders(&paths[at]);
     let up = |of: &[String], steps: usize| -> Option<String> { of.len().checked_sub(steps).and_then(|place| of.get(place)).cloned() };
     let deepest = others.iter().map(Vec::len).chain([mine.len()]).max().unwrap_or(0);
-    let differs_from = |steps: usize, all: bool| -> Option<String> {
+    let differs_from = |steps: usize, all: bool| -> Option<(String, Vec<Option<String>>)> {
         let folder = up(&mine, steps)?;
         let differ = |other: &Vec<String>| up(other, steps).as_ref() != Some(&folder);
         let it_does = if all { others.iter().all(differ) } else { others.iter().any(differ) };
-        it_does.then_some(folder)
+        it_does.then(|| (folder, others.iter().map(|other| up(other, steps)).collect()))
     };
     (1..=deepest)
         .find_map(|steps| differs_from(steps, true))
         .or_else(|| (1..=deepest).find_map(|steps| differs_from(steps, false)))
+}
+
+/// **The folder cut around the part that differs from the other tabs'
+/// folders at its depth** — the UI review of 2026-12-17, UI_O3: two tabs read
+/// *shot.blend lighting_seq…* because the folder gave way from its end, where
+/// *lighting_sequence_001* and *…002* differ. The part runs from the first
+/// letter that differs from any of them to the last, widened to the
+/// separators (`_`, `-`, `.`, space) around it, so *001* stays whole. A folder
+/// the same as another's is passed over; where another tab has no folder at
+/// that depth, the whole folder is the part that differs.
+fn the_folder_cut_around_what_differs(folder: &str, others: &[Option<String>]) -> TheFoldersCut {
+    let letters: Vec<char> = folder.chars().collect();
+    let whole = TheFoldersCut {
+        before: Verbatim::new(""),
+        the_part_that_differs: Verbatim::new(folder),
+        after: Verbatim::new(""),
+    };
+    let mut first = letters.len();
+    let mut last = 0;
+    for other in others {
+        let Some(other) = other else { return whole };
+        let theirs: Vec<char> = other.chars().collect();
+        if theirs == letters {
+            continue;
+        }
+        let same_start = letters.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
+        let room = letters.len().min(theirs.len()) - same_start;
+        let same_end = letters.iter().rev().zip(theirs.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
+        first = first.min(same_start);
+        last = last.max(letters.len() - same_end);
+    }
+    if first >= last {
+        return whole;
+    }
+    let separator = |letter: &char| matches!(letter, '_' | '-' | '.' | ' ');
+    while first > 0 && !separator(&letters[first - 1]) {
+        first -= 1;
+    }
+    while last < letters.len() && !separator(&letters[last]) {
+        last += 1;
+    }
+    let part = |from: usize, to: usize| -> Verbatim { Verbatim::new(letters[from..to].iter().collect::<String>()) };
+    TheFoldersCut { before: part(0, first), the_part_that_differs: part(first, last), after: part(last, letters.len()) }
 }
 
 /// **The progress ask's answer, over what the run holds** — the same bar the
@@ -3230,6 +3296,9 @@ pub enum TheAct {
     ChooseARow,
     ChooseARange,
     AddOrTakeARow,
+    // **The chosen rows of folded groups let go** — `§ Acting on many rows`,
+    // 2026-12-19.
+    LetGoOfFoldedRows,
     StopTheSearch,
     StopTheOverwrite,
     CancelMayNotFit,
@@ -3314,12 +3383,20 @@ pub async fn an_act_on_the_check<R: tauri::Runtime>(
     act: TheAct,
     row: Option<u32>,
     pick: Option<u32>,
+    folded: Option<Vec<String>>,
 ) {
     use tauri::Manager;
     let bytes = file;
     let file = crate::surface::render_settings::the_path_as_it_is_keyed(&bytes);
     let row = row.map(|at| at as usize);
+    if let (Some(folded), Ok(mut held)) = (folded, the_run_holds().lock()) {
+        held.folded.insert(keyed(&server, &file), folded);
+    }
     let said = match act {
+        // **No press of the panel's own**, so what the last one said stays.
+        TheAct::LetGoOfFoldedRows => {
+            the_run_holds().lock().ok().and_then(|mut held| the_act_is_taken(&mut held, &server, &file, act, None))
+        }
         TheAct::PickAMatch => match the_match_picked(server.as_str(), &file, row, pick) {
             Some(path) => a_decision_looks_at_the_disk(&app, &server, &file, crate::checking_a_file::ADecision::Locate(path), row).await,
             None => None,
@@ -4057,7 +4134,7 @@ pub fn the_act_is_taken(
             let (Some(at), Some(sitting)) = (row, held.sittings.get(&key)) else {
                 return None;
             };
-            let order = the_order_a_selection_runs_in(sitting);
+            let order = the_order_a_selection_runs_in(sitting, held.folded.get(&key));
             let Some(here) = order.iter().position(|one| *one == at) else {
                 return None;
             };
@@ -4084,6 +4161,13 @@ pub fn the_act_is_taken(
                 }
             }
             held.anchors.insert(key, at);
+            None
+        }
+        TheAct::LetGoOfFoldedRows => {
+            if let (Some(sitting), Some(chosen)) = (held.sittings.get(&key), held.selections.get_mut(&key)) {
+                let order = the_order_a_selection_runs_in(sitting, held.folded.get(&key));
+                chosen.retain(|at| order.contains(at));
+            }
             None
         }
         // **`Dependency Upload & Remap` F6 and F7: a stopped search keeps what
@@ -5836,12 +5920,13 @@ fn the_rows_in_their_groups(sitting: &ASitting) -> Vec<Vec<usize>> {
 
 /// **The order a Shift-click's range runs in**: the rows as they are drawn,
 /// less the Ignored group, which is not in the list a selection is made from
-/// (`§ Acting on many rows`).
-fn the_order_a_selection_runs_in(sitting: &ASitting) -> Vec<usize> {
+/// (`§ Acting on many rows`), **and less the groups the user has folded**.
+fn the_order_a_selection_runs_in(sitting: &ASitting, folded: Option<&Vec<String>>) -> Vec<usize> {
     the_rows_in_their_groups(sitting)
         .into_iter()
         .enumerate()
         .filter(|(place, _)| *place != THE_IGNORED_GROUP && *place != THE_NOT_USED_GROUP)
+        .filter(|(place, _)| !folded.is_some_and(|folded| folded.iter().any(|which| which == THE_GROUPS[*place].which)))
         .flat_map(|(_, rows)| rows)
         .collect()
 }
@@ -7216,7 +7301,7 @@ mod tests {
         // Every act the page hands back is one the closed request type takes.
         for act in [
             "check-again", "check-dependencies", "clear-the-ending", "clear-the-statement", "clear-a-rows-failure",
-            "choose-a-row", "choose-a-range", "add-or-take-a-row", "stop-the-search", "stop-the-overwrite",
+            "choose-a-row", "choose-a-range", "add-or-take-a-row", "let-go-of-folded-rows", "stop-the-search", "stop-the-overwrite",
             "locate", "set-aside", "restore", "undo-the-guess", "accept", "use-it",
             "choose-a-folder", "undo-the-shift", "choose-a-search-folder", "add-a-search-folder",
             "try-again", "confirm", "upload", "admin-access", "replace",
@@ -10439,6 +10524,175 @@ console.log(JSON.stringify({
         assert_eq!(got["groupsFolded"], serde_json::json!([["failed", "cside bad"], ["not-found", "cside bad"], ["uploaded-before", "cside busy"], ["found", "cside"], ["already-there", "cside ok"], ["ignored", "cside idle"]]));
     }
 
+    /// **A folded group's rows are not chosen** — `§ Acting on many rows`,
+    /// 2026-12-19 (the workflow review, item 26): a range over a folded group
+    /// takes the rows either side, the whole run once it is open; folding a
+    /// group lets go of the rows chosen in it, so *Ignore* reaches only the
+    /// rows in view; and an anchor now folded away starts no range.
+    #[test]
+    fn a_folded_groups_rows_are_left_out_of_the_selection() {
+        // Drawn: failed (0), missing (1, 2, 3), to upload (4, 5).
+        let mut held = a_run(a_sitting(vec![
+            a_row(b"//a/0.png", Kind::Image, RowState::CouldNotBeSent),
+            a_row(b"//a/1.png", Kind::Image, RowState::NotFound),
+            a_row(b"//a/2.png", Kind::Image, RowState::NotFound),
+            a_row(b"//a/3.png", Kind::Image, RowState::NotFound),
+            a_row(b"//a/4.png", Kind::Image, RowState::FoundOnYourComputer),
+            a_row(b"//a/5.png", Kind::Image, RowState::FoundOnYourComputer),
+        ]));
+        let key = keyed(SERVER, FILE);
+        let act = |held: &mut WhatTheRunHolds, act: TheAct, row: Option<usize>, folded: &[&str]| -> Vec<usize> {
+            held.folded.insert(key.clone(), folded.iter().map(|one| one.to_string()).collect());
+            assert!(the_act_is_taken(held, SERVER, FILE, act, row).is_none());
+            held.selections[&key].iter().copied().collect()
+        };
+        act(&mut held, TheAct::ChooseARow, Some(0), &[]);
+        assert_eq!(act(&mut held, TheAct::ChooseARange, Some(4), &["not-found"]), vec![0, 4]);
+        assert_eq!(act(&mut held, TheAct::ChooseARange, Some(4), &[]), vec![0, 1, 2, 3, 4]);
+        assert_eq!(act(&mut held, TheAct::LetGoOfFoldedRows, None, &["not-found", "already-there"]), vec![0, 4]);
+        assert_eq!(
+            reads(&the_panel(&held, SERVER, FILE, None).the_selection.expect("the bar").how_many),
+            "2 selected"
+        );
+        assert_eq!(act(&mut held, TheAct::LetGoOfFoldedRows, None, &["failed"]), vec![4]);
+        assert_eq!(act(&mut held, TheAct::ChooseARange, Some(5), &["failed"]), vec![5], "a range ran from a folded row");
+    }
+
+    /// **The page names the folded groups with a range, and lets a folded
+    /// group's rows go** (the workflow review, item 26); **a message goes to
+    /// the tab of its own file before any panel has answered, and one for a
+    /// closed tab to nobody** (item 29). Under Node, over the desktop's own
+    /// answers.
+    #[test]
+    fn the_page_names_its_folded_groups_and_a_message_finds_its_own_tab() {
+        let mut held = a_run(the_kitchen(Some(Completion::Completed)));
+        held.selections.insert(keyed(SERVER, FILE), [7, 8].into_iter().collect());
+        let panel = the_panel(&held, SERVER, FILE, None);
+        let group = panel
+            .the_table
+            .as_ref()
+            .and_then(|table| table.groups.iter().find(|group| group.rows.iter().any(|row| row.chosen)))
+            .map(|group| group.which.as_str().to_string())
+            .expect("the chosen rows' group");
+        let other = "/other/kitchen_v14.blend";
+        let odd: &[u8] = b"/r/caf\xe9\xf0\x9f.blend";
+        let the_odd_one = crate::surface::render_settings::the_path_as_it_is_keyed(odd);
+        let answers = serde_json::json!({
+            "panel": panel, "group": group, "file": FILE, "other": other, "odd": odd, "theOddOne": the_odd_one,
+            "noBlender": words::NO_BLENDER_ON_THIS_SERVER,
+        });
+        let folder = std::env::temp_dir().join(format!("smoozy-check-folded-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).expect("a scratch folder");
+        let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+        for page in ["the-dependency-check.js", "the-focus-moves.js"] {
+            fs::copy(web.join(page), folder.join(page)).expect("the page");
+        }
+        for (name, text) in THE_CHECKS_STAND_INS {
+            let text = if name == "the-failure-shape.js" {
+                "export const EXPANDED = 'e'; export const A_COLLAPSED_ROW = 'c'; export function theFailureShape(said) { \
+                 const one = document.createElement('div'); one.className = 'told'; one.textContent = said.sentence; return one; }"
+            } else {
+                text
+            };
+            fs::write(folder.join(name), text).expect("a stand-in");
+        }
+        fs::write(folder.join("answers.json"), answers.to_string()).expect("the answers");
+        fs::write(folder.join("harness.mjs"), THE_FOLDED_GROUPS_HARNESS).expect("the harness");
+        let ran = std::process::Command::new("node").arg(folder.join("harness.mjs")).current_dir(&folder).output();
+        let _ = fs::remove_dir_all(&folder);
+        let Ok(ran) = ran else {
+            eprintln!("SKIPPED: no Node on this computer, so the check's page code was not run");
+            return;
+        };
+        assert!(ran.status.success(), "the page code did not run: {}", String::from_utf8_lossy(&ran.stderr));
+        let got: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("the harness prints one answer");
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "range": ["choose-a-range", 0, ["already-there", "ignored"]],
+                "folding": [["let-go-of-folded-rows", null, true]],
+                "openAgain": [],
+                "onTheOther": false, "onItsOwn": true, "installOffered": true,
+                "afterAGoodCheck": false,
+                "theOddOne": true,
+                "closedTab": 0,
+            })
+        );
+    }
+
+    /// **The scenario for [`the_page_names_its_folded_groups_and_a_message_finds_its_own_tab`]**.
+    const THE_FOLDED_GROUPS_HARNESS: &str = r#"import { everyPiece } from "./document.mjs";
+import { readFileSync } from "node:fs";
+const answers = JSON.parse(readFileSync("./answers.json", "utf8"));
+const text = (bytes) => new TextDecoder().decode(Uint8Array.from(bytes));
+let acts = [], waiting = null;
+const panelOf = (file) => ({ ...structuredClone(answers.panel), file });
+globalThis.window = { __TAURI__: { core: { invoke(command, args) {
+  if (command === "the_dependency_check_panel") {
+    const answer = panelOf(text(args.file));
+    return waiting ? new Promise((done) => waiting.push(() => done(answer))) : Promise.resolve(answer);
+  }
+  if (command === "an_act_on_the_check") acts.push(args);
+  return Promise.resolve(null);
+} } } };
+const { panels } = await import("./a-server.js");
+const page = await import("./the-dependency-check.js");
+const settle = async () => { for (let at = 0; at < 12; at += 1) await new Promise((go) => setImmediate(go)); };
+const draw = (server) => {
+  const sheet = document.createElement("div");
+  const head = sheet.appendChild(document.createElement("div"));
+  const body = sheet.appendChild(document.createElement("div"));
+  panels[0].itIsDrawn({ head, body }, server);
+  return sheet;
+};
+const out = {};
+let sheet = draw("one");
+await page.theCheckIsShownOn("one", answers.file);
+await settle();
+const row = everyPiece(sheet).find((one) => one.names.has("row"));
+for (const handler of row.listeners.click) handler({ preventDefault() {}, target: row, shiftKey: true });
+out.range = acts.map((one) => [one.act, one.row, one.folded])[0];
+acts = [];
+const group = everyPiece(sheet).find((one) => one.dataset.group === answers.group);
+const fold = async (open) => { group.open = open; for (const handler of group.listeners.toggle) handler({}); await settle(); };
+await fold(false); await fold(false);
+out.folding = acts.map((one) => [one.act, one.row, one.folded.includes(answers.group)]);
+acts = [];
+await fold(true);
+out.openAgain = acts;
+
+// Two checks open, neither panel answered; v14's message comes with v15 shown.
+sheet = draw("two");
+await settle();
+waiting = [];
+await page.theCheckIsOpenedOn("two", answers.file);
+await page.theCheckIsOpenedOn("two", answers.other);
+const tell = (file, said, install) => globalThis.told["the-dependency-check:an-act"]({ said: { server: "two", file, said, install_blender: install } });
+const warned = () => everyPiece(sheet).some((one) => one.textContent.includes(answers.noBlender));
+tell(answers.file, answers.noBlender, "Install Blender");
+for (let at = 0; at < 4; at += 1) { waiting.splice(0).forEach((done) => done()); await settle(); }
+waiting = null;
+out.onTheOther = warned();
+await page.theCheckIsShownOn("two", answers.other); await settle();
+tell(answers.file, answers.noBlender, "Install Blender"); await settle();
+out.onTheOther = out.onTheOther || warned();
+panels[0].aFileIsOpenedBeside("two", answers.file); await settle();
+out.onItsOwn = warned();
+out.installOffered = everyPiece(sheet).some((one) => one.tagName === "BUTTON" && one.textContent === "Install Blender");
+tell(answers.file, null, null); await settle();
+out.afterAGoodCheck = warned();
+// A name that is not text is found by what the application calls it.
+await page.theCheckIsShownOn("two", answers.odd);
+tell(answers.theOddOne, answers.noBlender, null); await settle();
+out.theOddOne = warned();
+// A file with no tab: nobody shows it.
+tell("/closed/kitchen_v14.blend", answers.noBlender, null); await settle();
+await page.theCheckIsShownOn("two", answers.other); await settle();
+out.closedTab = everyPiece(sheet).filter((one) => one.textContent === answers.noBlender).length;
+console.log(JSON.stringify(out));
+"#;
+
     /// Draws the kitchen panel, reads its summary, its first row and its
     /// foot, then presses rows: plainly, with Shift, with the adding key, with
     /// the other key, and on the row's own ⋯ and action.
@@ -11618,6 +11872,10 @@ console.log(JSON.stringify(out));
     /// place is two values of the page's own rule, `--ck-menu-x` and
     /// `--ck-menu-y`. Until then the menu was a sheet over the whole panel and
     /// had no place to set.
+    ///
+    /// **One more from 2026-12-17, the same way** (the UI review, UI_D2): the
+    /// list behind *N more* is held to the room under the tabs,
+    /// `--tablist-max-h`, so it scrolls inside the sheet.
     #[test]
     fn the_page_writes_no_markup_and_no_inline_style() {
         let page: String = the_page()
@@ -11627,7 +11885,8 @@ console.log(JSON.stringify(out));
             .join("\n")
             .replace("pad.style.setProperty(\"--cpad-h\",", "")
             .replace("menu.style.setProperty(\"--ck-menu-x\",", "")
-            .replace("menu.style.setProperty(\"--ck-menu-y\",", "");
+            .replace("menu.style.setProperty(\"--ck-menu-y\",", "")
+            .replace("list.style.setProperty(\"--tablist-max-h\",", "");
         for forbidden in ["innerHTML", "outerHTML", "insertAdjacentHTML", ".style.", "setAttribute(\"style\""] {
             assert!(!page.contains(forbidden), "the page writes {forbidden}");
         }
@@ -12998,6 +13257,24 @@ try {
         assert_eq!(separated.tabs[0].the_names_end.as_str(), "v22.blend");
         assert!(!separated.tabs[0].the_names_end.as_str().starts_with(['_', '-', '.', ' ']));
         assert!(named(&["/x/fourteen_ch.bl"]).tabs[0].the_names_end.as_str().is_empty(), "fourteen letters were cut");
+        // **The folder is cut around the part that differs** (the UI review of
+        // 2026-12-17, UI_O3), and only where it is drawn.
+        let cut = |tab: &ATab| tab.the_folders_cut.as_ref().map(|cut| [cut.before.as_str().to_string(), cut.the_part_that_differs.as_str().to_string(), cut.after.as_str().to_string()]);
+        assert_eq!(cut(&three.tabs[0]), None);
+        assert_eq!(cut(&three.tabs[1]), Some(["".into(), "seq020".into(), "".into()]));
+        let sequences = named(&["/w/lighting_sequence_001/shot.blend", "/w/lighting_sequence_002/shot.blend"]);
+        assert_eq!(cut(&sequences.tabs[0]), Some(["lighting_sequence_".into(), "001".into(), "".into()]));
+        assert_eq!(cut(&sequences.tabs[1]), Some(["lighting_sequence_".into(), "002".into(), "".into()]));
+        let leading = named(&["/w/sh010_lighting_final/shot.blend", "/w/sh020_lighting_final/shot.blend"]);
+        assert_eq!(cut(&leading.tabs[0]), Some(["".into(), "sh010".into(), "_lighting_final".into()]));
+        let middle = named(&["/w/kitchen_take_A_final/shot.blend", "/w/kitchen_take_B_final/shot.blend"]);
+        assert_eq!(cut(&middle.tabs[0]), Some(["kitchen_take_".into(), "A".into(), "_final".into()]));
+        let unlike = named(&["/w/renders/shot.blend", "/w/backup/shot.blend"]);
+        assert_eq!(cut(&unlike.tabs[0]), Some(["".into(), "renders".into(), "".into()]));
+        for tab in sequences.tabs.iter().chain(&leading.tabs).chain(&middle.tabs).chain(&unlike.tabs) {
+            let [before, part, after] = cut(tab).unwrap();
+            assert_eq!(format!("{before}{part}{after}"), tab.folder.as_ref().unwrap().as_str(), "the three parts are not the folder");
+        }
         // **The words.**
         assert_eq!(three.close.as_str(), "Close");
         assert_eq!(three.more.as_str(), "more");
@@ -13189,7 +13466,9 @@ try {
   check(JSON.stringify(tabsRead().map((tab) => tab.mark)) === JSON.stringify(['', 'ask', 'spin']), 'the marks do not follow their headers: ' + JSON.stringify(tabsRead()));
   for (const tab of theTabs()) {
     const width = tab.getBoundingClientRect().width;
-    check(width >= 159.5 && width <= 200.5, 'a tab is ' + width + ' wide');
+    // As wide as its name and folder, up to 320 (the UI audit, 2026-12-16;
+    // 200 until then).
+    check(width >= 159.5 && width <= 320.5, 'a tab is ' + width + ' wide');
     check(tab.querySelector('.ktm').getBoundingClientRect().width === 10, 'a mark\'s room is not kept');
   }
   check(getComputedStyle(tabOf('shot.blend seq010')).borderBottomColor === paint('--accent'), 'the shown tab is not underlined in the accent');
@@ -13256,7 +13535,7 @@ try {
   // ── Rows that left view while their tab was hidden leave the selection ──
   answers.panels[keyOf(A)] = answers.later.kitchen;
   await press(tabOf('kitchen_v14.blend').querySelector('.ktb'));
-  check(theTest.acts.some((act) => act[0] === 'add-or-take-a-row' && act[1] === keyOf(A) && act[2] === 0), 'a chosen row folded away while hidden stayed chosen: ' + JSON.stringify(theTest.acts));
+  check(theTest.acts.some((act) => act[0] === 'let-go-of-folded-rows' && act[1] === keyOf(A)), 'a chosen row folded away while hidden stayed chosen: ' + JSON.stringify(theTest.acts));
 
   // ── Closing ──
   await theCheckIsOpenedOn('s', D); await settle();
@@ -13295,7 +13574,7 @@ try {
   const row = document.getElementById('tabs').getBoundingClientRect();
   for (const tab of theTabs()) {
     const box = tab.getBoundingClientRect();
-    check(box.width >= 159.5 && box.width <= 200.5, 'at 560 a tab is ' + box.width + ' wide');
+    check(box.width >= 159.5 && box.width <= 320.5, 'at 560 a tab is ' + box.width + ' wide');
     check(box.right <= more.getBoundingClientRect().left + 0.5, 'a tab runs under N more');
   }
   check(more.getBoundingClientRect().right <= collapse.getBoundingClientRect().left + 0.5 && collapse.getBoundingClientRect().right <= row.right + 0.5, 'N more or the collapse control runs off the row');
@@ -13304,7 +13583,10 @@ try {
   check(start && end && start.scrollWidth > start.clientWidth, 'the long name is not cut');
   check(end && end.textContent === 'd_v3.blend' && end.scrollWidth <= end.clientWidth + 0.5 && end.getBoundingClientRect().right <= hall.querySelector('.ktx').getBoundingClientRect().left + 0.5, 'the end of the long name is not whole');
   const short = tabOf('kitchen_v14.blend').querySelector('.kth');
-  check(short.scrollWidth <= short.clientWidth + 0.5, 'a short name was cut');
+  // Seventeen letters may be cut, but only where the tabs fill the row: in a
+  // wide face the two names do not both fit at 560.
+  const spare = more.getBoundingClientRect().left - Math.max(...theTabs().map((tab) => tab.getBoundingClientRect().right));
+  check(short.scrollWidth <= short.clientWidth + 0.5 || spare < 12, 'a short name was cut with ' + spare + ' pixels to spare');
   await press(more);
   const list = document.querySelector('#tabs .tablist-menu');
   const listed = list ? Array.from(list.querySelectorAll('button')).map((one) => one.textContent) : [];
@@ -13904,7 +14186,7 @@ try {
         let page = the_page();
         assert!(page.contains("await shell.core.invoke(\"the_check_is_started\", { server, file: held.file, fresh });"));
         let settings = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("web/render-settings.js")).expect("readable");
-        assert!(settings.contains("theCheckIsOpenedOn(server, held ? held.file : [], { fresh: true })"));
+        assert!(settings.contains("theCheckIsOpenedOn(server, said.file_bytes, { fresh: true })"));
         let files = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("web/files.js")).expect("readable");
         assert!(files.contains("theCheckIsOpenedOn(server, row.path.bytes).catch"));
         assert!(the_working_half().contains("TheAct::CheckAgain | TheAct::CheckDependencies => return a_check_is_pressed(app, server, file, bytes, true),"));

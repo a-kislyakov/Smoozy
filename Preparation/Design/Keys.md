@@ -231,3 +231,14 @@ Creator-stated, 2026-12-06, the All servers redesign ([Servers](Servers.md#the-a
 **The note under the list** starts at the same edge: *Copy a public key and paste it at your provider.*
 
 **The key picker** opened from a server's box. Title *Choose a key*, with *for user@host* under it in the grey, or the title alone where the draft names no server. With keys: the same one-line rows, each ending in **Use**, with no copy and no **⋯**; **Add existing key…** and **New key…** sit in the head as quiet controls (no **+**). Empty: *No SSH keys yet* centred, with **New key…** and **Add existing key…** as ordinary buttons under it. The footer band with **Cancel** reaches the box's edges. This fixes the empty picker that repeated its title in the line below, drew *New key…* as a large blue block and stopped its footer short of the edges.
+
+## All servers, keys and server boxes consistent, 2026-12-17
+
+Creator-stated, from the UI review of 2026-12-17, with [Servers](Servers.md#all-servers-keys-and-server-boxes-consistent-2026-12-17). Where this section and an earlier one on this page disagree, this section wins. No auditor has seen it.
+
+- **An unusable key's name is not dimmed on All servers.** The red reason in the third column says what is wrong; the name stays readable so the user can tell which key it is. *Not used yet* is the grey of the muted words beside it, not dimmed further. This replaces the dimmed row on All servers; the picker still lists only usable keys.
+- **⋯ opens the menu a server's ⋯ opens**: the same panel, flat rows, a rule before *Delete* or *Remove* in red, placed by the same rule. Tab or Escape closes it and puts the focus back on the ⋯, so Tab never lands on *Locate…* under the open menu.
+- **The + opens its menu under itself, or over itself** where only that fits near the window's foot. A resized window closes it.
+- **New key, Details and the other key boxes cover the window** and sit where Add a server sits. **Details ends with *Close* at the right**, where every box ends.
+
+*Claude Opus 5.5 (Claude Code), builder. No auditor has seen it.*

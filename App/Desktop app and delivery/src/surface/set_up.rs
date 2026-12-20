@@ -2464,6 +2464,7 @@ pub fn what_removing_a_blender_costs<R: tauri::Runtime>(
     let version = the_version_of(&server, &path);
     let live = the_live_jobs_on(&app, &server);
     let (mut warning, covered) = the_removal_warning_and_its_set(&path, version, &live);
+    warning.folder = the_folder_that_tells_it_apart(&server, &path);
     // **`Design/Server Setup § Removing a Blender`, added 2026-11-12: no
     // *Remove* where the removal cannot take the build** (the four questions,
     // scout 1.17's first half).
@@ -5613,6 +5614,18 @@ fn the_version_of(server: &str, path: &str) -> Option<Version> {
     }
 }
 
+/// **A build's folder, where the server has its version more than once** —
+/// two builds read *Remove Blender 5.2.2?* alike (`Design/Server Setup §
+/// Removing a Blender`, 2026-12-19). Nothing otherwise.
+fn the_folder_that_tells_it_apart(server: &str, path: &str) -> Option<Verbatim> {
+    let version = the_version_of(server, path)?;
+    let held = the_searches_held().lock().ok()?;
+    let TheBlenderSearch::ItFound { builds, .. } = held.get(server)? else {
+        return None;
+    };
+    (builds.iter().filter(|build| build.version == version).count() > 1).then(|| Verbatim::new(smoozy_server_setup::search::the_folder_for(path)))
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Composing the tab
 // ════════════════════════════════════════════════════════════════════════════
@@ -7470,6 +7483,9 @@ pub struct TheRemovalWarning {
     /// *Remove Blender 5.1.0?* — the version is a value and the question mark
     /// is part of the sentence.
     pub title: Words,
+    /// **The build's folder, where the server has its version twice** — a
+    /// value, and nothing otherwise (2026-12-19).
+    pub folder: Option<Verbatim>,
     /// **B14: the live jobs, each told the truth about itself.** Empty where
     /// none is.
     pub the_live_jobs: Vec<ALiveJobLine>,
@@ -7581,6 +7597,7 @@ pub fn the_removal_warning(
         }),
         smoozy_cannot_perform_it: (!it_can_be_performed)
             .then(|| Prose::new(words::THE_MANAGER_IS_THE_ROUTE)),
+        folder: None,
         path: Verbatim::new(path),
     }
 }
@@ -9787,6 +9804,7 @@ theRunCardIsDrawnForAPicture(document.getElementById('setupview'), PANEL);
             .replace("STEPS", &steps);
         fs::write(folder.join("index.html"), page).expect("the page");
         let dumped = folder.join("measured.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut command = std::process::Command::new(&chrome);
         command.args([
             "--headless",
@@ -11874,6 +11892,113 @@ console.log(JSON.stringify({ before, after, late: versions() }));"#
         assert_eq!(out["before"].as_array().unwrap().len(), 1, "{out}");
         assert_eq!(out["after"], serde_json::json!([]), "the removed build stayed while the search waited: {out}");
         assert_eq!(out["late"], serde_json::json!([]), "an older reading restored the removed build: {out}");
+    }
+
+    /// **The removal box is of the last *Remove* pressed on the server in
+    /// view** — `Design/Server Setup § Removing a Blender`, 2026-12-19 (the
+    /// workflow review, item 25): a late answer never takes the place of a
+    /// newer box, opens over another server, or comes back after the box was
+    /// closed; and *Remove* asks for the server and the build its box is about.
+    /// **Two builds of one version show their folder.**
+    #[test]
+    fn a_late_removal_box_never_stands_over_another_server() {
+        let builds = |area: &str, also: Option<&str>| TheBlenderSearch::ItFound {
+            builds: std::iter::once(area)
+                .chain(also)
+                .map(|area| ABuildAsRead {
+                    path: format!("{area}/5.2.2/blender"), version: Version { major: 5, minor: 2, patch: 2 }, origin: None,
+                    long_term_support: false, the_managers_package: None,
+                })
+                .collect(),
+            folders_the_search_could_not_enter: 0,
+        };
+        let path = "/home/user/smoozy/blender/5.2.2/blender";
+        the_searches_held().lock().unwrap().insert("late-removal-1".into(), builds("/home/user/smoozy/blender", None));
+        the_searches_held().lock().unwrap().insert("late-removal-2".into(), builds("/home/user/smoozy/blender", Some("/opt")));
+        assert_eq!(the_folder_that_tells_it_apart("late-removal-1", path), None);
+        assert_eq!(
+            the_folder_that_tells_it_apart("late-removal-2", path),
+            Some(Verbatim::new("/home/user/smoozy/blender/5.2.2"))
+        );
+        let mut warning = the_removal_warning(path, Some(Version { major: 5, minor: 2, patch: 2 }), &[], None);
+        warning.folder = Some(Verbatim::new("/home/user/smoozy/blender/5.2.2"));
+        let tab = |server: &str| {
+            the_tab_with(WhatTheMachineSaid::ConnectedAndNoRunWasFound, server, builds("/home/user/smoozy/blender", None), false)
+        };
+        let harness = THE_RUN_ON_THE_CARD_HARNESS.split("const running = THE_RUNNING;").next().unwrap().to_string()
+            + &r#"const tabs = { A: TAB_A, B: TAB_B };
+const warning = WARNING;
+const held = [], removals = [];
+let escape = null;
+globalThis.document.addEventListener = (kind, heard) => { if (kind === "keydown") escape = heard; };
+globalThis.window = { __TAURI__: { core: { invoke(command, args) {
+  if (command === "the_set_up_tab") return Promise.resolve(tabs[args.server]);
+  if (command === "what_removing_a_blender_costs") return new Promise((done) => held.push(() => done(warning)));
+  if (command === "a_set_up_act_that_needs_a_connection") removals.push([args.act, args.server, args.path]);
+  return Promise.resolve(null);
+} } } };
+const settle = async () => { for (let at = 0; at < 6; at += 1) await new Promise((done) => setImmediate(done)); };
+await import("./set-up.js");
+const host = anElement("div"); globalThis.tab.itIsDrawn(host);
+const show = async (server) => { globalThis.tab.itIsShowing(server); await settle(); };
+const buttons = (said) => every(host).filter((one) => one.tag === "button" && theTextOf(one) === said);
+const boxes = () => every(host).filter((one) => one.className === "mbox");
+const ask = async () => { every(host).find((one) => one.className === "bua").children[0].press(); await settle(); return held.shift(); };
+const confirm = async () => { every(boxes()[0]).find((one) => one.className === "btn danger").press(); await settle(); return removals.splice(0); };
+const out = {};
+// A's answer after B's box is up, and before it.
+for (const order of ["newerFirst", "olderFirst"]) {
+  await show("A");
+  const a = await ask();
+  await show("B");
+  const b = await ask();
+  for (const answer of order === "newerFirst" ? [b, a] : [a, b]) { answer(); await settle(); }
+  out[order] = { boxes: boxes().length, removes: await confirm() };
+}
+// No second press: A's answer opens nothing over B, nor back on A.
+await show("A");
+const late = await ask();
+await show("B"); late(); await settle();
+out.overB = boxes().length;
+await show("A");
+const later = await ask();
+await show("B"); await show("A"); later(); await settle();
+out.backOnA = boxes().length;
+// A box closed stays closed, and leaving the tab drops one on its way.
+const older = await ask(), newer = await ask();
+newer(); await settle();
+out.folder = every(boxes()[0]).filter((one) => one.className === "msub mono").map(theTextOf);
+escape({ key: "Escape", preventDefault() {} }); await settle();
+older(); await settle();
+out.afterEscape = { boxes: boxes().length, removes: removals.length };
+const leaving = await ask();
+globalThis.tab.itIsPutAway(); leaving(); await settle();
+out.leftTheTab = boxes().length;
+console.log(JSON.stringify(out));"#
+                .replace("TAB_A", &serde_json::to_string(&tab("A")).unwrap())
+                .replace("TAB_B", &serde_json::to_string(&tab("B")).unwrap())
+                .replace("WARNING", &serde_json::to_string(&warning).unwrap());
+        let folder = std::env::temp_dir().join(format!("smoozy-late-removal-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web/set-up.js"), folder.join("set-up.js")).unwrap();
+        for (name, text) in THE_SET_UP_STAND_INS {
+            std::fs::write(folder.join(name), if name == "harness.js" { &harness } else { text }).unwrap();
+        }
+        let ran = std::process::Command::new("node").arg(folder.join("harness.js")).current_dir(&folder).output().expect("Node runs the page");
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+        let out: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+        let of_b = serde_json::json!({ "boxes": 1, "removes": [[REMOVE_A_BLENDER, "B", path]] });
+        assert_eq!(
+            out,
+            serde_json::json!({
+                "newerFirst": of_b, "olderFirst": of_b,
+                "overB": 0, "backOnA": 0,
+                "folder": ["/home/user/smoozy/blender/5.2.2"],
+                "afterEscape": { "boxes": 0, "removes": 0 },
+                "leftTheTab": 0,
+            })
+        );
     }
 
     /// **The worldwide pass's fault 3: *Ready to render* never shows where the

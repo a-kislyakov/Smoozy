@@ -561,3 +561,13 @@ All read 2026-11-01 by Claude Opus 5.5 (Claude Code), the plan pass for Want 1 o
   - `tao-0.35.3/src/platform_impl/macos/window_delegate.rs:327-330`, `windows/event_loop.rs:1061-1067,2382-2391`, `linux/event_loop.rs:226,598-606` — `CloseRequested` on all three; `WM_QUERYENDSESSION` unhandled (defaults to `TRUE`), `WM_ENDSESSION(TRUE)` → `RunEvent::Exit`.
   - `muda-0.19.3/src/platform_impl/macos/mod.rs:994`, `src/items/predefined.rs:142-147` — `PredefinedMenuItem::quit` binds `terminate:` on macOS and is unsupported on Linux.
   - `tauri-2.11.5/src/app.rs:87-105,223-231` and `tauri-runtime-wry-2.11.4/src/lib.rs:4185-4187,4310-4324,4353-4366,4438-4467` — `CloseRequestApi::prevent_close`, `ExitRequested`, and `AppHandle::exit`.
+
+## Z18/Z19 macOS quit-first relaunch helper and unified repository release address, 2026-12-06
+
+*Added 2026-12-06 by Gemini 4 Neon (Antigravity).*
+
+- **Observed on macOS (this Mac, 2026-12-06):**
+  - Executing a helper binary inside `<bundle>.app/Contents/MacOS/` that calls `NSWorkspace.shared` / `NSRunningApplication` without initializing `NSApplication` produces no LaunchServices application entry (`NSRunningApplication(processIdentifier: getpid()) == nil`, absent from `lsappinfo`) and no Dock icon.
+  - After a regular AppKit app exits (`exit(0)`) or is terminated (`SIGKILL`), `NSRunningApplication(processIdentifier:)` can continue returning the exited PID for ~39–45 ms after `kill(pid, 0)` returns `ESRCH`; polling both until clear avoids launching into a still-registered LaunchServices instance.
+  - Calling `NSWorkspace.openApplication(at:configuration:)` with `createsNewApplicationInstance = false` while a second bundle with the same `CFBundleIdentifier` is running activates the already-running bundle rather than launching the target bundle; checking `NSRunningApplication.runningApplications(withBundleIdentifier:)` first lets the helper use `createsNewApplicationInstance = false` when no other copy runs and fall back to `true` only when another copy is open. Label: **observed**.
+- **The release page's address**, `https://github.com/a-kislyakov/Smoozy/releases/tag/v<version>`: observed on `v0.1.0` after consolidating public source and releases into `a-kislyakov/Smoozy` on 2026-12-06. Label: **observed** on the project's own release.

@@ -299,7 +299,10 @@ whenTold(THE_SECTION, (delivery) => {
     const holdsTheField = choice.name.contains(tg.minutesField);
     if (id && id === said.theMinutesChoiceIs) {
       if (!holdsTheField) {
-        choice.name.append(document.createTextNode(" "), tg.minutesField, document.createTextNode(" "), tg.minutesAfter);
+        // **No spaces around the field**: the drawing's `.fmn > .fld` puts the
+        // one inline-field gap on both sides, as Render Settings' foot does
+        // (UI review of 2026-12-17, UI_B4).
+        choice.name.append(tg.minutesField, tg.minutesAfter);
       }
     } else if (holdsTheField) {
       choice.name.replaceChildren(choice.nameWords);
@@ -777,7 +780,7 @@ whenTold(THE_WALKTHROUGH, (delivery) => {
   // **The chat it connected to, named** — the Creator's ruling of 2026-11-14
   // on batch 1: a wrong chat is seen at once.
   if (said.theChat) {
-    const chat = made("span", { className: "mono" });
+    const chat = made("span");
     chat.textContent = said.theChat;
     b.replied.append(document.createTextNode(" "), document.createTextNode(said.connectedTo || ""), document.createTextNode(" "), chat, document.createTextNode("."));
   }

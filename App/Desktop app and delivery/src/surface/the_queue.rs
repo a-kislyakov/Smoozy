@@ -322,6 +322,25 @@ const FILES_ON_YOUR_COMPUTER: &str = "Files on your computer";
 const STOP: &str = "Stop";
 const CANCEL: &str = "Cancel";
 const RECONNECT: &str = "Reconnect";
+/// **Beside *Reconnect*, where pressing it ends a transfer** — `Design/Queue &
+/// History § The entry's controls`, 2026-12-18.
+const RECONNECT_STOPS_TRANSFERS: &str = "Stops pending uploads and manual downloads.";
+
+/// **What *Reconnect* would end on this server**, or nothing: the press ends the
+/// connection's period, and an upload or a manual download waiting on it ends
+/// with it (`File Browser` U7, `Download` M13). Left alone, they carry on at the
+/// next automatic try.
+#[tauri::command]
+pub fn what_a_reconnect_stops<R: tauri::Runtime>(app: tauri::AppHandle<R>, server: String) -> Option<Prose> {
+    use tauri::Manager as _;
+    let the_run = app.try_state::<std::sync::Arc<crate::downloading::TheRunsTransfers>>()?;
+    a_reconnect_stops_transfers_on(&the_run, &server).then(|| Prose::new(RECONNECT_STOPS_TRANSFERS))
+}
+
+fn a_reconnect_stops_transfers_on(the_run: &crate::downloading::TheRunsTransfers, server: &str) -> bool {
+    the_run.what_is_under_way().values().any(|one| one.server == server && !one.its_period_ended && !one.the_user_stopped_it)
+        || the_run.what_is_being_counted().iter().any(|(_, count)| count.server == server)
+}
 
 /// **`Queue & History` N17: a reach-back is not offered where the machine is gone, and the reason
 /// is stated.** The drawing's own shape for a control that cannot act is the
@@ -644,7 +663,11 @@ const WHAT_THIS_JOB_REPORTS: &str = "What this job reports";
 /// **The narrowing control's words where the arrangement takes every format**
 /// (`Download` N3) — the 38's piece 9.
 const ALL_FORMATS: &str = "All formats";
-const DOWNLOADED_WORD: &str = "downloaded";
+const DOWNLOADED_WORD: &str = "files downloaded";
+const ONE_DOWNLOADED_WORD: &str = "file downloaded";
+const ALREADY_PRESENT: &str = "already present";
+const FILES_COULD_NOT_BE_DOWNLOADED: &str = "files couldn't be downloaded";
+const FILE_COULD_NOT_BE_DOWNLOADED: &str = "file couldn't be downloaded";
 
 // ── The catch-up notice — Design, *The catch-up notice* ────────────────────
 //
@@ -723,8 +746,12 @@ const SUBMITTED_LIST: &str = "Submitted";
 const NOT_SUBMITTED_LIST: &str = "Not submitted";
 const NOT_KNOWN_LIST: &str = "Unknown";
 const SMOOZY_COULD_NOT_READ_THE_SERVER: &str =
-    "Could not confirm these with the server.";
+    "Not confirmed. Won’t be sent again while unknown.";
 const SUBMIT_THE_REMAINING_SCENES: &str = "Submit the remaining scenes";
+/// **The control where it can go says how many** (`Design/Queue & History`,
+/// 2026-12-18): *the remaining scenes* read as the unknown ones too.
+const SUBMIT: &str = "Submit";
+const WAITING_FOR_SCENE_STATUS: &str = "Waiting for scene status.";
 /// **`Rendering` S11a: the remaining scenes go with the first submission's settings** — what
 /// was handed over when the connection dropped, not the page as it stands
 /// since. Said under the lists so a range changed meanwhile is not read as
@@ -1307,6 +1334,9 @@ pub struct ThePartSubmission {
     /// connected and some scene is resolved as not submitted (`Rendering`
     /// `Rendering` S11). Otherwise it reads unavailable, needing the connection.
     pub it_can_go: bool,
+    /// **Connected, with only unknown scenes left**: the control waits on their
+    /// status and not on the connection.
+    pub it_waits_for_the_status: bool,
     /// The submission's own label. A value.
     pub submission: String,
     pub submitted: Vec<String>,
@@ -1865,7 +1895,13 @@ pub struct TheDownloading {
     /// arrangement keeps the identifiers.
     pub narrowing: String,
     pub done: u32,
+    /// **The files still expected here**, counted as Transfers counts them
+    /// (`Download` N7): less the two below and the formats not chosen.
     pub of: u32,
+    /// Already in the folder and not overwritten.
+    pub already_present: u32,
+    /// Refused by this computer for their names.
+    pub could_not: u32,
 }
 
 /// The box that asks — Design, *The entry's controls* and *The catch-up
@@ -3186,6 +3222,9 @@ pub(crate) fn the_telegram_group_is_said(mut event: Event, group: Option<&TheTel
 /// count. **The count is files downloaded of the whole** — `Download` N6's
 /// whole where a pass in this run has read it, otherwise the reckoning's
 /// length, which is what Transfers' own row reads. The 38's piece 9, item 9.
+/// **Counted the one way on both screens from 2026-12-18**: a file already in
+/// the folder, or one this computer refused, is said beside the count and is
+/// not in it; a job ended short counts what its ending found (`Download` N6).
 pub(crate) fn the_downloading_on(
     connection: &rusqlite::Connection,
     job: &smoozy_state::identities::Identity,
@@ -3199,11 +3238,22 @@ pub(crate) fn the_downloading_on(
     else {
         return TheDownloading::default();
     };
-    let fetched = arrangement
-        .reckoning
-        .iter()
-        .filter(|entry| entry.account.state == WhatSmoozyDid::Fetched)
-        .count();
+    let how_many = |state: WhatSmoozyDid| {
+        arrangement.reckoning.iter().filter(|entry| entry.account.state == state).count()
+    };
+    let (already_present, could_not) = (how_many(WhatSmoozyDid::LeftAlone), how_many(WhatSmoozyDid::CannotLand));
+    let acted_on = arrangement.reckoning.len() - how_many(WhatSmoozyDid::SkippedByNarrowing);
+    let it_ended_short = crate::record::job_records::JobRecords::over(connection)
+        .read(job)
+        .ok()
+        .flatten()
+        .and_then(|held| held.the_ending_learned())
+        .is_some_and(|ending| ending != smoozy_queue_history::ending::Ending::Finished);
+    let whole = match the_whole_read {
+        Some(read) if !it_ended_short => read.max(acted_on),
+        _ => acted_on,
+    };
+    let a_figure = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
     TheDownloading {
         on: arrangement.desired_state == DesiredState::On,
         narrowing: match &arrangement.narrowing {
@@ -3221,8 +3271,10 @@ pub(crate) fn the_downloading_on(
                 .collect::<Vec<_>>()
                 .join(", "),
         },
-        done: u32::try_from(fetched).unwrap_or(u32::MAX),
-        of: u32::try_from(the_whole_read.unwrap_or(arrangement.reckoning.len())).unwrap_or(u32::MAX),
+        done: a_figure(how_many(WhatSmoozyDid::Fetched)),
+        of: a_figure(whole.saturating_sub(already_present).saturating_sub(could_not)),
+        already_present: a_figure(already_present),
+        could_not: a_figure(could_not),
     }
 }
 
@@ -4984,6 +5036,7 @@ pub fn an_act_on_a_job<R: tauri::Runtime>(
     from: Option<String>,
     group: Option<String>,
     after: Option<String>,
+    asked: Option<u32>,
 ) {
     if where_an_act_on_a_job_goes(act) == WhereAnActOnAJobGoes::ItsBox {
         if let Some(job) = job.as_deref() {
@@ -4999,7 +5052,7 @@ pub fn an_act_on_a_job<R: tauri::Runtime>(
         ) else {
             return;
         };
-        let press = APress { act, job, from, group, after };
+        let press = APress { act, job, from, group, after, asked };
         the_press_is_acted_on(&app, started.inner(), queue.inner(), &periods, press);
     });
 }
@@ -5011,6 +5064,9 @@ struct APress {
     from: Option<String>,
     group: Option<String>,
     after: Option<String>,
+    /// **The page's number for this press**, handed back with its answer —
+    /// Pause, Resume and a job's Telegram choice (2026-12-19).
+    asked: Option<u32>,
 }
 
 /// **What [`an_act_on_a_job`] does with a press**, on the ordered worker.
@@ -5021,7 +5077,7 @@ fn the_press_is_acted_on<R: tauri::Runtime>(
     periods: &std::sync::Arc<crate::servers::a_period::ThePeriodsThisRun>,
     press: APress,
 ) {
-    let APress { act, job, from, group, after } = press;
+    let APress { act, job, from, group, after, asked } = press;
     let app = app.clone();
     // **`Queue & History` E8: *Blender output* on a rendering entry opens the
     // render's words as they arrive**, and never answers *not built* there.
@@ -5084,8 +5140,8 @@ fn the_press_is_acted_on<R: tauri::Runtime>(
         // drawn now: the act's own thread draws the queue again from a fresh
         // reading, or answers beside the heading ([`the_pause_came_to`]).
         WhereAnActOnAJobGoes::TheQueueIsPaused(pausing) => {
-            if crate::servers::the_queues_own_acts::the_pause_is_begun(&app, from.as_deref(), pausing).is_err() {
-                an_act_is_answered(&queue, act);
+            if crate::servers::the_queues_own_acts::the_pause_is_begun(&app, from.as_deref(), pausing, asked).is_err() {
+                an_ask_is_answered(&queue, act, from.as_deref().unwrap_or_default(), asked, Some(act.answers()));
             }
             return;
         }
@@ -5106,16 +5162,17 @@ fn the_press_is_acted_on<R: tauri::Runtime>(
                 smoozy_render_settings::reporting::ReportingChoice::from_the_manifests_form(&text)
             });
             match what_the_telegram_control_sends(from.as_deref().unwrap_or_default(), the_choice_now) {
-                Err(sentence) => an_act_is_answered_with(&queue, act, sentence),
+                Err(sentence) => an_ask_is_answered(&queue, act, job.as_deref().unwrap_or_default(), asked, Some(sentence)),
                 Ok(sends) => {
                     if crate::servers::the_queues_own_acts::the_reporting_change_is_begun(
                         &app,
                         job.as_deref(),
                         Some(&sends),
+                        asked,
                     )
                     .is_err()
                     {
-                        an_act_is_answered(&queue, act);
+                        an_ask_is_answered(&queue, act, job.as_deref().unwrap_or_default(), asked, Some(act.answers()));
                     }
                 }
             }
@@ -5496,6 +5553,7 @@ fn the_part_now(
         if drawn.is_none() {
             said.server = name;
             said.it_can_go = connected && !said.not_submitted.is_empty();
+            said.it_waits_for_the_status = connected && said.not_submitted.is_empty();
             drawn = Some(said);
         }
     }
@@ -5583,6 +5641,34 @@ pub fn an_act_is_answered_with(queue: &TheOneQueue, act: TheActOnAJob, sentence:
     );
 }
 
+/// **What a Pause, a Resume or a job's Telegram choice came to**, with whose it
+/// was — the server or the job — and the page's number for the press, so the
+/// page keeps it with that one and no other (`Design/Queue & History`,
+/// 2026-12-19). **No sentence where it was done.**
+pub fn an_ask_is_answered(
+    queue: &TheOneQueue,
+    act: TheActOnAJob,
+    whose: &str,
+    asked: Option<u32>,
+    sentence: Option<&'static str>,
+) {
+    let _ = queue.read_then_post::<Event, std::convert::Infallible>(
+        || Ok(an_asks_answer(act, whose, asked, sentence)),
+        |event| event.clone(),
+    );
+}
+
+fn an_asks_answer(act: TheActOnAJob, whose: &str, asked: Option<u32>, sentence: Option<&'static str>) -> Event {
+    let event = Event::about(About::TheRun, THE_ANSWER_SAYS)
+        .saying("act", Said::Value(Verbatim::new(act.name())))
+        .saying("whose", Said::Value(Verbatim::new(whose)))
+        .saying("asked", Said::Value(Verbatim::new(asked.unwrap_or_default().to_string())));
+    match sentence {
+        Some(sentence) => event.saying("said", Said::Prose(Prose::new(sentence))),
+        None => event,
+    }
+}
+
 /// **What a move on the line says once it is over** — the 38's piece 8.
 ///
 /// - **The machine answered**: the queue is drawn again, from the reading the
@@ -5621,11 +5707,13 @@ pub fn the_move_came_to<R: tauri::Runtime>(
 /// **What a pause or a resume came to, said** — `Queue & History` L26, want 9
 /// of the product review. *Done*: the queue is drawn again from the reading
 /// the act's own thread took, which is the whole answer. Anything else is said
-/// beside the heading, in the one failure shape, by the sentences the queue's
-/// other acts use, and the queue is not drawn again then.
+/// under that server's heading, in the one failure shape, by the sentences the
+/// queue's other acts use.
 pub fn the_pause_came_to<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    server: &str,
     pausing: bool,
+    asked: Option<u32>,
     came_to: crate::servers::the_queues_own_acts::WhatThePauseCameTo,
 ) {
     use crate::servers::the_queues_own_acts::WhatThePauseCameTo;
@@ -5634,15 +5722,15 @@ pub fn the_pause_came_to<R: tauri::Runtime>(
         WhatThePauseCameTo::Done => {
             the_queue_is_told_again(app);
             crate::surface::servers::the_work_column_is_told_again(app);
-            return;
+            None
         }
-        WhatThePauseCameTo::NotReached => SMOOZY_COULD_NOT_REACH_THE_SERVER,
-        WhatThePauseCameTo::NotTaken => THE_SERVER_DID_NOT_ACCEPT_IT,
-        WhatThePauseCameTo::TheWaiterGaveUp => THE_CHANGE_WAS_SENT,
+        WhatThePauseCameTo::NotReached => Some(SMOOZY_COULD_NOT_REACH_THE_SERVER),
+        WhatThePauseCameTo::NotTaken => Some(THE_SERVER_DID_NOT_ACCEPT_IT),
+        WhatThePauseCameTo::TheWaiterGaveUp => Some(THE_CHANGE_WAS_SENT),
     };
     let act = if pausing { TheActOnAJob::PauseTheQueue } else { TheActOnAJob::ResumeTheQueue };
     if let Some(queue) = app.try_state::<std::sync::Arc<TheOneQueue>>() {
-        an_act_is_answered_with(&queue, act, sentence);
+        an_ask_is_answered(&queue, act, server, asked, sentence);
     }
 }
 
@@ -5653,23 +5741,22 @@ pub fn the_pause_came_to<R: tauri::Runtime>(
 /// holds (`Design/Queue & History § The entry's controls`).
 pub fn the_reporting_change_came_to<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    job: &str,
+    asked: Option<u32>,
     came_to: crate::servers::the_queues_own_acts::WhatTheChangeCameTo,
 ) {
     use crate::servers::the_queues_own_acts::WhatTheChangeCameTo;
     use tauri::Manager;
     let sentence = match came_to {
-        WhatTheChangeCameTo::Changed(_) => {
-            the_queue_is_told_again(app);
-            return;
-        }
-        WhatTheChangeCameTo::NotChanged(_) => THE_CHOICE_WAS_NOT_CHANGED,
-        WhatTheChangeCameTo::NotTaken(_) => THE_SERVER_DID_NOT_ACCEPT_IT,
-        WhatTheChangeCameTo::NotReached => SMOOZY_COULD_NOT_REACH_THE_SERVER,
-        WhatTheChangeCameTo::TheWaiterGaveUp => THE_CHANGE_WAS_SENT,
+        WhatTheChangeCameTo::Changed(_) => None,
+        WhatTheChangeCameTo::NotChanged(_) => Some(THE_CHOICE_WAS_NOT_CHANGED),
+        WhatTheChangeCameTo::NotTaken(_) => Some(THE_SERVER_DID_NOT_ACCEPT_IT),
+        WhatTheChangeCameTo::NotReached => Some(SMOOZY_COULD_NOT_REACH_THE_SERVER),
+        WhatTheChangeCameTo::TheWaiterGaveUp => Some(THE_CHANGE_WAS_SENT),
     };
     the_queue_is_told_again(app);
     if let Some(queue) = app.try_state::<std::sync::Arc<TheOneQueue>>() {
-        an_act_is_answered_with(&queue, TheActOnAJob::WhatItReports, sentence);
+        an_ask_is_answered(&queue, TheActOnAJob::WhatItReports, job, asked, sentence);
     }
 }
 
@@ -6732,7 +6819,11 @@ fn the_part_is_said(event: Event, part: Option<&ThePartSubmission>) -> Event {
         )
         .saying(
             "thePartControl",
-            Said::Prose(Prose::new(SUBMIT_THE_REMAINING_SCENES)),
+            Said::Prose(match part.not_submitted.len() {
+                0 => Prose::new(SUBMIT_THE_REMAINING_SCENES),
+                1 => Prose::new(format!("{SUBMIT} 1 scene")),
+                many => Prose::new(format!("{SUBMIT} {many} scenes")),
+            }),
         )
         .saying(
             "thePartSettings",
@@ -6745,6 +6836,10 @@ fn the_part_is_said(event: Event, part: Option<&ThePartSubmission>) -> Event {
         .saying(
             "thePartCanGo",
             Said::Value(Verbatim::new(if part.it_can_go { "yes" } else { "" })),
+        )
+        .saying(
+            "thePartWaitsFor",
+            Said::Prose(Prose::new(if part.it_waits_for_the_status { WAITING_FOR_SCENE_STATUS } else { "" })),
         )
         .saying(
             "needsAConnectionTo",
@@ -7108,7 +7203,25 @@ pub(crate) fn the_entry_is_said(event: Event, entry: Option<&TheJobEntry>) -> Ev
                 Said::Value(Verbatim::new(downloading.of.to_string())),
             )
             .saying("ofWord", Said::Prose(Prose::new(OF_WORD)))
-            .saying("downloadedWord", Said::Prose(Prose::new(DOWNLOADED_WORD)));
+            .saying(
+                "downloadedWord",
+                Said::Prose(Prose::new(if downloading.of == 1 { ONE_DOWNLOADED_WORD } else { DOWNLOADED_WORD })),
+            );
+        for (figure, word, count, said) in [
+            ("alreadyPresent", "alreadyPresentWord", downloading.already_present, ALREADY_PRESENT),
+            (
+                "couldNotDownload",
+                "couldNotDownloadWord",
+                downloading.could_not,
+                if downloading.could_not == 1 { FILE_COULD_NOT_BE_DOWNLOADED } else { FILES_COULD_NOT_BE_DOWNLOADED },
+            ),
+        ] {
+            if count > 0 {
+                event = event
+                    .saying(figure, Said::Value(Verbatim::new(count.to_string())))
+                    .saying(word, Said::Prose(Prose::new(said)));
+            }
+        }
     }
 
     event
@@ -9640,7 +9753,7 @@ console.log(JSON.stringify(drawn));
             job: "job-7f3a".to_string(),
             name: "Kitchen — final".to_string(),
             reach_backs: true,
-            downloading: Some(TheDownloading { on: true, narrowing: "EXR".to_string(), done: 1, of: 2 }),
+            downloading: Some(TheDownloading { on: true, narrowing: "EXR".to_string(), done: 1, of: 2, ..TheDownloading::default() }),
             ..TheJobEntry::default()
         };
         let text = said(&the_entry_is_said(the_queue_says(&a_queue()), Some(&entry)));
@@ -9756,8 +9869,8 @@ console.log(JSON.stringify(drawn));
         assert!(page.contains("theDownloadingIsDrawn(thePair, said);\n  theTelegramIsDrawn(thePair, said);"));
         assert!(page.contains("const offered = said.telegramStands === \"offered\";"));
         assert!(page.contains("face.disabled = !offered;"));
-        assert!(page.contains("anActIsAskedFor(face, \"what-it-reports\", { job, from: choice.value })"));
-        assert!(page.contains("from: \"minutes:\" + field.value"));
+        assert!(page.contains("theChoiceIsAskedFor(job, choice.value)"));
+        assert!(page.contains("theChoiceIsAskedFor(job, \"minutes:\" + field.value)"));
         assert!(page.contains("if (said.telegramOlder || said.telegramNotInstalled) {"));
         assert_eq!(TheActOnAJob::WhatItReports.name(), "what-it-reports");
         let _ = std::fs::remove_dir_all(&path);
@@ -10043,6 +10156,15 @@ console.log(JSON.stringify(drawn));
     /// no arrangement is a switch that is off. The 38's piece 9, item 9: until
     /// then nothing composed the group, so neither control was drawn.
     #[test]
+    fn the_reconnect_note_is_for_that_servers_own_transfers() {
+        let the_run = crate::downloading::TheRunsTransfers::for_this_run();
+        assert!(!a_reconnect_stops_transfers_on(&the_run, "a"), "nothing moves, nothing is said");
+        let page = include_str!("../../web/the-queue.js");
+        assert!(page.contains("invoke(\"what_a_reconnect_stops\", { server: said.entryReconnectServer })"));
+        assert!(include_str!("mod.rs").contains("the_queue::what_a_reconnect_stops,"));
+    }
+
+    #[test]
     fn the_entrys_downloading_group_reads_the_arrangement() {
         use smoozy_download::arrangement::{AReckoningEntry, AnArrangement, KeepsTheArrangement as _, TheNarrowing, WhatSmoozyDid};
         use smoozy_state::identities::{Identity, IdentityKind};
@@ -10068,8 +10190,25 @@ console.log(JSON.stringify(drawn));
             .expect("written");
         assert_eq!(
             the_downloading_on(record.connection(), &job, None),
-            TheDownloading { on: true, narrowing: "Multilayer EXR, PNG".into(), done: 2, of: 3 }
+            TheDownloading { on: true, narrowing: "Multilayer EXR, PNG".into(), done: 2, of: 3, ..TheDownloading::default() }
         );
+        // **A file already here and one refused are said beside the count**, as
+        // Transfers does, and a format not chosen is in neither (the completion
+        // review, item 4).
+        let mut beside = arrangement.clone();
+        for (name, state) in [
+            (b"d".as_slice(), WhatSmoozyDid::LeftAlone),
+            (b"e", WhatSmoozyDid::CannotLand),
+            (b"f", WhatSmoozyDid::SkippedByNarrowing),
+        ] {
+            beside.reckoning.push(AReckoningEntry::acted_on(name.to_vec(), None, state, b"/Users/artist/x".to_vec()));
+        }
+        beside.job = Identity::issue(IdentityKind::Job).expect("random bytes");
+        crate::record::download_records::DownloadArrangements::over(record.connection())
+            .write_it_down(&beside)
+            .expect("written");
+        let read = the_downloading_on(record.connection(), &beside.job, Some(5));
+        assert_eq!((read.done, read.of, read.already_present, read.could_not), (2, 3, 1, 1));
         // **Smoozy's words on the entry, Blender's identifiers in the record**
         // (the Creator's second notes, piece 2's section 6, ruled into piece
         // 6): the arrangement still holds what the box hands back.
@@ -12179,7 +12318,7 @@ export function theNewestWordsStayInView() {}"#,
         (
             "the-typed-text.js",
             r#"export function theTypingIsTakenFrom() { return null; }
-export function theTypingIsPutBackInto() {}"#,
+export function theTypingIsPutBackInto() {} export function aFieldIsBeingTypedIn() { return false; }"#,
         ),
         (
             "harness.js",
@@ -12488,6 +12627,18 @@ say("history's clear-all box over a post with no entries", history);
             .unwrap()
             .it_can_go);
         assert_eq!(the_part_now(&store, &|_: &str| None), None);
+        // **Nothing left but an unknown scene: it waits for that, and says so**
+        // (the completion review, item 8).
+        assert!(!part.it_waits_for_the_status);
+        {
+            let mut parts = the_parts_this_run().lock().unwrap();
+            let held = parts.get_mut(&server.as_text()).unwrap();
+            let garden = held.scenes.pop().unwrap();
+            drop(parts);
+            let only_unknown = the_part_now(&store, &connected).unwrap();
+            assert!(only_unknown.it_waits_for_the_status && !only_unknown.it_can_go);
+            the_parts_this_run().lock().unwrap().get_mut(&server.as_text()).unwrap().scenes.push(garden);
+        }
 
         // **S11: the remaining act is the scenes resolved as not submitted.**
         let remaining = the_remaining_act(&store, &server.as_text()).expect("a scene remains");
@@ -12586,6 +12737,8 @@ console.log(JSON.stringify({{ disabled: going.disabled === true, asked, why: why
 tell("queue:the-queue", part(""));
 const waiting = theControl();
 console.log(JSON.stringify({{ disabled: waiting.disabled === true, why: why(waiting) }}));
+tell("queue:the-queue", {{ ...part(""), thePartWaitsFor: "Waiting for scene status." }});
+console.log(JSON.stringify({{ disabled: theControl().disabled === true, why: why(theControl()) }}));
 "#
         );
         std::fs::write(folder.join("harness.js"), harness).expect("the harness is written");
@@ -12609,6 +12762,7 @@ console.log(JSON.stringify({{ disabled: waiting.disabled === true, why: why(wait
                     "settings": true,
                 }),
                 serde_json::json!({ "disabled": true, "why": "Needs a connection to" }),
+                serde_json::json!({ "disabled": true, "why": "Waiting for scene status." }),
             ]
         );
     }
@@ -12757,6 +12911,7 @@ console.log(JSON.stringify({ small: small.className, picture: Boolean(small.quer
     /// Capture Chrome's own output, with a file address made from the path
     /// by the host system. The deadline kills and reaps Chrome on expiry.
     fn the_browser_measurement(chrome: &std::path::Path, folder: &std::path::Path) -> serde_json::Value {
+        let _browser = crate::surface::one_browser_at_a_time();
         let ran = std::process::Command::new("python3")
             .args(["-c", r#"import pathlib, subprocess, sys
 page = pathlib.Path(sys.argv[2]).resolve().as_uri()
@@ -13070,7 +13225,7 @@ try {
   check.theServerDoesNotOverwriteTheTyping = field().value === '23';
   const before = asked.length;
   field().dispatchEvent(new KeyboardEvent('keyup', {key:'Enter', bubbles:true}));
-  check.enterSendsWhatWasTyped = JSON.stringify(asked.slice(before)) === JSON.stringify([{act:'what-it-reports', job:'j1', from:'minutes:23', group:null, after:null}]);
+  check.enterSendsWhatWasTyped = JSON.stringify(asked.slice(before)) === JSON.stringify([{act:'what-it-reports', job:'j1', from:'minutes:23', group:null, after:null, asked:1}]);
   tell({telegramMinutes:'45'}); await Promise.resolve();
   check.answeredItReadsTheServer = field().value === '45' && document.activeElement === field();
   field().blur();
@@ -13186,6 +13341,7 @@ try {
             }
             None => args.push("--dump-dom".to_string()),
         }
+        let _browser = crate::surface::one_browser_at_a_time();
         let ran = std::process::Command::new(&chrome).args(&args).arg(&url).output();
         let _ = std::fs::remove_dir_all(&folder);
         let ran = ran.expect("the browser starts");
@@ -14546,6 +14702,154 @@ console.log(JSON.stringify({
         );
     }
 
+    /// **A Pause, a Resume and a job's Telegram choice come back with whose
+    /// they were and which press** — `Design/Queue & History`, 2026-12-19 (the
+    /// workflow review, items 27 and 28). Done says nothing more.
+    #[test]
+    fn an_asks_answer_names_whose_it_was_and_which_press() {
+        let refused = an_asks_answer(TheActOnAJob::PauseTheQueue, "server-1", Some(4), Some(THE_SERVER_DID_NOT_ACCEPT_IT));
+        let refused = said(&refused);
+        for held in ["pause-the-queue", "server-1", "\"4\"", "refused"] {
+            assert!(refused.contains(held), "{held}: {refused}");
+        }
+        let done = said(&an_asks_answer(TheActOnAJob::WhatItReports, "job-1", Some(5), None));
+        assert!(done.contains("job-1") && !done.contains("\"said\""), "{done}");
+    }
+
+    /// **Each server's Pause and each job's Telegram choice keep their own
+    /// answer** — `Design/Queue & History § Pausing a server's queue` and
+    /// *The entry's controls*, 2026-12-19 (the workflow review, items 27 and
+    /// 28): under its own server's heading or its own job's control, in either
+    /// order with the redraw, until a newer press, the state asked for, or the
+    /// user leaving after seeing it.
+    #[test]
+    fn a_pause_and_a_telegram_choice_keep_their_own_answers() {
+        let Some(lines) = a_page_run(
+            "own-answers",
+            &["the-queue.js", "the-history.js", "the-value-drawn.js"],
+            &[],
+            r#"
+const plain = globalThis.document.createElement;
+globalThis.document.createElement = (tag) => {
+  const element = plain(tag);
+  const held = new Map();
+  const add = element.addEventListener;
+  element.addEventListener = (kind, handler) => { add(kind, handler); held.set(kind, (held.get(kind) || []).concat([handler])); };
+  element.fire = (kind, event) => (held.get(kind) || []).slice().forEach((handler) => handler(event));
+  return element;
+};
+let asked = [];
+globalThis.window.__TAURI__.core.invoke = (command, args) => {
+  if (command === "an_act_on_a_job") asked.push(args);
+  return Promise.resolve(command === "the_pane_layout" ? { seams: [] } : null);
+};
+await import("./the-queue.js");
+await import("./the-history.js");
+const tell = (kind, said) => { for (const handler of globalThis.told.get(kind) || []) handler({ said }); };
+const queue = anElement("div");
+globalThis.theRoot.appendChild(queue);
+const screen = globalThis.screens.get("queueview");
+screen.itIsDrawn(queue);
+let state = {};
+const draw = (more) => { Object.assign(state, more || {}); tell("queue:the-queue", { ...state }); };
+const queues = {
+  lineCount: "2", line0Server: "A", line0Name: "RunPod", line1Server: "B", line1Name: "Vast",
+  line0PauseOffered: "yes", line1PauseOffered: "yes", pausedWord: "Paused",
+};
+const section = (server) => queue.querySelectorAll("section.qmgroup").find((one) => one.dataset.server === server);
+const press = (server) => { section(server).querySelector("button.qpause").fire("click", { stopPropagation() {} }); return asked[asked.length - 1]; };
+const answer = (ask, said) => tell("queue:the-answer", { act: ask.act, whose: ask.from && !ask.job ? ask.from : ask.job, asked: String(ask.asked), ...(said ? { said } : {}) });
+const under = () => Object.fromEntries(["A", "B"].map((server) => [server, section(server).querySelectorAll("div.qanswer").length]));
+const out = {};
+draw(queues);
+// Both pressed, answered in the other order, with a redraw between.
+const a = press("A"); draw(); const b = press("B");
+answer(b, "Timed out"); const bAlone = under(); draw(); answer(a, "Refused"); draw();
+out.both = { bAlone, then: under() };
+// Folded, its message stays.
+section("A").querySelector("button.qmach").fire("click", {}); draw();
+out.folded = { open: section("A").dataset.open, under: under() };
+// The state asked for, read off B, is its answer; A keeps its own.
+draw({ line1Paused: "yes" });
+out.bIsPaused = under();
+// A newer press clears the old, and the old one's late answer is dropped.
+const older = press("A"); const newer = press("A");
+out.pressedAgain = under();
+answer(older, "Refused"); out.olderAnswer = under();
+answer(newer, null); draw({ line0Paused: "yes" }); out.newerDone = under();
+// Resume, refused, then the user leaves Queue and comes back.
+const resume = press("B"); draw(); answer(resume, "Refused"); draw();
+out.resume = [resume.act, under()];
+screen.itIsPutAway(); draw(); out.leftQueue = under();
+console.log(JSON.stringify(out));
+
+// The Telegram choice of one job.
+const job = (which, picked) => ({
+  lineCount: "0", rowCount: "0", entryJob: which, entryName: which, telegramHeading: "Telegram", telegramStands: "offered",
+  telegramJob: which, telegramLabel: "What this job reports", telegramChoiceCount: "2",
+  telegramChoice0Value: "everything", telegramChoice0Said: "Everything", telegramChoice1Value: "alerts-only", telegramChoice1Said: "Alerts only",
+  telegramPicked: picked, telegramReads: picked === "everything" ? "Everything" : "Alerts only",
+});
+state = {};
+const face = () => queue.querySelector("button.pkb");
+const pick = () => { queue.querySelector("span.radio-choices").children[0].fire("click", {}); return asked[asked.length - 1]; };
+const reads = () => [face().textContent || face().text, face().classList.contains("wk"), queue.querySelectorAll("div.qanswer").length];
+const tg = {};
+for (const order of ["redrawFirst", "answerFirst"]) {
+  draw(job("j1", "alerts-only"));
+  const ask = pick();
+  const waiting = reads();
+  if (order === "redrawFirst") { draw(); answer(ask, "Refused"); } else { answer(ask, "Refused"); draw(); }
+  tg[order] = { waiting, refused: reads() };
+}
+// Answered while another job is shown: that job is untouched, and the first shows its own.
+const away = pick();
+draw(job("j2", "alerts-only"));
+tg.otherWaiting = reads();
+answer(away, "Timed out"); draw();
+tg.otherAnswered = reads();
+draw(job("j1", "alerts-only"));
+tg.back = reads();
+draw(job("j2", "alerts-only")); draw(job("j1", "alerts-only"));
+tg.seenThenLeft = reads();
+// Taken, in both orders.
+let taken = pick(); draw(job("j1", "everything")); answer(taken, null);
+tg.taken = reads();
+draw(job("j1", "alerts-only"));
+taken = pick(); answer(taken, null); draw(job("j1", "everything"));
+tg.takenAnswerFirst = reads();
+console.log(JSON.stringify(tg));
+"#,
+        ) else {
+            return;
+        };
+        let refused = serde_json::json!({ "waiting": ["Alerts only", true, 0], "refused": ["Alerts only", false, 1] });
+        assert_eq!(
+            lines,
+            vec![
+                serde_json::json!({
+                    "both": { "bAlone": { "A": 0, "B": 1 }, "then": { "A": 1, "B": 1 } },
+                    "folded": { "open": "false", "under": { "A": 1, "B": 1 } },
+                    "bIsPaused": { "A": 1, "B": 0 },
+                    "pressedAgain": { "A": 0, "B": 0 },
+                    "olderAnswer": { "A": 0, "B": 0 },
+                    "newerDone": { "A": 0, "B": 0 },
+                    "resume": ["resume-the-queue", { "A": 0, "B": 1 }],
+                    "leftQueue": { "A": 0, "B": 0 },
+                }),
+                serde_json::json!({
+                    "redrawFirst": refused, "answerFirst": refused,
+                    "otherWaiting": ["Alerts only", false, 0],
+                    "otherAnswered": ["Alerts only", false, 0],
+                    "back": ["Alerts only", false, 1],
+                    "seenThenLeft": ["Alerts only", false, 0],
+                    "taken": ["Everything", false, 0],
+                    "takenAnswerFirst": ["Everything", false, 0],
+                }),
+            ]
+        );
+    }
+
     /// **The 38's piece 8, on the page: a waiting row dragged names the job
     /// it now follows, or none for the front, and never an index; a group's
     /// heading moves the group; a row's own menu moves it to the top; a drag
@@ -14649,13 +14953,15 @@ console.log(JSON.stringify({ during, after, moves: moves() }));
 // **The row's own menu**, on a waiting row and on no other.
 tell("queue:the-queue", four);
 const rows = queue.querySelectorAll("button.qrow");
-rows[0].fire("contextmenu", { preventDefault() {} });
-const none = queue.querySelector("div.ctx");
-rows[2].fire("contextmenu", { preventDefault() {} });
-const menu = queue.querySelector("div.ctx");
+// The menu is attached to the document body so it can float over the Queue.
+const rowMenu = () => document.body.querySelector("div.ctx");
+rows[0].fire("contextmenu", { clientX: 10, clientY: 5, preventDefault() {} });
+const none = rowMenu();
+rows[2].fire("contextmenu", { clientX: 10, clientY: 45, preventDefault() {} });
+const menu = rowMenu();
 const item = menu.children[0];
 item.fire("click", { stopPropagation() {} });
-console.log(JSON.stringify({ onTheRendering: none ? "a menu" : null, item: textOf(item), moves: moves(), shut: queue.querySelector("div.ctx") ? "open" : "shut" }));
+console.log(JSON.stringify({ onTheRendering: none ? "a menu" : null, item: textOf(item), moves: moves(), shut: rowMenu() ? "open" : "shut" }));
 
 // **A group's heading moves the group, and its own members are no place to land.**
 globalThis.invoked.length = 0;
@@ -17318,6 +17624,7 @@ setTimeout(() => {
                 }
                 None => args.push("--dump-dom".to_string()),
             }
+            let _browser = crate::surface::one_browser_at_a_time();
             let ran = std::process::Command::new(&chrome).args(&args).arg(&url).output();
             let _ = std::fs::remove_dir_all(&folder);
             let ran = ran.expect("the browser starts");
@@ -17602,6 +17909,7 @@ setTimeout(() => {
                 }
                 None => args.push("--dump-dom".to_string()),
             }
+            let _browser = crate::surface::one_browser_at_a_time();
             let ran = std::process::Command::new(&chrome).args(&args).arg(&url).output();
             let _ = std::fs::remove_dir_all(&folder);
             let ran = ran.expect("the browser starts");

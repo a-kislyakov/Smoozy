@@ -249,20 +249,6 @@ body { display: flex; flex-direction: column; }
 .item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tl { font-size: var(--t-sm); color: var(--ink3); }
-/* A server row's one dot says what the server is doing: green while connected
-   and idle, amber and pulsing while a job renders on it, none while it is not
-   connected (Design/Whole app, The server badge; the Creator's note 19 on the
-   test copy, 2026-10-04, replacing the mark for an open panel). */
-.rdot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
-.rdot.run { background: var(--busy-fill); animation: working 1.7s ease-in-out infinite; }
-.rdotlist { display: flex; align-items: center; gap: 4px; flex: none; }
-.rdot.download, .rdot.upload, .rdot.setting-up { animation: working 1.7s ease-in-out infinite; }
-.rdot.download { background: var(--download-fill); }
-.rdot.upload { background: var(--upload-fill); }
-.rdot.setting-up { background: var(--setup-activity); }
-/* Reconnecting: the connect control's own reconnecting dot, still, no pulse
-   (the Creator's seventh notes, note 10). */
-.rdot.trying { background: var(--busy-fill); opacity: .55; }
 /* The Queue dot signals a job needs an answer (Design/Whole app, The server
    badge). The label and dot share a baseline. Lift the dot's centre to the
    middle of the label's x-height, using the active font. */
@@ -575,6 +561,8 @@ body { display: flex; flex-direction: column; }
 .qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 13px var(--gutter); border-bottom: 1px solid var(--line); }
 .qhead h1 { margin: 0; font-size: var(--t-lg); font-weight: 620; letter-spacing: -0.01em; }
 .qsub { font-size: var(--t-sm); color: var(--ink3); }
+.qlist .qhead { column-gap: 4px; }
+.qlist .qhead > .qsub { margin-inline-start: auto; }
 
 .qbanner { display: flex; align-items: flex-start; gap: 12px; padding: 11px var(--gutter); background: var(--sunk); border-bottom: 1px solid var(--line); }
 .qbanner.amber { background: color-mix(in srgb, var(--busy-fill) 13%, var(--bg)); }
@@ -677,6 +665,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 /* The two acts that clear history sit on the list's own heading, beside the
    count they change: they act on the list and not on one job, so they are not
    in the entry's header where every act is about the one job showing. */
+.hclear:empty { display: none; }
 .hclear { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 0 100%; margin-top: 3px; }
 /* History's filter, one line under the heading (Design/Queue & History, Filtering History, 2026-11-29). */
 .hfilter { padding: 8px var(--gutter); border-bottom: 1px solid var(--line); }
@@ -771,7 +760,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 .wk { color: transparent !important; }
 .wk > * { visibility: hidden; }
 .uway .spin, .wk::after {
-  content: ""; position: absolute; top: 50%; left: 50%; width: 11px; height: 11px; margin: -6px 0 0 -6px;
+  content: ""; position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
   border: 1.5px solid var(--line); border-top-color: var(--ink3); border-radius: 50%;
   animation: sp .7s linear infinite;
 }
@@ -929,6 +918,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 .rqh .rqn, .rqh .rqs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req.done .rqh .rqn { flex-shrink: 0; max-width: 50%; }
 .rqh .rqm, .rqh .mini { flex: none; }
+.transfer-files-toggle { display: inline-grid; justify-items: center; white-space: nowrap; }
 .rqtag {
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
   padding: 2px 6px; border-radius: var(--r-xs); flex: none;
@@ -991,6 +981,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 
 .tf { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(90px,1fr) 150px; gap: var(--rowgap); align-items: center; padding: 2px 0 2px 14px; }
 .tn { font-size: var(--t-sm); color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-text { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: start; vertical-align: bottom; }
 .tn .sub2 { color: var(--ink3); font-size: var(--t-xs); margin-left: 6px; }
 .transfer-upload, .fup { --progress-fill: var(--upload-fill); }
 .transfer-download, .fdown { --progress-fill: var(--download-fill); }
@@ -1724,13 +1715,12 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .cbtn.dead { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: transparent; cursor: not-allowed; opacity: .8; }
 .cbtn.dead .cdot { border-color: var(--bad); }
 /* Connected and Reconnecting… read Disconnect under the pointer or with focus,
-   and the control keeps one width: both labels are laid in one cell and only
-   the one showing is seen. Disconnect takes the red of an act that stops
-   something, as the Queue's Stop does (Design/Servers; the Creator's notes on
-   the test copy of 2026-11-12, note 7). */
-.cwords { display: inline-grid; }
-.cwords > span { grid-area: 1 / 1; text-align: center; }
-.cwords > .cghost { visibility: hidden; }
+   and the control keeps one width. The ring and visible label are centred
+   together. Disconnect takes the same red as the Queue's Stop (Design/Servers,
+   the Creator's test copy notes of 2026-11-12, note 7). */
+.cgroup { display: inline-flex; align-items: center; gap: inherit; }
+/* The heading lines up with the label's baseline, including while it spins. */
+.cgroup .cnow { align-self: baseline; }
 .cbtn.cstop, .cbtn.cstop:hover { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--bg)); }
 .cbtn.cstop .cdot { background: var(--bad); border-color: var(--bad); }
 .svacts .more { font-size: var(--t-base); color: var(--ink3); cursor: pointer; background: none; border: 0; padding: 2px 5px; font-family: inherit; border-radius: var(--r-sm); }
@@ -1854,7 +1844,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .cmp .tt .tag { font-size: var(--t-xs); color: var(--ink2); background: var(--sel); border-radius: var(--r-xs); padding: 1px 5px; margin-left: 4px; }
 
 /* A switch. On or off, and nothing else. */
-.sws { width: 30px; height: 17px; flex: 0 0 auto; border: 0; border-radius: 9px; background: var(--track); position: relative; cursor: pointer; padding: 0; }
+.sws { width: 30px; height: 17px; flex: 0 0 auto; border: 0; border-radius: 9px; position: relative; cursor: pointer; padding: 0; }
 .sws i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.28); }
 .sws.on { background: var(--ok); }
 .sws.on i { left: 15px; }
@@ -1880,11 +1870,6 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .tnone { padding: 26px var(--gutter); font-size: var(--t-base); color: var(--ink3); }
 .grouper { display: flex; align-items: center; gap: 6px; }
 .grouper label { font-size: var(--t-sm); color: var(--ink3); }
-.grouper select {
-  font: inherit; font-size: var(--t-sm); border: 1px solid var(--line); border-radius: var(--r-sm);
-  padding: 2px 6px; background: var(--bg); color: var(--ink); cursor: pointer;
-}
-.grouper select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Mockup-only state switcher */
 /* Mockup-only, and it may shrink. It could not, so at the two narrow steps the
@@ -1928,18 +1913,19 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
   padding: 8px var(--gutter); border-bottom: 1px solid var(--soft); background: var(--sunk);
 }
-.ftools .selnote { font-size: var(--t-sm); color: var(--ink3); }
+.ftools .selslot { flex: 0 0 13ch; min-height: 26px; display: grid; align-items: center; font-size: var(--t-sm); }
+.ftools .selnote { color: var(--ink3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Go to projects: one slot between "1 selected" and Refresh, its room kept
    wherever the control is not shown, so nothing moves when it comes and goes
    (want 1 of the product review, 2026-11-29). */
 .ftools .goslot { display: inline-flex; }
 .ftools .goslot .mini { white-space: nowrap; }
 .ftools .goslot .mini[data-away] { visibility: hidden; }
-.ftools .blendonly { display: contents; }
+.ftools .blendonly { display: inline-flex; align-items: center; gap: 7px; }
 .ftools .mini.strong { border-color: var(--ink3); font-weight: 600; }
 /* As tall as an icon, so the row does not grow when the two words appear. */
 .ftools .mini { height: 26px; padding-block: 0; }
-.ftools.notblend .blendonly { display: none; }
+.ftools.notblend .blendonly { visibility: hidden; }
 /* Refresh, last on the toolbar (the Creator's twenty-ninth notes, note 2;
    until 2026-11-10 it sat at the path's right end). Nothing that comes and
    goes sits after it, so it never moves; its word opens leftward, inside the
@@ -2469,7 +2455,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 /* A refusal on the third line starts at the line's left like the others,
    not at the value column's inset (the minutes, 2026-10-19). */
 .sfoot .sfl3 .alertnote { padding-left: 0; }
-.sftg { display: inline-flex; align-items: center; gap: 6px; }
+.sftg { display: inline-flex; align-items: center; }
 .sfoot .hintl { font-size: var(--t-sm); color: var(--ink3); }
 /* Telegram's dropdown is only as wide as its longest choice, Only what needs
    you; a width written on the element is refused by the application (H33). */
@@ -2811,7 +2797,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
    ending column ran past the list's edge. */
 .app[data-narrow~="s4"] .body { --rail-w: 52px; --list-w: 300px; --gutter: 14px; }
 /* The setup's output window goes under the steps, at the card's width. */
-.app[data-narrow~="s4"] .suwork { flex-direction: column; align-items: stretch; gap: 10px; }
+.app[data-narrow~="s4"] .suwork { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; }
 .app[data-narrow~="s4"] .suwork > .log { flex: none; }
 .app[data-narrow~="s4"] .rail .item { justify-content: center; padding: 8px 0; gap: 0; }
 .app[data-narrow~="s4"] .rail-servers-actions { grid-template-columns: minmax(0, 1fr); }
@@ -2825,21 +2811,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 /* The badge is the row now, so it sizes up and centres. */
 .app[data-narrow~="s4"] .rail .item { position: relative; }
 .app[data-narrow~="s4"] .rail .badge { margin: 1px; width: 14px; height: 14px; }
-/* And the row's dot sits on the badge rather than beside it: two blobs side
-   by side in a 52-pixel rail pushed the badge off centre and read as one
-   lopsided shape. A ring of the rail's own ground keeps the two apart. */
-.app[data-narrow~="s4"] .rail .server-item .lbl {
-  display: block; position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
-}
-.app[data-narrow~="s4"] .rail .item > .rdot {
-  position: absolute; top: 5px; left: 50%; margin-left: 3px;
-  width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--rail);
-}
-.app[data-narrow~="s4"] .rail .rdotlist {
-  position: absolute; top: 3px; left: 50%; transform: translateX(-50%);
-}
-.app[data-narrow~="s4"] .rail .rdotlist .rdot { box-shadow: 0 0 0 2px var(--rail); }
-.app[data-narrow~="s4"] .rail .item[aria-current="true"] .rdot { box-shadow: 0 0 0 2px var(--sel); }
+.app[data-narrow~="s4"] .rail .server-item .lbl { display:block; position:absolute; width:1px; height:1px; clip-path:inset(50%); }
 /* The Queue's dot goes onto the icon's corner, as a server's goes onto its
    badge (the Creator's twenty-fourth notes, note 2). */
 .app[data-narrow~="s4"] .rail .qask {
@@ -3443,6 +3415,12 @@ body.resizing { cursor: col-resize; user-select: none; }
    user is in, so a deep path leaves the list its room (C2). */
 .crumbs { flex-wrap: nowrap; overflow-x: auto; }
 .crumbs > * { flex: none; white-space: nowrap; }
+.crumbs > .here { max-width: calc(100% - 26px); white-space: normal; overflow-wrap: anywhere; }
+.crumbstrip { position: relative; min-width: 0; }
+.crumbstrip[data-clipped]::before {
+  content: ""; position: absolute; inset: 0 auto 1px 0; width: 26px; z-index: 1;
+  background: linear-gradient(to right, var(--bg), transparent); pointer-events: none;
+}
 /* Only the server section scrolls when the list overflows. Keep room for the
    controls when there are rows, and let the empty section fit its content. */
 .rail { display: flex; flex-direction: column; }
@@ -3480,10 +3458,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* The preview's frame field holds the longest frame Blender takes, with its
    sign (A-13). */
 .pvstep .pvframe input { width: calc(9ch + 16px); }
-/* A History row: the job's name keeps at least two fifths of the row, the
-   frame count is cut short instead, and the row reads whole on hover (A-19). */
-.hrow { grid-template-columns: minmax(40%, 1fr) minmax(0, auto) auto; }
-.hrow > .hnum { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Clear all history: a long server name breaks inside its column rather than
    taking the box's width (A-17). */
 .hcs { grid-template-columns: minmax(0, max-content) auto; }
@@ -3558,9 +3532,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .lbox { height: min(640px, 100%); }
 /* On a very wide window a row stops at a readable width, so a name and its
    controls, or a folder and its count, stay near each other (B-07, C-06,
-   D-06). */
-.svrow, .ky-row { max-width: 1600px; }
-.frow { max-width: 1600px; }
+   D-06): `--content-max`, at the sheet's end. */
 .cols > .col { max-width: 640px; }
 /* A server's badge and name are one piece on Keys' rows and in its boxes:
    the badge keeps its 7 to the name, the piece its 12 or 14 to the next, and
@@ -3572,25 +3544,29 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Files' bottom bar is one line: where uploads go is cut short, whole on
    hover, and the count, the free space and Show hidden files keep their place
    at its end (C-02). */
-.fbar { flex-wrap: nowrap; }
-.fbar > :first-child { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar { flex-wrap: nowrap; column-gap: clamp(8px, 1.2vw, 14px); }
+.fbar > :first-child { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fbar > :not(:first-child) { flex: none; }
-.fbar > :not(:first-child):not(.grow):has(~ .ffilter) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Files' toolbar stays one line: the two word buttons a .blend adds are cut
-   short where the window is narrow, whole on hover, so the list never moves
-   down when a .blend is chosen (C-01). */
+.fbar > :is(a, .ftrans):not(:first-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar > .fcounts { white-space: nowrap; }
+/* Design/File Browser § File list layout: wrap the toolbar by width with
+   room for the selection count and both .blend actions in every state. */
 .ftools { flex-wrap: wrap; }
-.ftools > :not(.grow) { flex: none; }
+.ftools > :not(.grow, .selslot) { flex: none; }
 .ftools .blendonly > .mini { flex: none; white-space: nowrap; }
+/* A wrapped line starts with a control, then the reserved selection count. */
+.app[data-narrow~="s2"] .ftools > .grow { display: none; }
+.app[data-narrow~="s2"] .ftools > .selslot { order: 1; }
 /* End of the UI at every size. */
 
 /* The UI at every size, second builder: C-03 keeps the saved-with tag beside
    a shortened name. C-08 is a sentence, with a turning mark before it, never
    separate columns. C-11 and C6 keep hover details inside the window. */
-.fname.fversion { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-.fname.fversion > .fname-text { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fname.fversion > .ver { flex: none; margin-left: 0; }
-.fname.fversion > .deny, .fname.fversion > .fhint { flex: 0 0 100%; }
+.fname.fversion { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: baseline; gap: 0 6px; }
+.fname.fversion > .fname-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fname.fversion > .ver { margin-left: 0; }
+.frow[aria-current="true"] .ver { background: color-mix(in srgb, var(--sel) 86%, var(--ink)); }
+.fname.fversion > :is(.deny, .fhint, .fpending) { grid-column: 1 / -1; }
 .fname.fversion.fediting { display: block; }
 .fwait { padding: 16px; }
 .fwait .fwb { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -3648,9 +3624,19 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Cause 1: a number that changes while it is read keeps even-width digits in
    the ordinary face, so what sits after it stays put. */
 .tnum, .tm, .rqm, .rdline, .pn, .steps .stm, .fmeta.when, .hwhen { font-variant-numeric: tabular-nums; }
-/* Finding 7: a request's count is the header's last thing, at its right
-   edge, whatever control sits before it or appears beside it. */
-.rqh > .rqm { order: 1; min-width: 4.5em; text-align: right; }
+/* Design/Transfers § Transfer layout. The count column keeps Stop aligned.
+   At narrow widths it takes less room. Finished rows use only what they need. */
+.rqh > .rqm { inline-size: 22ch; max-inline-size: 22%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.req.done .rqh > .rqm { inline-size: auto; }
+.rqh > .rqstop { inline-size: 6em; white-space: nowrap; }
+.rqh .rqn > .mono:has(> .golink) { display: inline-flex; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.rqh .rqn .golink { min-width: 0; }
+.rqs.rqlive { white-space: normal; }
+.rqs.rqretry { display: flex; align-items: baseline; gap: 10px; }
+.rqretry > .lnk { flex: none; margin-inline-start: auto; }
+.transfer-speeds { display: inline-flex; align-items: baseline; gap: 0.3em; white-space: nowrap; }
+.transfer-speed { display: inline-block; inline-size: 16ch; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.transfer-speeds > [data-away] { visibility: hidden; }
 /* Render Settings. Finding 15: while a read runs, its line covers the pick
    line in the held line under the version row, so the page below does not
    move; the read's line is held there unseen too. */
@@ -3675,11 +3661,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .holds::after { content: attr(data-held); height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
 .qst.holds { align-items: flex-end; }
 .stx > .holds { align-items: flex-start; }
-/* Finding 4: Blender's estimate is pinned to the end of whichever line it
-   lands on, so a sample count gaining a digit never slides it; once a job
-   has shown one, its room is held while Blender's newest line carries
-   none. */
-.pline > .pest { margin-left: auto; }
+/* Spare room goes before the estimate only when it shares the line. */
+.pline > :has(+ .pest) { margin-right: auto; }
 .pline > .unseen { visibility: hidden; }
 /* The job page's preview. Finding 32: what the frame shows, a refused frame
    number and a View Layer that did not render on this frame share one line,
@@ -3705,7 +3688,6 @@ body.resizing { cursor: col-resize; user-select: none; }
    the same 10 pixels over its held label. */
 .qst .spin { margin-left: 7px; }
 .fwait .fwb > .spin { margin-right: 7px; }
-.uway .spin, .wk::after { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
 /* Finding 38: a working control is never dimmed, even where it is also
    unavailable; a filled button that cannot be pressed looks it, faded, with
    no pointer and no brightening, as a small one does. */
@@ -3725,11 +3707,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Finding 1: the server badge and navigation icon share the same alignment.
    A classic scrollbar takes room only while the server section overflows. */
 .rail .item .badge { margin: 0 2.5px; }
-/* Server pane heading. Finding 22 (replaced 2026-11-16 for the heading's
-   own width): the dot sits at the left of the heading's connect control.
-   On All servers, `.svacts .cbtn` centres its dot and label inside the fixed
-   button column to match the 2026-12-06 agreed sketches. */
-.mtop .cbtn { width: max-content; justify-content: flex-start; }
+/* Server pane heading: its control is the list's button (below, 2026-12-17). */
 /* Finding 33: on a server's own page a line about the connection is drawn
    where the hardware line is, covering it while it stands, so the page does
    not drop and rise under it. */
@@ -3744,7 +3722,6 @@ body.resizing { cursor: col-resize; user-select: none; }
    version sits right after its name, as the home folder's word does.
    Finding 25: where Paste is not offered its room is kept, empty. */
 .fbar > .grow { flex: 1 1 0; }
-.fname.fversion > .fname-text { flex: 0 1 auto; }
 .ib.held { visibility: hidden; }
 /* Finding 56: the list keeps a scroll bar's room whether it scrolls or not,
    so Kind, Size and Changed stay put from folder to folder; the path's own
@@ -3776,7 +3753,17 @@ body.resizing { cursor: col-resize; user-select: none; }
    longest ending, Unknown if started, in Linux's wider face as well as the
    Mac's (120 held it only in the Mac's, hosted run 43727887590,
    2026-11-15). */
-.hrow { grid-template-columns: minmax(40%, 1fr) minmax(0, auto) minmax(130px, auto); }
+.hrow { grid-template-columns: minmax(0, 1fr) max-content minmax(0, 130px); }
+.hrow > :is(.qst, .hwhen) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Give the name and figures the first two lines in a narrow window. */
+.app[data-narrow~="s2"] .hrow { grid-template-columns: minmax(0, 1fr) max-content; }
+.app[data-narrow~="s2"] .hrow > .hn { grid-row: 1; grid-column: 1; }
+.app[data-narrow~="s2"] .hrow > .hnum:not(.dim) { grid-row: 1; grid-column: 2; }
+.app[data-narrow~="s2"] .hrow > .hff { grid-row: 2; }
+.app[data-narrow~="s2"] .hrow > .hm { grid-row: 3; grid-column: 1; }
+.app[data-narrow~="s2"] .hrow > .hnum.dim { grid-row: 3; grid-column: 2; }
+.app[data-narrow~="s2"] .hrow > .qst { grid-row: 4; grid-column: 1; text-align: left; }
+.app[data-narrow~="s2"] .hrow > .hwhen { grid-row: 4; grid-column: 2; }
 /* Boxes. Cause 4, finding 17: a box hangs from a fixed top rather than
    sitting in the window's middle, so as it grows only its bottom moves, and
    the button just pressed stays under the pointer. */
@@ -3808,8 +3795,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* End of UI consistency. */
 
 /* The 0.4.0 rough notes: whole controls, visible work and folding groups. */
-.ftools .blendonly { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.ftools.notblend .blendonly { display: none; }
 .ftools .ib.held { display: none; }
 .files .uway { opacity: 1; }
 .fpending { display: block; flex-basis: 100%; white-space: normal; color: var(--ink2); font-family: inherit; font-size: var(--t-sm); }
@@ -3837,8 +3822,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Pausing a server's queue (want 9 of the product review, revised 2026-11-30):
    Pause/Play icon button on the server heading, inline Paused label, and a
    pulsing pause icon beside the server's status dot in the left rail. */
-.rpause { width: 9px; height: 9px; color: var(--busy-fill); flex: none; animation: working 1.7s ease-in-out infinite; }
-.app[data-narrow~="s4"] .rail .item > .rpause { position: absolute; top: 4px; left: 50%; margin-left: 3px; }
 .qmach-wrap { display: flex; align-items: center; background: var(--sunk); border-bottom: 1px solid var(--soft); position: sticky; top: 0; z-index: 2; }
 .qmach-wrap .qmach { position: static; border-bottom: 0; flex: 1; min-width: 0; background: transparent; }
 .qmach-wrap .qmach:hover { background: transparent; }
@@ -3877,7 +3860,197 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 
 /* Give link-style actions room inside the side edges of the focus ring. */
-:is(a[href]:not(.btn, .mini), .ab-link, .a, .glnk, .golink, .jflink,
+:is(a[href]:not(.btn, .mini, .ab-link), .a, .glnk, .golink, .jflink,
   .ky-lnk, .lnk, .lnkb, .rp-addr, .shift .undo) {
   padding-inline: 5px;
 }
+
+/* Design/Whole app: one status slot, Creator-stated 2026-12-16. */
+.rstatus { width:16px; height:16px; flex:0 0 16px; display:inline-flex; align-items:center; justify-content:center; color:var(--ink2); }
+.rstatus svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.rstatus .rtrack { opacity:.22; }
+.rstatus .rarc { transform:rotate(-90deg); transform-origin:8px 8px; }
+.rstatus.unknown svg { animation:rail-turn 4s linear infinite; }
+.rstatus.ask::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--bad); }
+.rstatus.reconnecting::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.55; }
+.badge.neutral { background:transparent; border:1px solid var(--ink2); box-sizing:border-box; }
+.item.away .badge { opacity:.65; }
+@keyframes rail-turn { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rstatus.unknown svg { animation:none; } }
+.app[data-narrow~="s4"] .rail .server-item > .rstatus {
+ position:absolute; width:12px; height:12px; left:calc(50% + 1px); top:50%;
+ background:var(--rail); border-radius:50%; box-shadow:0 0 0 2px var(--rail);
+}
+.app[data-narrow~="s4"] .rail .server-item > .rstatus svg { width:11px; height:11px; }
+.app[data-narrow~="s4"] .rail .server-item > .rstatus:empty { background:none; box-shadow:none; }
+.app[data-narrow~="s4"] .rail .server-item > .rstatus.ask,
+.app[data-narrow~="s4"] .rail .server-item > .rstatus.reconnecting { background:var(--rail); box-shadow:0 0 0 2px var(--rail); }
+.app[data-narrow~="s4"] .rail .server-item[aria-current="true"] > .rstatus { background:var(--sel); box-shadow:0 0 0 2px var(--sel); }
+.app[data-narrow~="s4"] .rail .server-item[aria-current="true"] > .rstatus:empty:not(.ask):not(.reconnecting) { background:none; box-shadow:none; }
+
+/* ══ UI audit, 2026-12-16: Render settings, the dependency check, Set up and
+   a server's page — breathing room, and nothing moves when a value, a press
+   or a state changes. ══ */
+/* All scenes keeps its words whole; the tag beside it wraps instead. */
+.box.allsc { overflow-wrap: normal; }
+.box.allsc .tag { flex: 1 1 0; min-width: 0; }
+/* A path in the settings' lines breaks anywhere inside its column, so a long
+   job folder never pushes the settings sideways. */
+.cols .bar-note { overflow-wrap: anywhere; }
+/* Render is one width whatever it says, as wide as its longest label, and
+   its figures and the frame count beside the range are even-width digits. */
+.sfoot > .btn { min-width: 17.5em; font-variant-numeric: tabular-nums; }
+/* In a wider face 17.5em is short of that label, so the label itself, unseen
+   and with no height, holds the width. */
+.sfoot > .btn::after { content: "Render 3 jobs, 12,000 frames"; display: block; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; font-weight: 700; }
+.set .after { font-variant-numeric: tabular-nums; }
+/* A dependency tab is as wide as its name and folder, up to 320 pixels, so
+   a name is cut in the middle only where the row has no room. */
+.cktab { flex: 0 1 auto; max-width: 320px; }
+/* A row's upload bar sits on its last line, under the size and the row's
+   controls, so the row keeps its height whether or not it is uploading. */
+.rows .row { position: relative; }
+.rows .row .what > .cprogress { position: absolute; right: 0; bottom: 9px; width: calc(68px + var(--rowgap) + 130px); }
+/* A panel whose middle would be short scrolls as one, header and foot with
+   it: the app marks the panel `short` where the room between its header and
+   foot is under 220 pixels. Render settings opens to its full height; the
+   dependency check's list keeps its own scroll, the panel's height less its
+   foot, so at its end the list and the foot fill the panel. */
+.sheet[data-narrow~="short"] { overflow-y: auto; }
+.sheet[data-narrow~="short"] > * { flex: none; }
+.sheet[data-narrow~="short"] > .suscroll { overflow: visible; }
+.sheet[data-narrow~="short"] .suscroll > .cols { flex: none; overflow: visible; }
+.sheet[data-narrow~="short"] .suscroll > .rows { flex: none; height: var(--panel-room, 220px); }
+.sheet[data-narrow~="short"] .suscroll > .cfoot { position: static; }
+/* Set up: a long line of server output is cut with … at every width and
+   never widens the card; the window's lines take no room of their own. */
+.suwork .log .qlines { width: 0; min-width: 100%; }
+/* A control after words in the setup's list stands 8 pixels clear of them. */
+.sudid .mini { margin-left: 5px; }
+/* A server's page keeps its connect control on the first line: a long name
+   or address gives way with …, whole on hover. */
+.mtop { flex-wrap: nowrap; }
+.mtop h1, .mtop .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtop h1 { flex: 0 1 auto; }
+.mtop .addr { flex: 0 3 auto; }
+
+/* Queue, All servers and the boxes, 2026-12-16. */
+.facts dd .jflink { overflow-wrap: anywhere; }
+#queueview .qdh > :first-child { min-width: 0; }
+#queueview .qmgroup .qmach { flex-wrap: wrap; row-gap: 3px; }
+#queueview .qmgroup .qmach > b { flex: 0 0 auto; min-width: 0; max-width: calc(100% - 35px); }
+#queueview .qmgroup .qmach > .grow { display: none; }
+#queueview .qmach .qm2.shut { flex: 0 1 auto; max-width: 100%; margin-inline-start: auto; }
+#queueview .qmach .qm2.open { flex: 0 0 auto; max-width: 100%; margin-inline-start: auto; white-space: normal; text-align: right; }
+.qm2.open .qcounts { white-space: nowrap; }
+#queueview .qrow > .qst { white-space: normal; overflow-wrap: anywhere; text-align: right; }
+#queueview .qrow > .qst.holds { font-weight: 600; }
+.pest .estimate-time { display: inline-block; min-inline-size: 8ch; white-space: nowrap; text-align: right; }
+.pest .estimate-clock { min-inline-size: 11ch; }
+.stat-line > span { white-space: nowrap; }
+.stat-used { display: inline-block; min-inline-size: 5ch; text-align: right; }
+
+.svrow-name, .svwork, .svcards { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svhw { display: flex; align-items: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svhw > .sub { flex: none; white-space: nowrap; }
+.svdialogs:has(> .sv-form-overlay) > .modal { position: fixed; }
+.modal.sv-form-overlay { position: fixed; place-items: center; padding: 24px; }
+.svserver-form input::placeholder { font-family: var(--face-ui); }
+.swnote[aria-hidden="true"] { visibility: hidden; }
+
+.about .ab-link { padding-inline: 0; }
+.stgnav button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rpbox { grid-template-rows: minmax(0, 1fr); }
+#rpbox .mbox > * { flex-shrink: 0; }
+.rp-grow { display: grid; }
+.rp-grow[hidden] { display: none; }
+.rp-grow > .rp-say {
+  grid-area: 1 / 1; min-width: 0; min-height: calc(4.5em + 10px);
+  font-family: inherit; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.rp-grow > textarea { resize: none; overflow: hidden; }
+.rp-say.rp-measure { visibility: hidden; }
+.transfer-speed:last-child { text-align: left; }
+
+/* All servers, keys and server boxes, 2026-12-17. */
+/* One action button in the button column: Connect, Add server and Locate…
+   share type, colour and centring. The centred group reserves room for the
+   widest connection label, keeping the ring and label start in one place. */
+.cbtn { font-weight: 550; color: var(--ink); }
+.svacts .cbtn, .mtop .cbtn { justify-content: center; padding-inline: 8px; }
+/* A server's page: its control is the list's button, one width in every
+   state, so nothing beside it moves as the connection changes. */
+.mtop { --as-act: 150px; }
+.mtop .cbtn { width: var(--as-act); }
+.app[data-narrow~="s4"] .mtop { --as-act: 138px; }
+.app[data-narrow~="s4"] .mtop .cbtn { gap: 5px; }
+/* An unusable key's name stays readable; the red reason says what is wrong,
+   and Not used yet is the grey of the muted words beside it. */
+.ky-row.ky-gone .ky-name { opacity: 1; }
+.ky-row.ky-line.ky-gone .ky-mark, .ky-row.ky-line.ky-gone .ky-count { opacity: 1; }
+/* An offline row: the GPUs take the room first. Last seen follows after a
+   middle dot where both fit and moves under them where not; the dot goes
+   with the line break. Where even that line is too short, the moment goes
+   under last seen, each whole. */
+.svhw.stale { position: relative; flex-wrap: wrap; column-gap: 12px; }
+.svhw.stale > .svcards { flex: 0 1 auto; }
+.svhw.stale > .sub { flex: 0 1 auto; min-width: 0; white-space: normal; }
+.svhw.stale > .sub > span { white-space: nowrap; }
+.svhw.stale > .sub::before { content: "·"; position: absolute; width: 12px; margin-left: -12px; text-align: center; }
+/* Every box on All servers covers the window and hangs from one fixed top,
+   so a warning that comes grows only the box's bottom. The top is the one
+   every box uses, coming up to 24 pixels in a window too short for Add a
+   server under it. In the server forms the buttons stay in view while the
+   fields scroll. */
+.modal.over-window, .modal.sv-form-overlay { position: fixed; place-items: start center; padding: max(24px, min(10vh, 100vh - 536px)) 24px 24px; }
+.svserver-form > .mrow { position: sticky; bottom: -20px; z-index: 1; margin-bottom: -20px; padding-bottom: 20px; background: var(--bg); }
+/* Colour's label lines up with the swatches, not with the note's room. */
+.frm > label.swlabel { align-self: start; line-height: 18px; }
+/* A key's ⋯ menu is a server's: the same panel, flat rows and rule. */
+.ky-tile-menu.ctx {
+  display: flex; gap: 0; width: 232px; max-width: none; padding: 5px;
+  border-radius: var(--r-lg); box-shadow: 0 12px 34px -10px rgba(0,0,0,.45);
+}
+.ky-tile-menu.ctx .ky-note { flex: none; padding: 5px 10px; }
+/* The two ⋯ are one size. */
+.ky-line .ky-more summary { line-height: normal; }
+/* ══ Transfers, Dependency check, Settings and boxes, 2026-12-17. The UI
+      review of that day (`Audits/Build/UI review, 2026-12-17 — Astra/`), each
+      line judged against what is on screen with it. ══ */
+/* One widest line for a screen's header and its rows (W4): Transfers' header
+   and requests stop where All servers' rows and Files' rows stop. */
+:root { --content-max: 1600px; --inline-field-gap: 6px; }
+.svrow, .ky-row, .frow, #transfersview > .qhead { max-width: var(--content-max); }
+/* Transfers' Show is Smoozy's own dropdown at one width at each window size,
+   whatever the servers are called; a long name gives way with … (C7, M3).
+   Its list opens under it, ending at its right edge. */
+.pick.w-tfilter { width: clamp(124px, 13vw, 200px); }
+.grouper .pick .ddl { z-index: 30; }
+.grouper .pick .ddl button { text-align: left; }
+.grouper .pick[hidden] { display: none; }
+/* A switch that is off reads against the page in both themes: its track is
+   at least three to one against the ground (P2). */
+.sws { background: color-mix(in srgb, var(--ink3) 75%, var(--bg)); }
+/* A field inside a line of words sits the same distance from the words on
+   both sides, in Settings as in Render Settings' foot (UI_B4). */
+.sftg { gap: var(--inline-field-gap); }
+.fmn > .fld { margin-inline: var(--inline-field-gap); }
+/* The Settings section list is as wide as its longest name in the chosen
+   section's bold, never narrower than its step's width, so no name is cut
+   and choosing a section moves nothing (UI_O6). */
+.stgwrap, .app[data-narrow~="s3"] .stgwrap { grid-template-columns: max-content minmax(0, 1fr); }
+.stgnav { min-width: 214px; }
+.app[data-narrow~="s3"] .stgnav { min-width: 156px; }
+.stgnav button { display: grid; overflow: visible; }
+.stgnav button::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+/* Two open files of one name: the part of the folder that differs stays in
+   sight. Where the tab is short the rest of the folder gives way first, then
+   the file's name (UI_O3). */
+.cktab .ktf, .tablist-menu .ktf { display: inline-grid; grid-template-columns: minmax(0, auto) max-content minmax(0, auto); overflow: visible; flex: 0 1000 auto; }
+.ktf > .ktf-start, .ktf > .ktf-end { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ktf > .ktf-differs { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.cktab .nmw:has(> .kth.whole) { flex-shrink: 0; }
+/* The list behind N more has the room to show a folder whole. */
+.tablist-menu .ktf { max-width: 50%; }
+/* The tabs behind N more scroll inside the room under the tabs (UI_D2). */
+.tablist-menu { max-height: var(--tablist-max-h, none); overflow-y: auto; }

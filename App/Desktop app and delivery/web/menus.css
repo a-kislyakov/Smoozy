@@ -9,7 +9,7 @@
  *     sunken ground and a bottom border. Put inside the title bar it drew a
  *     short sunken box with a rule under it, between the application's name and
  *     the rest of the bar. **Design settles that Smoozy draws one bar at one
- *     height everywhere**, and that on these two systems the four menus sit
+ *     height everywhere**, and that on these two systems the menu sits
  *     behind **one button** in that bar.
  *   - `.wbtn` is the **window button** in `chrome.css`, and nothing narrowed it.
  *     So on Linux the menu button became a 22-pixel grey circle a few pixels
@@ -65,11 +65,31 @@
  * height, that bar not existing here. No number: it is the button's own bottom
  * edge. */
 .mnu .mb { top: 100%; }
-/* A window too short for the four menus: the panel is held to the room under
- * the button (the page sets the height) and scrolls (the UI at every size,
- * A-02). */
-.mnu .mb .ctx { overflow-y: auto; max-height: var(--mb-max-h, none); }
+/* The lists scroll independently in the space below the button. Edit opens
+ * beside the first row and moves inwards if the second list would be clipped. */
+.mnu .mb .ctx {
+  overflow-y: auto;
+  max-height: var(--mb-max-h);
+  max-width: var(--mb-max-w);
+}
 .mnu .mb .ctx > * { flex: none; }
+.mnu .mb #mnu-edit {
+  position: absolute;
+  top: 0;
+  left: clamp(0px, calc(var(--mb-max-w) - 100%), 100%);
+}
+.mnu .mb .ctx button[aria-haspopup="menu"] { align-items: center; }
+.mnu .mb .ctx button[aria-haspopup="menu"]:hover,
+.mnu .mb .ctx button[aria-expanded="true"] { background: var(--sel); }
+.mnu .mb .ctx button[aria-haspopup="menu"]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
 
 /* The update box (every system's from 2026-11-09) and the Linux rollback box
  * follow the drawing's shared .modal.top, .mbox, .msub and .mact rules from

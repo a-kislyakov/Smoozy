@@ -160,6 +160,8 @@ Seven, and the [spec](../Specs/Dependency%20Upload%20&%20Remap.md) splits them w
 
 **Rows are chosen the way a file manager chooses them**: a click chooses a row, Shift-click a range, and Cmd-click (Ctrl-click on Windows) adds a row or takes one away. A chosen row takes the selected ground. **Pressing a row's own button or its ⋯ never changes what is chosen.** There is no checkbox, so nothing reads as *tick to upload*, and the user can still act on 30 rows out of 200. **This is the first place in Smoozy where several rows are chosen**; choosing several in Files is parked.
 
+**Only rows in open groups can be chosen.** Shift-click and Shift with ↑ or ↓ choose the rows between, leaving out any in a folded group; rows scrolled out of view count. Folding a group lets go of the rows chosen in it, and so does a chosen row moving into a folded group, so the bar never counts or acts on a row the user cannot see. *(Added 2026-12-19, from the workflow review (`Audits/Build/Smoozy-workflow-review.md`), item 26. No auditor has seen it.)*
+
 **Once two or more rows are chosen, a bar appears ~~above~~ under the rows** *(under them since 2026-11-13, UI consistency, finding 26, so choosing a second row never drops the list)*: *20 selected · Accept 3 · Choose a folder… · Ignore · Reject match*. It says how many are chosen apart from how many *Accept* will take, and it shows only the acts that apply to at least one chosen row.
 
 **Four acts sit over a selection**: **Accept**, carrying the count of how many of the selected rows have a proposal; **Choose a folder…**, which is what pointing at a file becomes over many rows at once — it points the chosen rows at one folder now and does not add a search folder; ~~**Set aside**~~ **Ignore**; and **Reject match**.
@@ -453,10 +455,34 @@ The user is on RunPod 4090. **They choose *Check dependencies…* on `kitchen_v1
 
 **They quit Smoozy and open it again. No tabs come back**: the rows are kept only while Smoozy runs, so a restored tab would be empty or would start a check by itself.
 
-**Many tabs and narrow windows.** Tabs share the row equally, between 160 and 200 pixels each. A long name is cut in the middle, so the version and *.blend* at its end stay — *hallwa…d_v3.blend*; a name of fourteen letters or fewer is never cut, and the name gives way before the grey folder. The tabs keep the order they were opened in. **The ones that do not fit wait behind *N more***, after the last tab, which lists only them, with their marks, and carries their strongest: amber, then red, then turning, so a waiting question is never covered by an older red. A tab shown from that list, or by any route, is drawn in the last slot, and the tab that was there heads the list. In the narrowest window, two tabs fit beside *N more*.
+**Many tabs and narrow windows.** Tabs share the row ~~equally, between 160 and 200 pixels each~~, each as wide as its name and folder, between 160 and 320 pixels *(changed 2026-12-16, [Steady and roomy](#steady-and-roomy-2026-12-16))*. A long name is cut in the middle, so the version and *.blend* at its end stay — *hallwa…d_v3.blend*; a name of fourteen letters or fewer is never cut, and the name gives way before the grey folder. The tabs keep the order they were opened in. **The ones that do not fit wait behind *N more***, after the last tab, which lists only them, with their marks, and carries their strongest: amber, then red, then turning, so a waiting question is never covered by an older red. A tab shown from that list, or by any route, is drawn in the last slot, and the tab that was there heads the list. In the narrowest window, two tabs fit beside *N more*.
 
 **What shows a tab, and what starts a check.** Files' *Check dependencies…* shows the file's tab, or adds one, and starts a check by the rules [above](#a-check-that-has-finished). Render settings' two links keep their own rules — the stale band's starts one, *Open dependency check* only shows — showing the file's tab or adding one. **Opening Render settings on a file whose tab is open shows that tab; where it has none, the tabs stay as they are.** A tab clicked, the strip and Transfers' way back only show. *Check again* re-runs the check in its own tab.
 
 **Smaller rules.** A file's replace-or-stop box shows only in its own tab, and covers the panel, tab row included. Adding a search folder in one tab searches that tab's file; the others say *Search folders changed since this search.* when shown. When one file's upload lands a file another tab uses, that tab's own round turns its mark until it ends. Tabs never close by themselves — not on a disconnect, and not when the file is moved or deleted in Files. **Rows that moved into a folded group while their tab was hidden drop out of the selection**, so the bar over the chosen rows never acts on rows the user cannot see.
 
+**A message shows in the tab of the file it is about**, from the moment that tab opens. One that comes before the tab has loaded waits for it; one for a closed tab is dropped. *(Added 2026-12-19, from the workflow review (`Audits/Build/Smoozy-workflow-review.md`), item 29. No auditor has seen it.)*
+
 **The panel, top to bottom**, each fact said once: the tab row; the header with *Dependencies — name* (a link into Files), its grey folder where names clash, the status word, and one line — *Checked at 14:02 with Blender 5.2.3*, *· 10 linked files not checked yet* where some are, *Changed on the server since this check.* in bold where true, and *Check again* (or the reading line and *Stop* while a check runs); while uploading, the bar and *12 of 41 files*; the answer to the user's last press, once; *Connection lost. Check incomplete.* where cut; the folded *Notes*; the folders bar; a shift's sentence; the groups of rows, or *No dependencies.*; the bar over chosen rows; *Upload*. No bullets on single lines.
+
+## Steady and roomy, 2026-12-16
+
+What the UI audit of 2026-12-16 asked of this panel. The Creator asked for every finding fixed, with room around everything and nothing moving when a value, a press or a state changes. Pictures: `Audits/Build/UI audit, 2026-12-16 — pictures/`.
+
+**A tab is as wide as its name and grey folder, up to 320 pixels.** *kitchen_final.blend* reads whole in a wide panel; it read *kit… .blend* in a 200-pixel tab beside an 80-pixel folder. Where tabs must share a narrow row they narrow as before, down to 160 pixels, and only then is a name cut in the middle, keeping its end; the name still gives way before the grey folder, which is what tells two files of one name apart.
+
+**While searching, the count holds the width of its whole**: *12 of 3880 done* is as wide as *3880 of 3880 done*, in even-width digits, so *Stop* and *Search folders…* stay still as it counts. The header's *Checking files on the server: 120 of 480* does the same.
+
+**An uploading row keeps its height.** Its bar and percentage sit on the row's last line, at its right, under the size and the row's controls, rather than on a line of their own below its notes. The row grew 18.6 pixels when its upload started, and every row below jumped. This places the bar *below its notes* described in [The 0.4.0 rough notes](#the-040-rough-notes-2026-11-16).
+
+**Where the room between the header and the foot is under 220 pixels, the panel scrolls as one**, as [Whole app](Whole%20app.md#steady-and-roomy-2026-12-16) says. The list keeps its own scroll, as tall as the panel less *Upload*'s foot, so scrolled to its end the list and *Upload* fill the panel. At 740 × 560 it showed two rows.
+
+*Creator-stated, 2026-12-16, from the UI audit. Claude Opus 5.5, builder. No auditor has seen it.*
+
+## Two files of one name, 2026-12-17
+
+**The grey folder keeps the part that differs.** *lighting_sequence_001* and *lighting_sequence_002* read *lighting…001* and *lighting…002*, not both *lighting_seq…*. The part runs from the first letter that differs to the last, out to the `_`, `-`, `.` or space around it. Where a tab is short, the rest of the folder gives way first, then the name; that part does not. The list behind *N more* has room for a folder whole. This changes *the name gives way before the grey folder* in [Tabs](#tabs-2026-11-28).
+
+**The list behind *N more* stays inside the panel.** With many tabs it ends above the panel's foot and scrolls in itself. Arrowing down it moves neither the tabs nor the panel.
+
+*Creator-stated, 2026-12-17, from the UI review (O3, D2). Claude Opus 5.5 (Claude Code), builder. No auditor has seen it.*

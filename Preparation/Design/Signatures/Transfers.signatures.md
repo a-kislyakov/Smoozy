@@ -92,3 +92,15 @@
 2026-11-18 — Claude Opus 5.5, builder — the 0.4.0 notes, note 15: an auto-download's bar fills by size, estimated while its job renders, and never moves backwards.
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: *A download meeting files already there*, the *may not fit* warning (`dl-space`).
+
+2026-12-16 — GPT-6 (Codex), builder — Fixed the positions of changing readings and gave live status its own line.
+
+2026-12-16 — GPT-6 (Codex), builder — Adjusted the count column to give narrow rows more room for their names.
+
+2026-12-17 — GPT-6 (Codex) — Recorded the layout corrections from the UI audit.
+
+2026-12-17 — GPT-6 (Codex) — Recorded the shared right-click menu rules for a transfer file.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *The header, 2026-12-17* (UI review, batch C).
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.

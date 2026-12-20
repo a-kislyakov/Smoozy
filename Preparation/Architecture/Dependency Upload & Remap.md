@@ -436,7 +436,7 @@ Two of the four values are absent from that surface, and **the one the design le
 
 ### 4.5 An act taken over a selection of rows — Row 427
 
-**F22. An act taken over a selection is N independent acts of that same act, one per row, and never one action with an outcome of its own.** The partition unit is one row and the act inside one row is the single-row act unchanged; Section 10 declares it. Three things follow, and each is a constraint rather than a preference.
+**F22. An act taken over a selection is N independent acts of that same act, one per row, and never one action with an outcome of its own.** The partition unit is one row and the act inside one row is the single-row act unchanged; Section 10 declares it. Three things follow, and each is a constraint rather than a preference. **Added 2026-12-19, the workflow review: a selection holds only rows of open groups.** Which groups are folded is the page's, so it names them with a range and as one is folded; the application works out the rows. No auditor has seen this.
 
 - **The write stays per row and stays immediate.** K4 requires each located answer's durable write *"at the moment the user acts, never batched to the end of a sitting"*, and G16 makes the sitting durable as it happens. One write per row as the act reaches it keeps both; one write for the set would break both, for as many rows as the user selected at once.
 - **The selection is held nowhere durable.** It is a sitting's own state, run-held as F7's per-folder search outcome is, and it is not a record kind: K1's five kinds are closed and nothing in this subsection adds a sixth.

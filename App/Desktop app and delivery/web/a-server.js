@@ -548,6 +548,10 @@ function theScreenIsDrawn(server, answer) {
   // `web/the-value-drawn.js`).
   theValueIsDrawnInto(name, drawn.name);
   theValueIsDrawnInto(address, drawn.address);
+  // **Cut with … where the line is short, whole on hover**, so *Connected*
+  // keeps the first line (UI audit, 2026-12-16).
+  name.parentNode.title = name.textContent;
+  address.title = address.textContent;
 
   theHardwareIsDrawn(drawn);
   theTabStripIsDrawn(server, answer);

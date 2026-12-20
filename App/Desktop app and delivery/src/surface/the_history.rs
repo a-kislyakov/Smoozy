@@ -285,8 +285,8 @@ const EVERY_FRAME_IS_RENDERED: &str =
 /// that line where only part of what it owed was written.** *3 of 4 files
 /// written.*, the figures travelling as values beside these words.
 const FILES_WORD_OF: &str = "of";
-const FILES_WRITTEN_TRAIL: &str = "files written.";
-const ONE_FILE_WRITTEN_TRAIL: &str = "file written.";
+const FILES_WRITTEN_TRAIL: &str = "files written";
+const ONE_FILE_WRITTEN_TRAIL: &str = "file written";
 pub(crate) const NO_FRAME_TO_START_FROM: &str =
     "Resume unavailable: this job's progress is unknown.";
 pub(crate) const NO_FRAME_FINISHED_SO_NOTHING_TO_START_FROM: &str =
@@ -872,35 +872,16 @@ pub struct RenderItAgain {
     pub carry_on: Option<TheCarryOn>,
     /// Why the second control is missing, where it is.
     pub why: Option<&'static str>,
-    /// **`Queue & History` E3: a finish whose count came up short says this in
-    /// place of [`Self::why`]**, the outcome staying *Finished*.
-    pub the_count_came_up_short: Option<smoozy_queue_history::acting::note::TheFilesCounted>,
 }
 
 impl RenderItAgain {
-    /// **`Queue & History` E3 over one finish**: where the count came up short,
-    /// the line is the count. No count, and a whole one, leave it as it is.
+    /// **`Queue & History` E3 over one finish**: *All frames rendered.* does not
+    /// stand over a count that came up short; the status line has the count.
     fn over_a_count(mut self, counted: Option<smoozy_queue_history::acting::note::TheFilesCounted>) -> RenderItAgain {
-        if let Some(counted) = counted.filter(|counted| counted.it_came_up_short()) {
+        if counted.is_some_and(|counted| counted.it_came_up_short()) {
             self.why = None;
-            self.the_count_came_up_short = Some(counted);
         }
         self
-    }
-
-    /// **The line, in words.** The figures come from `Job files and outputs`
-    /// C27, so nothing here reckons them.
-    pub(crate) fn the_line(&self) -> Option<String> {
-        match (self.the_count_came_up_short, self.why) {
-            (Some(counted), _) => Some(format!(
-                "{} {FILES_WORD_OF} {} {}",
-                counted.written,
-                counted.owed,
-                if counted.owed == 1 { ONE_FILE_WRITTEN_TRAIL } else { FILES_WRITTEN_TRAIL },
-            )),
-            (None, Some(why)) => Some(why.to_string()),
-            (None, None) => None,
-        }
     }
 }
 
@@ -1750,7 +1731,11 @@ pub fn the_entry_beside_a_reading(
             reconnect_server: None,
             the_server_is_not_connected: false,
             the_folder: the_folder_on(record),
-            status: the_status_line(ending, figure, rendered_for.as_deref()),
+            status: with_the_short_count(
+                the_status_line(ending, figure, rendered_for.as_deref()),
+                ending,
+                record.what_the_note_carried.the_files_counted,
+            ),
             status_is: ending.class(),
             // **A history entry has no live half at all.** The two bars, the
             // machine's readings, the six statements and the two that hold the
@@ -2161,6 +2146,23 @@ fn the_status_line(ending: AnEnding, at_frame: Option<i64>, rendered_for: Option
                 said.push(APart::said(AFTER_WORD, how_long.to_string(), ""));
             }
         }
+    }
+    said
+}
+
+/// **A finish that wrote only part of what it owed says so on the status
+/// line**, where the result is read, with or without the ways to render it
+/// again — *Finished · 240 of 480 files written — 5h 08m* (`Queue & History`
+/// E3; `Design/Queue & History § History`, moved 2026-12-18 from under *Render
+/// it again*). The figures are the note's, so nothing here reckons them.
+fn with_the_short_count(
+    mut said: Vec<APart>,
+    ending: AnEnding,
+    counted: Option<smoozy_queue_history::acting::note::TheFilesCounted>,
+) -> Vec<APart> {
+    if let Some(counted) = counted.filter(|counted| ending == AnEnding::Finished && counted.it_came_up_short()) {
+        let files = if counted.owed == 1 { ONE_FILE_WRITTEN_TRAIL } else { FILES_WRITTEN_TRAIL };
+        said.insert(1, APart::said("\u{00B7}", format!("{} {FILES_WORD_OF} {}", counted.written, counted.owed), files));
     }
     said
 }
@@ -3849,7 +3851,7 @@ fn the_history_entry_is_said(mut event: Event, entry: &TheHistoryEntry) -> Event
             // **Absent rather than greyed, and one line says why** — Design's
             // own rule for the missing carry-on.
             None => {
-                if let Some(line) = again.the_line() {
+                if let Some(line) = again.why {
                     event = event.saying("carryOnWhy", Said::Prose(Prose::new(line)));
                 }
             }
@@ -4262,7 +4264,6 @@ pub fn the_ways_to_render_it_again(
         submit_again,
         carry_on: None,
         why: Some(why),
-        the_count_came_up_short: None,
     };
     match ending {
         // A clean finish: nothing left to carry on from.
@@ -4298,7 +4299,6 @@ pub fn the_ways_to_render_it_again(
             came_from,
         }),
         why: None,
-        the_count_came_up_short: None,
     }
 }
 
@@ -8607,7 +8607,6 @@ console.log(JSON.stringify({
         let finished = the_entry_for(&record, &beside, false, true).again.unwrap();
         assert_eq!(finished.carry_on, None);
         assert_eq!(finished.why, Some(EVERY_FRAME_IS_RENDERED));
-        assert_eq!(finished.the_line().as_deref(), Some(EVERY_FRAME_IS_RENDERED));
 
         // **`Queue & History` E3: only part of what it owed.** The case the 5.3
         // integration's piece 1 made: the regular output written and a node's
@@ -8618,24 +8617,29 @@ console.log(JSON.stringify({
         assert_eq!(entry.ending, Some(AnEnding::Finished));
         let short = entry.again.unwrap();
         assert_eq!(short.carry_on, None);
-        assert_eq!(short.the_line().as_deref(), Some("240 of 480 files written."));
+        assert_eq!(short.why, None);
+        assert_eq!(entry.entry.status[1], APart::said("\u{00B7}", "240 of 480", "files written"));
+        // **With nothing to render it again from, the count is said all the same.**
+        let bare = the_entry_for(&record, &BesideTheRecord::default(), false, true);
+        assert_eq!(bare.again, None);
+        assert_eq!(bare.entry.status[1], APart::said("\u{00B7}", "240 of 480", "files written"));
         record.what_the_note_carried.the_files_counted = Some(TheFilesCounted { written: 0, owed: 1 });
         assert_eq!(
-            the_entry_for(&record, &beside, false, true).again.unwrap().the_line().as_deref(),
-            Some("0 of 1 file written.")
+            the_entry_for(&record, &beside, false, true).entry.status[1],
+            APart::said("\u{00B7}", "0 of 1", "file written")
         );
         // **All of it, and no count at all, stand as they did.**
         record.what_the_note_carried.the_files_counted = Some(TheFilesCounted { written: 480, owed: 480 });
-        assert_eq!(the_entry_for(&record, &beside, false, true).again.unwrap().the_line().as_deref(), Some(EVERY_FRAME_IS_RENDERED));
+        assert_eq!(the_entry_for(&record, &beside, false, true).again.unwrap().why, Some(EVERY_FRAME_IS_RENDERED));
         record.what_the_note_carried.the_files_counted = None;
-        assert_eq!(the_entry_for(&record, &beside, false, true).again.unwrap().the_line().as_deref(), Some(EVERY_FRAME_IS_RENDERED));
+        assert_eq!(the_entry_for(&record, &beside, false, true).again.unwrap().why, Some(EVERY_FRAME_IS_RENDERED));
 
         // **Only a finish takes it**: a failure's own line and pair are left alone.
         record.what_the_note_carried.the_files_counted = Some(TheFilesCounted { written: 60, owed: 240 });
         record.what_the_note_carried.ending.as_mut().unwrap().outcome = TheOutcomeAsWritten::Failed;
         let failed = the_entry_for(&record, &beside, false, true).again.unwrap();
         assert!(failed.carry_on.is_some());
-        assert_eq!(failed.the_count_came_up_short, None);
+        assert!(the_entry_for(&record, &beside, false, true).entry.status.iter().all(|part| part.trail != "files written"));
     }
 
     /// **The 38's piece 3 — Design, *The rest of the entry*, `Queue & History`

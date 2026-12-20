@@ -219,20 +219,6 @@ body { display: flex; flex-direction: column; }
 .item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tl { font-size: var(--t-sm); color: var(--ink3); }
-/* A server row's one dot says what the server is doing: green while connected
-   and idle, amber and pulsing while a job renders on it, none while it is not
-   connected (Design/Whole app, The server badge; the Creator's note 19 on the
-   test copy, 2026-10-04, replacing the mark for an open panel). */
-.rdot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
-.rdot.run { background: var(--busy-fill); animation: working 1.7s ease-in-out infinite; }
-.rdotlist { display: flex; align-items: center; gap: 4px; flex: none; }
-.rdot.download, .rdot.upload, .rdot.setting-up { animation: working 1.7s ease-in-out infinite; }
-.rdot.download { background: var(--download-fill); }
-.rdot.upload { background: var(--upload-fill); }
-.rdot.setting-up { background: var(--setup-activity); }
-/* Reconnecting: the connect control's own reconnecting dot, still, no pulse
-   (the Creator's seventh notes, note 10). */
-.rdot.trying { background: var(--busy-fill); opacity: .55; }
 /* The Queue dot signals a job needs an answer (Design/Whole app, The server
    badge). The label and dot share a baseline. Lift the dot's centre to the
    middle of the label's x-height, using the active font. */
@@ -545,6 +531,8 @@ body { display: flex; flex-direction: column; }
 .qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 13px var(--gutter); border-bottom: 1px solid var(--line); }
 .qhead h1 { margin: 0; font-size: var(--t-lg); font-weight: 620; letter-spacing: -0.01em; }
 .qsub { font-size: var(--t-sm); color: var(--ink3); }
+.qlist .qhead { column-gap: 4px; }
+.qlist .qhead > .qsub { margin-inline-start: auto; }
 
 .qbanner { display: flex; align-items: flex-start; gap: 12px; padding: 11px var(--gutter); background: var(--sunk); border-bottom: 1px solid var(--line); }
 .qbanner.amber { background: color-mix(in srgb, var(--busy-fill) 13%, var(--bg)); }
@@ -647,6 +635,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 /* The two acts that clear history sit on the list's own heading, beside the
    count they change: they act on the list and not on one job, so they are not
    in the entry's header where every act is about the one job showing. */
+.hclear:empty { display: none; }
 .hclear { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 0 100%; margin-top: 3px; }
 /* History's filter, one line under the heading (Design/Queue & History, Filtering History, 2026-11-29). */
 .hfilter { padding: 8px var(--gutter); border-bottom: 1px solid var(--line); }
@@ -741,7 +730,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 .wk { color: transparent !important; }
 .wk > * { visibility: hidden; }
 .uway .spin, .wk::after {
-  content: ""; position: absolute; top: 50%; left: 50%; width: 11px; height: 11px; margin: -6px 0 0 -6px;
+  content: ""; position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
   border: 1.5px solid var(--line); border-top-color: var(--ink3); border-radius: 50%;
   animation: sp .7s linear infinite;
 }
@@ -899,6 +888,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 .rqh .rqn, .rqh .rqs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req.done .rqh .rqn { flex-shrink: 0; max-width: 50%; }
 .rqh .rqm, .rqh .mini { flex: none; }
+.transfer-files-toggle { display: inline-grid; justify-items: center; white-space: nowrap; }
 .rqtag {
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
   padding: 2px 6px; border-radius: var(--r-xs); flex: none;
@@ -961,6 +951,7 @@ button.qmach:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 
 .tf { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(90px,1fr) 150px; gap: var(--rowgap); align-items: center; padding: 2px 0 2px 14px; }
 .tn { font-size: var(--t-sm); color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-text { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: start; vertical-align: bottom; }
 .tn .sub2 { color: var(--ink3); font-size: var(--t-xs); margin-left: 6px; }
 .transfer-upload, .fup { --progress-fill: var(--upload-fill); }
 .transfer-download, .fdown { --progress-fill: var(--download-fill); }
@@ -1694,13 +1685,12 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .cbtn.dead { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: transparent; cursor: not-allowed; opacity: .8; }
 .cbtn.dead .cdot { border-color: var(--bad); }
 /* Connected and Reconnecting… read Disconnect under the pointer or with focus,
-   and the control keeps one width: both labels are laid in one cell and only
-   the one showing is seen. Disconnect takes the red of an act that stops
-   something, as the Queue's Stop does (Design/Servers; the Creator's notes on
-   the test copy of 2026-11-12, note 7). */
-.cwords { display: inline-grid; }
-.cwords > span { grid-area: 1 / 1; text-align: center; }
-.cwords > .cghost { visibility: hidden; }
+   and the control keeps one width. The ring and visible label are centred
+   together. Disconnect takes the same red as the Queue's Stop (Design/Servers,
+   the Creator's test copy notes of 2026-11-12, note 7). */
+.cgroup { display: inline-flex; align-items: center; gap: inherit; }
+/* The heading lines up with the label's baseline, including while it spins. */
+.cgroup .cnow { align-self: baseline; }
 .cbtn.cstop, .cbtn.cstop:hover { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--bg)); }
 .cbtn.cstop .cdot { background: var(--bad); border-color: var(--bad); }
 .svacts .more { font-size: var(--t-base); color: var(--ink3); cursor: pointer; background: none; border: 0; padding: 2px 5px; font-family: inherit; border-radius: var(--r-sm); }
@@ -1824,7 +1814,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .cmp .tt .tag { font-size: var(--t-xs); color: var(--ink2); background: var(--sel); border-radius: var(--r-xs); padding: 1px 5px; margin-left: 4px; }
 
 /* A switch. On or off, and nothing else. */
-.sws { width: 30px; height: 17px; flex: 0 0 auto; border: 0; border-radius: 9px; background: var(--track); position: relative; cursor: pointer; padding: 0; }
+.sws { width: 30px; height: 17px; flex: 0 0 auto; border: 0; border-radius: 9px; position: relative; cursor: pointer; padding: 0; }
 .sws i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.28); }
 .sws.on { background: var(--ok); }
 .sws.on i { left: 15px; }
@@ -1850,11 +1840,6 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 .tnone { padding: 26px var(--gutter); font-size: var(--t-base); color: var(--ink3); }
 .grouper { display: flex; align-items: center; gap: 6px; }
 .grouper label { font-size: var(--t-sm); color: var(--ink3); }
-.grouper select {
-  font: inherit; font-size: var(--t-sm); border: 1px solid var(--line); border-radius: var(--r-sm);
-  padding: 2px 6px; background: var(--bg); color: var(--ink); cursor: pointer;
-}
-.grouper select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Mockup-only state switcher */
 /* Mockup-only, and it may shrink. It could not, so at the two narrow steps the
@@ -1899,18 +1884,19 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
   padding: 8px var(--gutter); border-bottom: 1px solid var(--soft); background: var(--sunk);
 }
-.ftools .selnote { font-size: var(--t-sm); color: var(--ink3); }
+.ftools .selslot { flex: 0 0 13ch; min-height: 26px; display: grid; align-items: center; font-size: var(--t-sm); }
+.ftools .selnote { color: var(--ink3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Go to projects: one slot between "1 selected" and Refresh, its room kept
    wherever the control is not shown, so nothing moves when it comes and goes
    (want 1 of the product review, 2026-11-29). */
 .ftools .goslot { display: inline-flex; }
 .ftools .goslot .mini { white-space: nowrap; }
 .ftools .goslot .mini[data-away] { visibility: hidden; }
-.ftools .blendonly { display: contents; }
+.ftools .blendonly { display: inline-flex; align-items: center; gap: 7px; }
 .ftools .mini.strong { border-color: var(--ink3); font-weight: 600; }
 /* As tall as the icon buttons, so the row does not grow when the two words appear (the Creator's sixth notes, note 1). */
 .ftools .mini { height: 26px; padding-block: 0; }
-.ftools.notblend .blendonly { display: none; }
+.ftools.notblend .blendonly { visibility: hidden; }
 /* Refresh, last on the toolbar (the Creator's twenty-ninth notes, note 2;
    until 2026-11-10 it sat at the path's right end). Nothing that comes and
    goes sits after it, so it never moves; its word opens leftward, inside the
@@ -2444,7 +2430,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
 /* A refusal on the third line starts at the line's left like the others,
    not at the value column's inset (the minutes, 2026-10-19). */
 .sfoot .sfl3 .alertnote { padding-left: 0; }
-.sftg { display: inline-flex; align-items: center; gap: 6px; }
+.sftg { display: inline-flex; align-items: center; }
 .sfoot .hintl { font-size: var(--t-sm); color: var(--ink3); }
 /* Telegram's dropdown is only as wide as its longest choice, Only what needs
    you; a width written on the element is refused by the application (H33). */
@@ -2795,7 +2781,7 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
      ending column ran past the list's edge. */
   .body { --rail-w: 52px; --list-w: 300px; --gutter: 14px; }
   /* The setup's output window goes under the steps, at the card's width. */
-  .suwork { flex-direction: column; align-items: stretch; gap: 10px; }
+  .suwork { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; }
   .suwork > .log { flex: none; }
   .rail .item { justify-content: center; padding: 8px 0; gap: 0; }
   .rail-servers-actions { grid-template-columns: minmax(0, 1fr); }
@@ -2808,22 +2794,8 @@ button.qmach { border: 0; border-bottom: 1px solid var(--soft); }
   /* The badge is the row now, so it sizes up and centres. */
   .rail .item { position: relative; }
   .rail .rsec .item .badge { margin: 1px; width: 14px; height: 14px; }
-  /* And the row's dot sits on the badge rather than beside it: two blobs side
-     by side in a 52-pixel rail pushed the badge off centre and read as one
-     lopsided shape. A ring of the rail's own ground keeps the two apart. */
-  .rail .server-item .lbl {
-    display: block; position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
-  }
-  .rail .item > .rdot {
-    position: absolute; top: 5px; left: 50%; margin-left: 3px;
-    width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--rail);
-  }
-  .rail .rdotlist {
-    position: absolute; top: 3px; left: 50%; transform: translateX(-50%);
-  }
-  .rail .rdotlist .rdot { box-shadow: 0 0 0 2px var(--rail); }
-  .rail .item[aria-current="true"] .rdot { box-shadow: 0 0 0 2px var(--sel); }
-  /* The Queue's dot goes onto the icon's corner, as a server's goes onto its
+    .rail .server-item .lbl { display:block; position:absolute; width:1px; height:1px; clip-path:inset(50%); }
+/* The Queue's dot goes onto the icon's corner, as a server's goes onto its
      badge (the Creator's twenty-fourth notes, note 2). */
   .rail .qask {
     position: absolute; top: 5px; left: 50%; margin-left: 3px;
@@ -3450,6 +3422,12 @@ body.resizing { cursor: col-resize; user-select: none; }
    user is in, so a deep path leaves the list its room (C2). */
 .crumbs { flex-wrap: nowrap; overflow-x: auto; }
 .crumbs > * { flex: none; white-space: nowrap; }
+.crumbs > .here { max-width: calc(100% - 26px); white-space: normal; overflow-wrap: anywhere; }
+.crumbstrip { position: relative; min-width: 0; }
+.crumbstrip[data-clipped]::before {
+  content: ""; position: absolute; inset: 0 auto 1px 0; width: 26px; z-index: 1;
+  background: linear-gradient(to right, var(--bg), transparent); pointer-events: none;
+}
 /* Only the server section scrolls when the list overflows. Keep room for the
    controls when there are rows, and let the empty section fit its content. */
 .rail { display: flex; flex-direction: column; }
@@ -3487,10 +3465,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* The preview's frame field holds the longest frame Blender takes, with its
    sign (A-13). */
 .pvstep .pvframe input { width: calc(9ch + 16px); }
-/* A History row: the job's name keeps at least two fifths of the row, the
-   frame count is cut short instead, and the row reads whole on hover (A-19). */
-.hrow { grid-template-columns: minmax(40%, 1fr) minmax(0, auto) auto; }
-.hrow > .hnum { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Clear all history: a long server name breaks inside its column rather than
    taking the box's width (A-17). */
 .hcs { grid-template-columns: minmax(0, max-content) auto; }
@@ -3565,9 +3539,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .lbox { height: min(640px, 100%); }
 /* On a very wide window a row stops at a readable width, so a name and its
    controls, or a folder and its count, stay near each other (B-07, C-06,
-   D-06). */
-.svrow, .ky-row { max-width: 1600px; }
-.frow { max-width: 1600px; }
+   D-06): `--content-max`, at the sheet's end. */
 .cols > .col { max-width: 640px; }
 /* A server's badge and name are one piece on Keys' rows and in its boxes:
    the badge keeps its 7 to the name, the piece its 12 or 14 to the next, and
@@ -3579,25 +3551,31 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Files' bottom bar is one line: where uploads go is cut short, whole on
    hover, and the count, the free space and Show hidden files keep their place
    at its end (C-02). */
-.fbar { flex-wrap: nowrap; }
-.fbar > :first-child { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar { flex-wrap: nowrap; column-gap: clamp(8px, 1.2vw, 14px); }
+.fbar > :first-child { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fbar > :not(:first-child) { flex: none; }
-.fbar > :not(:first-child):not(.grow):has(~ .ffilter) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Files' toolbar stays one line: the two word buttons a .blend adds are cut
-   short where the window is narrow, whole on hover, so the list never moves
-   down when a .blend is chosen (C-01). */
+.fbar > :is(a, .ftrans):not(:first-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar > .fcounts { white-space: nowrap; }
+/* Design/File Browser § File list layout: wrap the toolbar by width with
+   room for the selection count and both .blend actions in every state. */
 .ftools { flex-wrap: wrap; }
-.ftools > :not(.grow) { flex: none; }
+.ftools > :not(.grow, .selslot) { flex: none; }
 .ftools .blendonly > .mini { flex: none; white-space: nowrap; }
+/* A wrapped line starts with a control, then the reserved selection count. */
+@container win (max-width: 1020px) {
+  .ftools > .grow { display: none; }
+  .ftools > .selslot { order: 1; }
+}
 /* End of the UI at every size. */
 
 /* The UI at every size, second builder: C-03 keeps the saved-with tag beside
    a shortened name. C-08 is a sentence, with a turning mark before it, never
    separate columns. C-11 and C6 keep hover details inside the window. */
-.fname.fversion { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-.fname.fversion > .fname-text { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fname.fversion > .ver { flex: none; margin-left: 0; }
-.fname.fversion > .deny, .fname.fversion > .fhint { flex: 0 0 100%; }
+.fname.fversion { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: baseline; gap: 0 6px; }
+.fname.fversion > .fname-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fname.fversion > .ver { margin-left: 0; }
+.frow[aria-current="true"] .ver { background: color-mix(in srgb, var(--sel) 86%, var(--ink)); }
+.fname.fversion > :is(.deny, .fhint, .fpending) { grid-column: 1 / -1; }
 .fname.fversion.fediting { display: block; }
 .fwait { padding: 16px; }
 .fwait .fwb { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -3664,9 +3642,19 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Cause 1: a number that changes while it is read keeps even-width digits in
    the ordinary face, so what sits after it stays put. */
 .tnum, .tm, .rqm, .rdline, .pn, .steps .stm, .fmeta.when, .hwhen { font-variant-numeric: tabular-nums; }
-/* Finding 7: a request's count is the header's last thing, at its right
-   edge, whatever control sits before it or appears beside it. */
-.rqh > .rqm { order: 1; min-width: 4.5em; text-align: right; }
+/* Design/Transfers § Transfer layout. The count column keeps Stop aligned.
+   At narrow widths it takes less room. Finished rows use only what they need. */
+.rqh > .rqm { inline-size: 22ch; max-inline-size: 22%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.req.done .rqh > .rqm { inline-size: auto; }
+.rqh > .rqstop { inline-size: 6em; white-space: nowrap; }
+.rqh .rqn > .mono:has(> .golink) { display: inline-flex; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.rqh .rqn .golink { min-width: 0; }
+.rqs.rqlive { white-space: normal; }
+.rqs.rqretry { display: flex; align-items: baseline; gap: 10px; }
+.rqretry > .lnk { flex: none; margin-inline-start: auto; }
+.transfer-speeds { display: inline-flex; align-items: baseline; gap: 0.3em; white-space: nowrap; }
+.transfer-speed { display: inline-block; inline-size: 16ch; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.transfer-speeds > [data-away] { visibility: hidden; }
 /* Render Settings. Finding 15: while a read runs, its line covers the pick
    line in the held line under the version row, so the page below does not
    move; the read's line is held there unseen too. */
@@ -3691,11 +3679,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .holds::after { content: attr(data-held); height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
 .qst.holds { align-items: flex-end; }
 .stx > .holds { align-items: flex-start; }
-/* Finding 4: Blender's estimate is pinned to the end of whichever line it
-   lands on, so a sample count gaining a digit never slides it; once a job
-   has shown one, its room is held while Blender's newest line carries
-   none. */
-.pline > .pest { margin-left: auto; }
+/* Spare room goes before the estimate only when it shares the line. */
+.pline > :has(+ .pest) { margin-right: auto; }
 .pline > .unseen { visibility: hidden; }
 /* The job page's preview. Finding 32: what the frame shows, a refused frame
    number and a View Layer that did not render on this frame share one line,
@@ -3721,7 +3706,6 @@ body.resizing { cursor: col-resize; user-select: none; }
    the same 10 pixels over its held label. */
 .qst .spin { margin-left: 7px; }
 .fwait .fwb > .spin { margin-right: 7px; }
-.uway .spin, .wk::after { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
 /* Finding 38: a working control is never dimmed, even where it is also
    unavailable; a filled button that cannot be pressed looks it, faded, with
    no pointer and no brightening, as a small one does. */
@@ -3741,11 +3725,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Finding 1: the server badge and navigation icon share the same alignment.
    A classic scrollbar takes room only while the server section overflows. */
 .rail .item .badge { margin: 0 2.5px; }
-/* Server pane heading. Finding 22 (replaced 2026-11-16 for the heading's
-   own width): the dot sits at the left of the heading's connect control.
-   On All servers, `.svacts .cbtn` centres its dot and label inside the fixed
-   button column to match the 2026-12-06 agreed sketches. */
-.mtop .cbtn { width: max-content; justify-content: flex-start; }
+/* Server pane heading: its control is the list's button (below, 2026-12-17). */
 /* Finding 33: on a server's own page a line about the connection is drawn
    where the hardware line is, covering it while it stands, so the page does
    not drop and rise under it. */
@@ -3760,7 +3740,6 @@ body.resizing { cursor: col-resize; user-select: none; }
    version sits right after its name, as the home folder's word does.
    Finding 25: where Paste is not offered its room is kept, empty. */
 .fbar > .grow { flex: 1 1 0; }
-.fname.fversion > .fname-text { flex: 0 1 auto; }
 .ib.held { visibility: hidden; }
 /* Finding 56: the list keeps a scroll bar's room whether it scrolls or not,
    so Kind, Size and Changed stay put from folder to folder; the path's own
@@ -3792,7 +3771,19 @@ body.resizing { cursor: col-resize; user-select: none; }
    longest ending, Unknown if started, in Linux's wider face as well as the
    Mac's (120 held it only in the Mac's, hosted run 43727887590,
    2026-11-15). */
-.hrow { grid-template-columns: minmax(40%, 1fr) minmax(0, auto) minmax(130px, auto); }
+.hrow { grid-template-columns: minmax(0, 1fr) max-content minmax(0, 130px); }
+.hrow > :is(.qst, .hwhen) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Give the name and figures the first two lines in a narrow window. */
+@container win (max-width: 1020px) {
+  .hrow { grid-template-columns: minmax(0, 1fr) max-content; }
+  .hrow > .hn { grid-row: 1; grid-column: 1; }
+  .hrow > .hnum:not(.dim) { grid-row: 1; grid-column: 2; }
+  .hrow > .hff { grid-row: 2; }
+  .hrow > .hm { grid-row: 3; grid-column: 1; }
+  .hrow > .hnum.dim { grid-row: 3; grid-column: 2; }
+  .hrow > .qst { grid-row: 4; grid-column: 1; text-align: left; }
+  .hrow > .hwhen { grid-row: 4; grid-column: 2; }
+}
 /* Boxes. Cause 4, finding 17: a box hangs from a fixed top rather than
    sitting in the window's middle, so as it grows only its bottom moves, and
    the button just pressed stays under the pointer. */
@@ -3824,8 +3815,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* End of UI consistency. */
 
 /* The 0.4.0 rough notes: whole controls, visible work and folding groups. */
-.ftools .blendonly { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.ftools.notblend .blendonly { display: none; }
 .ftools .ib.held { display: none; }
 .files .uway { opacity: 1; }
 .fpending { display: block; flex-basis: 100%; white-space: normal; color: var(--ink2); font-family: inherit; font-size: var(--t-sm); }
@@ -3853,8 +3842,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Pausing a server's queue (want 9 of the product review, revised 2026-11-30):
    Pause/Play icon button on the server heading, inline Paused label, and a
    pulsing pause icon beside the server's status dot in the left rail. */
-.rpause { width: 9px; height: 9px; color: var(--busy-fill); flex: none; animation: working 1.7s ease-in-out infinite; }
-.app[data-narrow~="s4"] .rail .item > .rpause { position: absolute; top: 4px; left: 50%; margin-left: 3px; }
 .qmach-wrap { display: flex; align-items: center; background: var(--sunk); border-bottom: 1px solid var(--soft); position: sticky; top: 0; z-index: 2; }
 .qmach-wrap .qmach { position: static; border-bottom: 0; flex: 1; min-width: 0; background: transparent; }
 .qmach-wrap .qmach:hover { background: transparent; }
@@ -3893,11 +3880,202 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 
 /* Give link-style actions room inside the side edges of the focus ring. */
-:is(a[href]:not(.btn, .mini), .ab-link, .a, .glnk, .golink, .jflink,
+:is(a[href]:not(.btn, .mini, .ab-link), .a, .glnk, .golink, .jflink,
   .ky-lnk, .lnk, .lnkb, .rp-addr, .shift .undo) {
   padding-inline: 5px;
 }
 
+/* Design/Whole app: one status slot, Creator-stated 2026-12-16. */
+.rstatus { width:16px; height:16px; flex:0 0 16px; display:inline-flex; align-items:center; justify-content:center; color:var(--ink2); }
+.rstatus svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.rstatus .rtrack { opacity:.22; }
+.rstatus .rarc { transform:rotate(-90deg); transform-origin:8px 8px; }
+.rstatus.unknown svg { animation:rail-turn 4s linear infinite; }
+.rstatus.ask::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--bad); }
+.rstatus.reconnecting::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.55; }
+.badge.neutral { background:transparent; border:1px solid var(--ink2); box-sizing:border-box; }
+.item.away .badge { opacity:.65; }
+@keyframes rail-turn { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rstatus.unknown svg { animation:none; } }
+@container win (max-width:780px) {
+.rail .server-item > .rstatus {
+ position:absolute; width:12px; height:12px; left:calc(50% + 1px); top:50%;
+ background:var(--rail); border-radius:50%; box-shadow:0 0 0 2px var(--rail);
+}
+.rail .server-item > .rstatus svg { width:11px; height:11px; }
+.rail .server-item > .rstatus:empty { background:none; box-shadow:none; }
+.rail .server-item > .rstatus.ask,
+.rail .server-item > .rstatus.reconnecting { background:var(--rail); box-shadow:0 0 0 2px var(--rail); }
+.rail .server-item[aria-current="true"] > .rstatus { background:var(--sel); box-shadow:0 0 0 2px var(--sel); }
+.rail .server-item[aria-current="true"] > .rstatus:empty:not(.ask):not(.reconnecting) { background:none; box-shadow:none; }
+}
+/* ══ UI audit, 2026-12-16: Render settings, the dependency check, Set up and
+   a server's page — breathing room, and nothing moves when a value, a press
+   or a state changes. ══ */
+/* All scenes keeps its words whole; the tag beside it wraps instead. */
+.box.allsc { overflow-wrap: normal; }
+.box.allsc .tag { flex: 1 1 0; min-width: 0; }
+/* A path in the settings' lines breaks anywhere inside its column, so a long
+   job folder never pushes the settings sideways. */
+.cols .bar-note { overflow-wrap: anywhere; }
+/* Render is one width whatever it says, as wide as its longest label, and
+   its figures and the frame count beside the range are even-width digits. */
+.sfoot > .btn { min-width: 17.5em; font-variant-numeric: tabular-nums; }
+/* In a wider face 17.5em is short of that label, so the label itself, unseen
+   and with no height, holds the width. */
+.sfoot > .btn::after { content: "Render 3 jobs, 12,000 frames"; display: block; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; font-weight: 700; }
+.set .after { font-variant-numeric: tabular-nums; }
+/* A dependency tab is as wide as its name and folder, up to 320 pixels, so
+   a name is cut in the middle only where the row has no room. */
+.cktab { flex: 0 1 auto; max-width: 320px; }
+/* A row's upload bar sits on its last line, under the size and the row's
+   controls, so the row keeps its height whether or not it is uploading. */
+.rows .row { position: relative; }
+.rows .row .what > .cprogress { position: absolute; right: 0; bottom: 9px; width: calc(68px + var(--rowgap) + 130px); }
+/* A panel whose middle would be short scrolls as one, header and foot with
+   it: the app marks the panel `short` where the room between its header and
+   foot is under 220 pixels. Render settings opens to its full height; the
+   dependency check's list keeps its own scroll, the panel's height less its
+   foot, so at its end the list and the foot fill the panel. */
+.sheet[data-narrow~="short"] { overflow-y: auto; }
+.sheet[data-narrow~="short"] > * { flex: none; }
+.sheet[data-narrow~="short"] > .suscroll { overflow: visible; }
+.sheet[data-narrow~="short"] .suscroll > .cols { flex: none; overflow: visible; }
+.sheet[data-narrow~="short"] .suscroll > .rows { flex: none; height: var(--panel-room, 220px); }
+.sheet[data-narrow~="short"] .suscroll > .cfoot { position: static; }
+/* Set up: a long line of server output is cut with … at every width and
+   never widens the card; the window's lines take no room of their own. */
+.suwork .log .qlines { width: 0; min-width: 100%; }
+/* A control after words in the setup's list stands 8 pixels clear of them. */
+.sudid .mini { margin-left: 5px; }
+/* A server's page keeps its connect control on the first line: a long name
+   or address gives way with …, whole on hover. */
+.mtop { flex-wrap: nowrap; }
+.mtop h1, .mtop .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtop h1 { flex: 0 1 auto; }
+.mtop .addr { flex: 0 3 auto; }
+
+/* Queue, All servers and the boxes, 2026-12-16. */
+.facts dd .jflink { overflow-wrap: anywhere; }
+#queueview .qdh > :first-child { min-width: 0; }
+#queueview .qmgroup .qmach { flex-wrap: wrap; row-gap: 3px; }
+#queueview .qmgroup .qmach > b { flex: 0 0 auto; min-width: 0; max-width: calc(100% - 35px); }
+#queueview .qmgroup .qmach > .grow { display: none; }
+#queueview .qmach .qm2.shut { flex: 0 1 auto; max-width: 100%; margin-inline-start: auto; }
+#queueview .qmach .qm2.open { flex: 0 0 auto; max-width: 100%; margin-inline-start: auto; white-space: normal; text-align: right; }
+.qm2.open .qcounts { white-space: nowrap; }
+#queueview .qrow > .qst { white-space: normal; overflow-wrap: anywhere; text-align: right; }
+#queueview .qrow > .qst.holds { font-weight: 600; }
+.pest .estimate-time { display: inline-block; min-inline-size: 8ch; white-space: nowrap; text-align: right; }
+.pest .estimate-clock { min-inline-size: 11ch; }
+.stat-line > span { white-space: nowrap; }
+.stat-used { display: inline-block; min-inline-size: 5ch; text-align: right; }
+
+.svrow-name, .svwork, .svcards { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svhw { display: flex; align-items: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svhw > .sub { flex: none; white-space: nowrap; }
+.svdialogs:has(> .sv-form-overlay) > .modal { position: fixed; }
+.modal.sv-form-overlay { position: fixed; place-items: center; padding: 24px; }
+.svserver-form input::placeholder { font-family: var(--face-ui); }
+.swnote[aria-hidden="true"] { visibility: hidden; }
+
+.about .ab-link { padding-inline: 0; }
+.stgnav button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rpbox { grid-template-rows: minmax(0, 1fr); }
+#rpbox .mbox > * { flex-shrink: 0; }
+.rp-grow { display: grid; }
+.rp-grow[hidden] { display: none; }
+.rp-grow > .rp-say {
+  grid-area: 1 / 1; min-width: 0; min-height: calc(4.5em + 10px);
+  font-family: inherit; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.rp-grow > textarea { resize: none; overflow: hidden; }
+.rp-say.rp-measure { visibility: hidden; }
+.transfer-speed:last-child { text-align: left; }
+/* All servers, keys and server boxes, 2026-12-17. */
+/* One action button in the button column: Connect, Add server and Locate…
+   share type, colour and centring. The centred group reserves room for the
+   widest connection label, keeping the ring and label start in one place. */
+.cbtn { font-weight: 550; color: var(--ink); }
+.svacts .cbtn, .mtop .cbtn { justify-content: center; padding-inline: 8px; }
+/* A server's page: its control is the list's button, one width in every
+   state, so nothing beside it moves as the connection changes. */
+.mtop { --as-act: 150px; }
+.mtop .cbtn { width: var(--as-act); }
+@container win (max-width: 780px) {
+  .mtop { --as-act: 138px; }
+  .mtop .cbtn { gap: 5px; }
+}
+/* An unusable key's name stays readable; the red reason says what is wrong,
+   and Not used yet is the grey of the muted words beside it. */
+.ky-row.ky-gone .ky-name { opacity: 1; }
+.ky-row.ky-line.ky-gone .ky-mark, .ky-row.ky-line.ky-gone .ky-count { opacity: 1; }
+/* An offline row: the GPUs take the room first. Last seen follows after a
+   middle dot where both fit and moves under them where not; the dot goes
+   with the line break. Where even that line is too short, the moment goes
+   under last seen, each whole. */
+.svhw.stale { position: relative; flex-wrap: wrap; column-gap: 12px; }
+.svhw.stale > .svcards { flex: 0 1 auto; }
+.svhw.stale > .sub { flex: 0 1 auto; min-width: 0; white-space: normal; }
+.svhw.stale > .sub > span { white-space: nowrap; }
+.svhw.stale > .sub::before { content: "·"; position: absolute; width: 12px; margin-left: -12px; text-align: center; }
+/* Every box on All servers covers the window and hangs from one fixed top,
+   so a warning that comes grows only the box's bottom. The top is the one
+   every box uses, coming up to 24 pixels in a window too short for Add a
+   server under it. In the server forms the buttons stay in view while the
+   fields scroll. */
+.modal.over-window, .modal.sv-form-overlay { position: fixed; place-items: start center; padding: max(24px, min(10vh, 100vh - 536px)) 24px 24px; }
+.svserver-form > .mrow { position: sticky; bottom: -20px; z-index: 1; margin-bottom: -20px; padding-bottom: 20px; background: var(--bg); }
+/* Colour's label lines up with the swatches, not with the note's room. */
+.frm > label.swlabel { align-self: start; line-height: 18px; }
+/* A key's ⋯ menu is a server's: the same panel, flat rows and rule. */
+.ky-tile-menu.ctx {
+  display: flex; gap: 0; width: 232px; max-width: none; padding: 5px;
+  border-radius: var(--r-lg); box-shadow: 0 12px 34px -10px rgba(0,0,0,.45);
+}
+.ky-tile-menu.ctx .ky-note { flex: none; padding: 5px 10px; }
+/* The two ⋯ are one size. */
+.ky-line .ky-more summary { line-height: normal; }
+/* ══ Transfers, Dependency check, Settings and boxes, 2026-12-17. The UI
+      review of that day (`Audits/Build/UI review, 2026-12-17 — Astra/`), each
+      line judged against what is on screen with it. ══ */
+/* One widest line for a screen's header and its rows (W4): Transfers' header
+   and requests stop where All servers' rows and Files' rows stop. */
+:root { --content-max: 1600px; --inline-field-gap: 6px; }
+.svrow, .ky-row, .frow, #transfersview > .qhead { max-width: var(--content-max); }
+/* Transfers' Show is Smoozy's own dropdown at one width at each window size,
+   whatever the servers are called; a long name gives way with … (C7, M3).
+   Its list opens under it, ending at its right edge. */
+.pick.w-tfilter { width: clamp(124px, 13vw, 200px); }
+.grouper .pick .ddl { z-index: 30; }
+.grouper .pick .ddl button { text-align: left; }
+.grouper .pick[hidden] { display: none; }
+/* A switch that is off reads against the page in both themes: its track is
+   at least three to one against the ground (P2). */
+.sws { background: color-mix(in srgb, var(--ink3) 75%, var(--bg)); }
+/* A field inside a line of words sits the same distance from the words on
+   both sides, in Settings as in Render Settings' foot (B4). */
+.sftg { gap: var(--inline-field-gap); }
+.fmn > .fld { margin-inline: var(--inline-field-gap); }
+/* The Settings section list is as wide as its longest name in the chosen
+   section's bold, never narrower than its step's width, so no name is cut
+   and choosing a section moves nothing (O6). */
+.stgwrap, .app[data-narrow~="s3"] .stgwrap { grid-template-columns: max-content minmax(0, 1fr); }
+.stgnav { min-width: 214px; }
+.app[data-narrow~="s3"] .stgnav { min-width: 156px; }
+.stgnav button { display: grid; overflow: visible; }
+.stgnav button::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+/* Two open files of one name: the part of the folder that differs stays in
+   sight. Where the tab is short the rest of the folder gives way first, then
+   the file's name (O3). */
+.cktab .ktf, .tablist-menu .ktf { display: inline-grid; grid-template-columns: minmax(0, auto) max-content minmax(0, auto); overflow: visible; flex: 0 1000 auto; }
+.ktf > .ktf-start, .ktf > .ktf-end { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ktf > .ktf-differs { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.cktab .nmw:has(> .kth.whole) { flex-shrink: 0; }
+/* The list behind N more has the room to show a folder whole. */
+.tablist-menu .ktf { max-width: 50%; }
+/* The tabs behind N more scroll inside the room under the tabs (D2). */
+.tablist-menu { max-height: var(--tablist-max-h, none); overflow-y: auto; }
 </style>
 <!-- The UI at every size, second builder, 2026-11-11: Files keeps a
 saved-with tag visible beside a shortened name; a folder status flows as one
@@ -5089,7 +5267,10 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
       <!-- The one thing the user fills in, and for a whole class of bug it is
            the bug: a download that says it arrived and did not leaves a record
            indistinguishable from a download that worked. -->
-      <input class="fld rp-say" id="rpsay" data-rp="ask" type="text" value="The frames aren&#8217;t on the drive but Smoozy says they arrived.">
+      <div class="rp-grow" data-rp="ask">
+        <textarea class="fld rp-say" id="rpsay" rows="3">The frames aren&#8217;t on the drive but Smoozy says they arrived.</textarea>
+        <span class="fld rp-say rp-measure" aria-hidden="true">The frames aren&#8217;t on the drive but Smoozy says they arrived. </span>
+      </div>
 
       <p class="rp-what" data-rp="ask">The report contains Smoozy&#8217;s log, your servers&#8217; replies, and the names of files, folders, scenes, servers and users. No keys, passphrases or file contents. You send it&nbsp;yourself.</p>
 
@@ -5213,7 +5394,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
       <span class="nic">S</span>
       <span class="ntx">
         <span class="ntt">Old 4080 disconnected</span>
-        <span class="ntb">Could not reconnect.</span>
+        <span class="ntb">Retrying automatically.</span>
       </span>
     </div>
 
@@ -5800,19 +5981,19 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         </div>
         <button type="button" class="item server-item" id="rail-machine" data-go="browse" title="RunPod 4090">
           <span class="badge b1"></span><span class="lbl">RunPod 4090</span>
-          <span class="rdot run" role="img" aria-label="Rendering" title="Rendering"></span>
-          <span class="rdotlist" hidden><span class="rdot run" role="img" aria-label="Rendering" title="Rendering"></span><span class="rdot download" role="img" aria-label="Downloading" title="Downloading"></span><span class="rdot upload" role="img" aria-label="Uploading" title="Uploading"></span><span class="rdot setting-up" role="img" aria-label="Setting up" title="Setting up"></span></span>
+          <span class="rstatus" role="img" aria-label="Rendering 31%" title="Rendering 31%"><svg viewBox="0 0 16 16"><circle class="rtrack" cx="8" cy="8" r="5.5"/><circle class="rarc" cx="8" cy="8" r="5.5" pathLength="100" stroke-dasharray="31 100"/></svg></span>
+
         </button>
-        <button type="button" class="item" data-go="browse" title="Vast 5060"><span class="badge b2"></span><span class="lbl">Vast 5060</span><span class="rdotlist"><span class="rdot"></span><svg class="rpause" data-rail-paused hidden viewBox="0 0 10 10" fill="currentColor" role="img" aria-label="Queue paused"><title>Queue paused</title><rect x="1.5" y="1.2" width="2.6" height="7.6" rx="0.7"></rect><rect x="5.9" y="1.2" width="2.6" height="7.6" rx="0.7"></rect></svg></span></button>
-        <button type="button" class="item" data-go="sv-keyed" title="Overnight box"><span class="badge b7"></span><span class="lbl">Overnight box</span><span class="rdot run"></span></button>
-        <button type="button" class="item" data-go="browse" title="Scaleway box"><span class="badge b5"></span><span class="lbl">Scaleway box</span><span class="rdot"></span></button>
+        <button type="button" class="item server-item" data-go="browse" title="Vast 5060"><span class="badge b2"></span><span class="lbl">Vast 5060</span><span class="rstatus" data-rail-paused></span></button>
+        <button type="button" class="item server-item" data-go="sv-keyed" title="Overnight box"><span class="badge b7"></span><span class="lbl">Overnight box</span><span class="rstatus" role="img" aria-label="Rendering 31%" title="Rendering 31%"><svg viewBox="0 0 16 16"><circle class="rtrack" cx="8" cy="8" r="5.5"/><circle class="rarc" cx="8" cy="8" r="5.5" pathLength="100" stroke-dasharray="31 100"/></svg></span></button>
+        <button type="button" class="item server-item" data-go="browse" title="Scaleway box"><span class="badge b5"></span><span class="lbl">Scaleway box</span><span class="rstatus"></span></button>
         <!-- Reconnecting, as the server list says of this same server: the
              connect control's own reconnecting dot, its word on hover the
              server list's own (the Creator's seventh notes, note 10). -->
-        <button type="button" class="item" data-go="offline" title="Hetzner box &#183; Reconnecting&#8230;"><span class="badge b3"></span><span class="lbl">Hetzner box</span><span class="rdot trying"></span></button>
-        <button type="button" class="item away" data-go="offline" title="Old 4080"><span class="badge b4"></span><span class="lbl">Old 4080</span></button>
-        <button type="button" class="item away" data-go="offline" title="Vultr 4090"><span class="badge b7"></span><span class="lbl">Vultr 4090</span></button>
-        <button type="button" class="item away" data-go="offline" title="root@188.42.19.7"><span class="badge b6"></span><span class="lbl">root@188.42.19.7</span></button>
+        <button type="button" class="item server-item" data-go="offline" title="Hetzner box &#183; Reconnecting&#8230;"><span class="badge b3"></span><span class="lbl">Hetzner box</span><span class="rstatus reconnecting" role="img" aria-label="Reconnecting…"></span></button>
+        <button type="button" class="item server-item away" data-go="offline" title="Old 4080"><span class="badge b4"></span><span class="lbl">Old 4080</span><span class="rstatus"></span></button>
+        <button type="button" class="item server-item away" data-go="offline" title="Vultr 4090"><span class="badge b7"></span><span class="lbl">Vultr 4090</span><span class="rstatus"></span></button>
+        <button type="button" class="item server-item away" data-go="offline" title="root@188.42.19.7"><span class="badge b6"></span><span class="lbl">root@188.42.19.7</span><span class="rstatus"></span></button>
       </div>
       <div class="rdiv"></div>
       <div class="rsec">
@@ -5835,16 +6016,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         <div class="qhead">
           <h1>Transfers</h1>
           <span class="grow"></span>
-          <span class="qsub mono">↑ 12.4&#160;MB/s · ↓ 4.1&#160;MB/s</span>
+          <span class="qsub mono transfer-speeds"><span class="transfer-speed">↑ 12.4&#160;MB/s</span><span>·</span><span class="transfer-speed">↓ 4.1&#160;MB/s</span></span>
           <span class="qsub">no speed limit · <a href="#" style="color:var(--accent)" data-go="set" data-sec="s-tr">Settings</a></span>
           <span class="grouper">
             <label for="tfilter">Show</label>
-            <select id="tfilter">
-              <option value="all">Every server</option>
-              <option value="RunPod 4090">RunPod 4090</option>
-              <option value="Vast 5060">Vast 5060</option>
-              <option value="Hetzner box">Hetzner box</option>
-            </select>
+            <span class="pick w-tfilter"><button type="button" class="pkb" id="tfilter" aria-haspopup="listbox" aria-expanded="false" aria-label="Show" title="Every server">Every server</button><span class="ctx ddl left" role="listbox" aria-label="Show" hidden><button type="button" role="option" class="hd" aria-selected="true" data-value="all">Every server</button><button type="button" role="option" aria-selected="false" data-value="RunPod 4090">RunPod 4090</button><button type="button" role="option" aria-selected="false" data-value="Vast 5060">Vast 5060</button><button type="button" role="option" aria-selected="false" data-value="Hetzner box">Hetzner box</button></span></span>
           </span>
         </div>
 
@@ -5864,17 +6040,18 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag dep"><i class="dir">&#8593;</i>Dependencies</span>
               <span class="rqn rqled"><span class="rqlead">For</span> <span class="mono"><button type="button" class="golink" data-go="browse" title="Show in Files">kitchen.blend</button></span></span>
               <span class="grow"></span>
-              <button type="button" class="mini transfer-files-toggle" style="display:inline-grid" aria-expanded="false" aria-controls="transfer-files-t-growing"><span style="grid-area:1/1">▸ Show files</span><span style="grid-area:1/1;visibility:hidden">▾ Hide files</span></button>
-              <button type="button" class="mini" data-modal="tstop">Stop</button>
+              <button type="button" class="mini transfer-files-toggle" aria-expanded="false" aria-controls="transfer-files-t-growing"><span style="grid-area:1/1">▸ Show files</span><span style="grid-area:1/1;visibility:hidden">▾ Hide files</span></button>
+              <button type="button" class="mini rqstop" data-modal="tstop">Stop</button>
+              <span class="rqm mono"></span>
             </div>
             <p class="rqs"><span class="ckdot"></span>1 of 62 files so far &#183; 20&#160;MB</p>
             <p class="rqs">Linked files upload first, to be read on the server. Their dependencies are added, so the total may&#160;grow.</p>
             <p class="rqs"><span class="badge sm b1"></span>To RunPod 4090 &#183; folder structure kept</p>
             <div class="transfer-file-list" id="transfer-files-t-growing" hidden>
-              <div class="tf"><span class="tn mono">lib/chair.blend</span><span class="tb"><i style="width:40%"></i></span><span class="tm">26 / 64&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">lib/dishes.blend</span><span class="tb"><i style="width:25%"></i></span><span class="tm">12 / 48&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">lib/fridge.blend</span><span class="tb"><i style="width:55%"></i></span><span class="tm">66 / 120&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">lib/oven.blend</span><span class="tb"><i style="width:5%"></i></span><span class="tm">7 / 140&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">lib/chair.blend</bdi></span></span><span class="tb"><i style="width:40%"></i></span><span class="tm">26 / 64&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">lib/dishes.blend</bdi></span></span><span class="tb"><i style="width:25%"></i></span><span class="tm">12 / 48&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">lib/fridge.blend</bdi></span></span><span class="tb"><i style="width:55%"></i></span><span class="tm">66 / 120&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">lib/oven.blend</bdi></span></span><span class="tb"><i style="width:5%"></i></span><span class="tm">7 / 140&#160;MB</span></div>
             </div>
           </div>
           <!-- ══ The same upload once every linked file of it is read: nothing
@@ -5886,17 +6063,17 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag dep"><i class="dir">&#8593;</i>Dependencies</span>
               <span class="rqn rqled"><span class="rqlead">For</span> <span class="mono"><button type="button" class="golink" data-go="browse" title="Show in Files">kitchen.blend</button></span></span>
               <span class="grow"></span>
+              <button type="button" class="mini transfer-files-toggle" aria-expanded="false" aria-controls="transfer-files-t-grown"><span style="grid-area:1/1">▸ Show files</span><span style="grid-area:1/1;visibility:hidden">▾ Hide files</span></button>
+              <button type="button" class="mini rqstop" data-modal="tstop">Stop</button>
               <span class="rqm mono">180 / 547</span>
-              <button type="button" class="mini transfer-files-toggle" style="display:inline-grid" aria-expanded="false" aria-controls="transfer-files-t-grown"><span style="grid-area:1/1">▸ Show files</span><span style="grid-area:1/1;visibility:hidden">▾ Hide files</span></button>
-              <button type="button" class="mini" data-modal="tstop">Stop</button>
             </div>
             <div class="bar"><i style="width:34%"></i></div>
             <p class="rqs"><span class="badge sm b1"></span>To RunPod 4090 &#183; folder structure kept &#183; 2.9 of 8.5&#160;GB</p>
             <div class="transfer-file-list" id="transfer-files-t-grown" hidden>
-              <div class="tf"><span class="tn mono">textures/floor_tile.png</span><span class="tb"><i style="width:60%"></i></span><span class="tm">38 / 64&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">textures/metal_grid.png</span><span class="tb"><i style="width:20%"></i></span><span class="tm">4 / 18&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">textures/wall_plaster.png</span><span class="tb"><i style="width:70%"></i></span><span class="tm">22 / 31&#160;MB</span></div>
-              <div class="tf"><span class="tn mono">lib/tex/book_cover.png</span><span class="tb"><i style="width:10%"></i></span><span class="tm">1 / 6&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/floor_tile.png</bdi></span></span><span class="tb"><i style="width:60%"></i></span><span class="tm">38 / 64&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/metal_grid.png</bdi></span></span><span class="tb"><i style="width:20%"></i></span><span class="tm">4 / 18&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/wall_plaster.png</bdi></span></span><span class="tb"><i style="width:70%"></i></span><span class="tm">22 / 31&#160;MB</span></div>
+              <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">lib/tex/book_cover.png</bdi></span></span><span class="tb"><i style="width:10%"></i></span><span class="tm">1 / 6&#160;MB</span></div>
             </div>
           </div>
 
@@ -5904,15 +6081,16 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <div class="req transfer-download" data-server="RunPod 4090" data-badge="b1">
             <div class="rqh">
               <span class="rqtag auto"><i class="dir">&#8595;</i>Auto-download</span>
-              <span class="rqn"><span class="mono"><button type="button" class="golink" title="Open the job" data-go="q">Kitchen — final</button></span> · downloading as it renders</span>
+              <span class="rqn"><span class="mono"><button type="button" class="golink" title="Open the job" data-go="q">Kitchen — final</button></span></span>
               <span class="grow"></span>
-              <span class="rqm mono">288 / 600</span>
               <button type="button" class="mini">Turn off</button>
+              <span class="rqm mono">288 / 600</span>
             </div>
+            <p class="rqs rqlive">downloading as it renders</p>
             <div class="bar"><i style="width:48%"></i></div>
             <p class="rqs"><span class="badge sm b1"></span>From RunPod 4090 · into <span class="mono">~/Renders/kitchen</span> · EXR and PNG</p>
-            <div class="tf"><span class="tn mono">frame_0289.exr</span><span class="tb"><i style="width:72%"></i></span><span class="tm">18.2 / 25.1&#160;MB</span></div>
-            <div class="tf"><span class="tn mono">frame_0290.exr</span><span class="tb"><i style="width:31%"></i></span><span class="tm">7.8 / 25.1&#160;MB</span></div>
+            <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">frame_0289.exr</bdi></span></span><span class="tb"><i style="width:72%"></i></span><span class="tm">18.2 / 25.1&#160;MB</span></div>
+            <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">frame_0290.exr</bdi></span></span><span class="tb"><i style="width:31%"></i></span><span class="tm">7.8 / 25.1&#160;MB</span></div>
             <p class="rqs amber">4&#160;files already in this folder were not overwritten. <a href="#">Which ones</a></p>
           </div>
 
@@ -5929,14 +6107,14 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag up"><i class="dir">&#8593;</i>Upload</span>
               <span class="rqn"><span class="mono">textures</span> and 2&#160;more into <span class="mono">kitchen/</span></span>
               <span class="grow"></span>
+              <button type="button" class="mini rqstop" data-modal="tstop">Stop</button>
               <span class="rqm mono">104 / 312</span>
-              <button type="button" class="mini" data-modal="tstop">Stop</button>
             </div>
             <div class="bar"><i style="width:33%"></i></div>
             <p class="rqs"><span class="badge sm b1"></span>To RunPod 4090 · 1.4 of 4.2&#160;GB · about 6&#160;minutes left</p>
-            <div class="tf"><span class="tn mono">textures/wood_oak.png</span><span class="tb"><i style="width:88%"></i></span><span class="tm">37 / 42&#160;MB</span></div>
-            <div class="tf"><span class="tn mono">textures/bark_rough.png</span><span class="tb"><i style="width:12%"></i></span><span class="tm">3.7 / 31&#160;MB</span></div>
-            <div class="tf waiting"><span class="tn mono">textures/floor_tile.png</span><span class="tb"></span><span class="tm">queued</span></div>
+            <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/wood_oak.png</bdi></span></span><span class="tb"><i style="width:88%"></i></span><span class="tm">37 / 42&#160;MB</span></div>
+            <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/bark_rough.png</bdi></span></span><span class="tb"><i style="width:12%"></i></span><span class="tm">3.7 / 31&#160;MB</span></div>
+            <div class="tf waiting"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/floor_tile.png</bdi></span></span><span class="tb"></span><span class="tm">queued</span></div>
             <!-- ══ The mark, not the held figure, tells a pause from a
                     start-over. Where the part already sent does not check out
                     on the repaired connection, nothing of it is reused: the
@@ -5944,7 +6122,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     A held bar here would say a pause where the bytes are in
                     fact going again. Amber, no control — Smoozy is doing the
                     work and nothing is asked of the user. ══ -->
-            <div class="tf" data-tr="restart" hidden><span class="tn mono">sim/water_0114.vdb</span><span class="tb"><i style="width:4%"></i></span><span class="tm">11 / 312&#160;MB</span></div>
+            <div class="tf" data-tr="restart" hidden><span class="tn mono"><span class="tn-text"><bdi dir="ltr">sim/water_0114.vdb</bdi></span></span><span class="tb"><i style="width:4%"></i></span><span class="tm">11 / 312&#160;MB</span></div>
             <p class="tfchg" data-tr="restart" hidden>
               <b>Could not resume &#8212; uploading from the&nbsp;beginning.</b>
             </p>
@@ -5966,7 +6144,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     an estimate composed from it would count a stall. This is
                     neither a stall nor a failure, and the sentence says the one
                     thing that stops it reading as either. ══ -->
-            <div class="tf" data-tr="verify" hidden><span class="tn mono">sim/water_0114.vdb</span><span class="tb"><i style="width:97%"></i></span><span class="tm">3.9 / 4.0&#160;GB</span></div>
+            <div class="tf" data-tr="verify" hidden><span class="tn mono"><span class="tn-text"><bdi dir="ltr">sim/water_0114.vdb</bdi></span></span><span class="tb"><i style="width:97%"></i></span><span class="tm">3.9 / 4.0&#160;GB</span></div>
             <p class="tfchg" data-tr="verify" hidden>
               <b>Verifying the 3.9&#160;GB already uploaded</b> &#8212; this can take several&nbsp;minutes.
             </p>
@@ -5983,7 +6161,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     So a permission refusal on an upload takes the failure shape
                     without its retry — the dot, the sentence, the server's own
                     words, the cross — and stops, as Design/Transfers says. ══ -->
-            <div class="tf failed"><span class="tn mono">caches/smoke/smoke_0114.vdb</span><span class="tb"></span><span class="tm">failed</span></div>
+            <div class="tf failed"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">caches/smoke/smoke_0114.vdb</bdi></span></span><span class="tb"></span><span class="tm">failed</span></div>
             <p class="tffail">
               <span class="fdot"></span>
               <b>Permission denied: can't write to this folder.</b>
@@ -5998,7 +6176,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     the control that would show them is absent rather than
                     opening an empty panel. The cross stays: it is the part that
                     must survive wherever the shape is collapsed. ══ -->
-            <div class="tf failed"><span class="tn mono">textures/floor_scuff.png</span><span class="tb"></span><span class="tm">failed</span></div>
+            <div class="tf failed"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/floor_scuff.png</bdi></span></span><span class="tb"></span><span class="tm">failed</span></div>
             <p class="tffail">
               <span class="fdot"></span>
               <b>Could not read this file on your computer.</b>
@@ -6013,7 +6191,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  do not fit the last column, so the row keeps its name and one
                  word and the rest sits on its own line, the way the failed row
                  fifteen lines above does. -->
-            <div class="tf changed"><span class="tn mono">textures/metal_grid.png</span><span class="tb"></span><span class="tm">changed</span></div>
+            <div class="tf changed"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">textures/metal_grid.png</bdi></span></span><span class="tb"></span><span class="tm">changed</span></div>
             <p class="tfchg">
               <b>File changed during upload &#8212; nothing was written.</b>
               <a href="#">Upload again</a>
@@ -6030,12 +6208,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag dep"><i class="dir">&#8593;</i>Dependencies</span>
               <span class="rqn rqled"><span class="rqlead">For</span> <span class="mono"><button type="button" class="golink" data-go="browse" title="Show in Files">kitchen_v14.blend</button></span></span>
               <span class="grow"></span>
-              <span class="rqm mono">2 / 4</span>
               <button type="button" class="mini" data-go="browse" data-panel="chk">Open dependency check</button>
+              <span class="rqm mono">2 / 4</span>
             </div>
             <div class="bar"><i style="width:50%"></i></div>
             <p class="rqs"><span class="badge sm b1"></span>To RunPod 4090 · folder structure kept</p>
-            <div class="tf"><span class="tn mono">caches/smoke/ <span class="sub2">340&#160;files, uploaded as one</span></span><span class="tb"><i style="width:44%"></i></span><span class="tm">0.9 / 2.1&#160;GB</span></div>
+            <div class="tf"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">caches/smoke/ <span class="sub2">340&#160;files, uploaded as one</span></bdi></span></span><span class="tb"><i style="width:44%"></i></span><span class="tm">0.9 / 2.1&#160;GB</span></div>
           </div>
 
           <!-- ══ Waiting for the connection to come back. Not a failure, and it
@@ -6054,11 +6232,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag up"><i class="dir">&#8593;</i>Upload</span>
               <span class="rqn"><span class="mono">turntable_v3.blend</span> into <span class="mono">turntable/</span></span>
               <span class="grow"></span>
+              <button type="button" class="mini rqstop" data-modal="tstop">Stop</button>
               <span class="rqm mono">31 / 88</span>
-              <button type="button" class="mini" data-modal="tstop">Stop</button>
             </div>
             <div class="bar"><i style="width:35%"></i></div>
-            <p class="rqs amber2"><b>Reconnecting…</b> retrying in 12s.</p>
+            <p class="rqs amber2 rqretry"><span><b>Reconnecting…</b> retrying in 12s.</span><button type="button" class="lnk">Show in Finder</button></p>
             <p class="rqs"><span class="badge sm b3"></span>To Hetzner box &#183; 0.8 of 2.3&#160;GB</p>
             <!-- The file in flight keeps its bar where it stood, but the bar
                  is not what says this is a pause — the words are: a transfer
@@ -6066,20 +6244,21 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  row reads the mark, never the held figure. No control — it
                  carries on by itself. The bar stays the accent, and the amber
                  is in the words. -->
-            <div class="tf waitpart"><span class="tn mono">sim/water_0114.vdb</span><span class="tb"><i style="width:38%"></i></span><span class="tm">118 / 312&#160;MB uploaded</span></div>
+            <div class="tf waitpart"><span class="tn mono"><span class="tn-text"><bdi dir="ltr">sim/water_0114.vdb</bdi></span></span><span class="tb"><i style="width:38%"></i></span><span class="tm">118 / 312&#160;MB uploaded</span></div>
           </div>
 
           <!-- one that hit a problem -->
           <div class="req transfer-download" data-server="Vast 5060" data-badge="b2">
             <div class="rqh">
               <span class="rqtag auto"><i class="dir">&#8595;</i>Auto-download</span>
-              <span class="rqn">Product spins · downloading as it renders</span>
+              <span class="rqn">Product spins</span>
               <span class="grow"></span>
-              <span class="rqm mono">0 / 480</span>
               <button type="button" class="mini">Turn off</button>
+              <span class="rqm mono">0 / 480</span>
             </div>
+            <p class="rqs rqlive">downloading as it renders</p>
             <div class="bar"><i style="width:0"></i></div>
-            <p class="rqs bad2" data-batch2="blocked-folder" hidden><b>A file exists where this download needs a folder. Move it or choose another folder.</b> <button type="button" class="mini" data-go="set">Settings</button></p>
+            <p class="rqs bad2" data-batch2="blocked-folder" hidden><b>A file exists where this download needs a folder. Move it to resume.</b></p>
             <p class="rqs bad2"><span class="fdot"></span><b>Download folder is full.</b> Free up space to resume.<button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button></p>
             <p class="rqs"><span class="badge sm b2"></span>From Vast 5060 &#183; into <span class="mono">/Volumes/Work/spins</span> &#183; everything this job writes</p>
           </div>
@@ -6099,8 +6278,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag auto"><i class="dir">&#8595;</i>Auto-download</span>
               <span class="rqn">Bedroom test &#183; ended</span>
               <span class="grow"></span>
-              <span class="rqm mono">412 / 720</span>
               <button type="button" class="mini" data-go="h">Open the job</button>
+              <span class="rqm mono">412 / 720</span>
             </div>
             <div class="bar"><i style="width:57%"></i></div>
             <p class="rqs"><span class="badge sm b2"></span>From Vast 5060 &#183; EXR only &#183; <b>ended &#8212; 412 of 720&#160;files</b></p>
@@ -6121,8 +6300,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag auto"><i class="dir">&#8595;</i>Auto-download</span>
               <span class="rqn">Turntable · downloaded as it rendered</span>
               <span class="grow"></span>
-              <span class="rqm mono">89 / 96</span>
               <button type="button" class="mini" data-go="h">Open the job</button>
+              <span class="rqm mono">89 / 96</span>
             </div>
             <p class="rqs"><span class="badge sm b1"></span>From RunPod 4090 &#183; into <span class="mono">~/Renders/turntable</span> &#183; EXR only &#183; <b>ended &#8212; 89 of 96&#160;files</b> &#183; 13:40</p>
             <p class="rqs amber">7&#160;files already in this folder were not overwritten. <a href="#">Which ones</a></p>
@@ -6157,9 +6336,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqtag up"><i class="dir">&#8593;</i>Upload</span>
               <span class="rqn"><span class="mono">textures</span> and 2&#160;more into <span class="mono">kitchen/</span> &#8212; did not finish</span>
               <span class="grow"></span>
-              <span class="rqm mono">104 / 312</span>
               <button type="button" class="mini">Resume</button>
               <button type="button" class="mini">Remove</button>
+              <span class="rqm mono">104 / 312</span>
             </div>
             <p class="rqs"><span class="badge sm b1"></span>To RunPod 4090 &#183; stopped when Smoozy closed &#183; partial files still use space on the&nbsp;server</p>
           </div>
@@ -6187,9 +6366,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <div class="rqh">
                 <span class="rqtag dn"><i class="dir">&#8595;</i>Download</span>
                 <span class="rqn">Hallway — final · 240&#160;files</span>
-                <span class="rqm mono e-ok">done</span>
                 <span class="rqs"><span class="badge sm b1"></span>From RunPod 4090 &#183; into <span class="mono">~/Renders/hallway</span> &#183; 04:19</span>
                 <button type="button" class="mini">Files on your computer</button>
+                <span class="rqm mono e-ok">done</span>
               </div>
             </div>
 
@@ -6201,8 +6380,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <div class="rqh">
                 <span class="rqtag up"><i class="dir">&#8593;</i>Upload</span>
                 <span class="rqn"><span class="mono">hallway_0001.png</span> and 41&#160;more into <span class="mono">hallway/</span></span>
-                <span class="rqm mono e-fail">did not finish &#8212; 41 of 42</span>
                 <span class="rqs"><span class="badge sm b3"></span>To Hetzner box &#183; 15:02</span>
+                <span class="rqm mono e-fail">did not finish &#8212; 41 of 42</span>
               </div>
             </div>
           </details>
@@ -6243,11 +6422,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
         <div class="stgwrap">
           <nav class="stgnav" aria-label="Settings sections">
-            <button type="button" data-stg="s-tr" aria-current="true">Transfers</button>
-            <button type="button" data-stg="s-fo">Search folders</button>
-            <button type="button" data-stg="s-no">Warnings and notifications</button>
-            <button type="button" data-stg="s-tg">Telegram</button>
-            <button type="button" data-stg="s-ap">Appearance</button>
+            <button type="button" data-stg="s-tr" data-label="Transfers" aria-current="true">Transfers</button>
+            <button type="button" data-stg="s-fo" data-label="Search folders">Search folders</button>
+            <button type="button" data-stg="s-no" data-label="Warnings and notifications">Warnings and notifications</button>
+            <button type="button" data-stg="s-tg" data-label="Telegram">Telegram</button>
+            <button type="button" data-stg="s-ap" data-label="Appearance">Appearance</button>
           </nav>
 
           <div class="stgbody">
@@ -6356,7 +6535,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                      of that day: "The choice … should apply to everything and
                      be the new default"). The minutes field is the Render
                      Settings one: whole minutes, 1 to 60, 5 to begin with. -->
-                <label class="fmt choice3"><span class="rb"></span><span class="fmn">A picture every <span class="fld w-frame mono" aria-label="Minutes between pictures">5</span> minutes</span><span class="fmw">the same as Everything, with fewer pictures and no sound at job start</span></label>
+                <label class="fmt choice3"><span class="rb"></span><span class="fmn"><span>A picture every</span><span class="fld w-frame mono" aria-label="Minutes between pictures">5</span><span>minutes</span></span><span class="fmw">the same as Everything, with fewer pictures and no sound at job start</span></label>
                 <label class="fmt choice3"><span class="rb"></span><span class="fmn">Alerts only</span><span class="fmw">job results and questions</span></label>
                 <label class="fmt choice3"><span class="rb"></span><span class="fmn">Off</span><span class="fmw">no automatic job messages</span></label>
               </div>
@@ -6502,7 +6681,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  while Smoozy is waiting there is no Done to press. Cancel
                  stays in both — a user must always be able to leave. -->
             <p class="msub" data-bo="wait"><span class="ckdot"></span>Waiting for you to press&nbsp;Start.</p>
-            <p class="msub" data-bo="done" hidden><b>The bot replied.</b> Telegram is set&nbsp;up. Connected to <span class="mono">@alex_k</span>.</p>
+            <p class="msub" data-bo="done" hidden><b>The bot replied.</b> Telegram is set&nbsp;up. Connected to <span>@alex_k</span>.</p>
             <div class="mact">
               <button type="button" class="btn quiet" data-close>Cancel</button>
               <button type="button" class="btn" data-bo="done" hidden data-close>Done</button>
@@ -6525,7 +6704,6 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <div class="qlist">
             <div class="qhead">
               <h1>Queue</h1>
-              <span class="grow"></span>
               <span class="qsub">9&#160;jobs · 3&#160;servers<span id="qcount" hidden> · <button type="button" class="lnkb" data-go="h" title="Since you last opened History."><span class="qst e-ok">3&#160;finished</span><span class="qst"> · </span><span class="qst e-fail">1&#160;failed</span></button></span></span>
             </div>
 
@@ -6574,12 +6752,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 <dl class="qparts">
                   <dt>Submitted</dt><dd>Interior · Exterior · Turntable · Detail A · Detail B</dd>
                   <dt>Not submitted</dt><dd>Wide · Close · Macro</dd>
-                  <dt>Unknown</dt><dd>Hero · Hero B · Product · Product B<span class="qpn"> — Could not confirm these with the server.</span></dd>
+                  <dt>Unknown</dt><dd>Hero · Hero B · Product · Product B<span class="qpn"> — Not confirmed. Won’t be sent again while unknown.</span></dd>
                 </dl>
                 <p class="qb2">Uses the settings from the first submission.</p>
               </div>
               <span class="qbacts">
-                <button type="button" class="btn" disabled style="opacity:.45">Submit the remaining scenes</button>
+                <button type="button" class="btn" disabled style="opacity:.45">Submit 3 scenes</button>
                 <span class="ax-why">Needs a connection to RunPod 4090.</span>
                 <span class="grow"></span>
                 <button type="button" class="mini" data-close="qpart">Hide</button>
@@ -6648,7 +6826,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
                   <button type="button" class="qrow">
                     <span class="qgrip nodrag" aria-hidden="true"></span><span class="qn">Hallway &#8212; final<!-- Read "Interior · first frame rendered" until 2026-10-27 (nineteenth notes, note 7). --></span>
-                    <span class="qst held">Needs your answer</span>
+                    <span class="qst held">Needs your answer — first frame</span>
                     <span class="ffparts"><span class="ffpart done"><span class="fft">First-frame check &#183; frame 1</span><span class="ffw">rendered</span></span><span class="ffpart"><span class="fft">Full range &#183; frames 1&#8211;240</span><span class="ffw">not started</span></span></span>
                     <span class="qbars"></span>
                   </button>
@@ -6705,7 +6883,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <span class="chev">&#9660;</span>
                     <span class="badge b2"></span><b>Vast 5060</b>
                     <span class="grow"></span>
-                    <span class="qm2 open"><span class="qpaused" data-qpaused hidden>Paused</span><span data-qpaused hidden> &#183; </span>1 rendering &#183; 3 waiting</span>
+                    <span class="qm2 open"><span class="qpaused" data-qpaused hidden>Paused</span><span data-qpaused hidden> &#183; </span><span class="qcounts">1 rendering &#183; 3 waiting</span></span>
                     <span class="qm2 shut">
                       <span class="qpaused" data-qpaused hidden>Paused</span><span data-qpaused hidden> &#183; </span>
                       <span class="qmn">Scene 01</span>
@@ -6957,7 +7135,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                            Corrected 2026-09-02. -->
                       <span class="pn mono">780/53284&#160;tiles &#183; 12/16&#160;samples in this tile</span>
                       <span class="grow"></span>
-                      <span class="pn">~1m 40s left &#183; Blender&#8217;s estimate</span>
+                      <span class="pn pest"><span class="estimate-time mono">~1m 40s</span> left&#160;&#183;&#160;<span>Blender&#8217;s estimate</span></span>
                     </div>
                     <div class="bar big"><i style="width:39.6%"></i></div>
                   </div>
@@ -6973,7 +7151,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
                 <div class="grp" data-ff="run">
                   <div class="stat-line">
-                    <span>VRAM <b class="mono">18.2 / 24&#160;GB</b></span>
+                    <span>VRAM <b class="mono"><span class="stat-used">18.2</span> / 24&#160;GB</b></span>
                     <span>Free disk <b class="mono">61&#160;GB</b></span>
                   </div>
                 </div>
@@ -7443,7 +7621,6 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <div class="qlist">
             <div class="qhead">
               <h1>History</h1>
-              <span class="grow"></span>
               <span class="qsub">128&#160;jobs · kept until you clear them</span>
               <span class="hclear">
                 <button type="button" class="mini" data-go="h-clear">Clear this server&#8217;s history</button>
@@ -8141,21 +8318,21 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="svwork"><b>Rendering</b> Kitchen — final<span class="sub"> &#183; 2 waiting</span></span>
             <span class="svhw">1 × RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
           </div>
 
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b2"></span><span class="svrow-name">Vast 5060</span></span>
+              <span class="svname"><span class="badge b2"></span><span class="svrow-name" title="Vast 5060">Vast 5060</span></span>
             </span>
             <!-- A setup running here. Never Idle while Smoozy installs a
                  driver and a Blender on it (the Creator's note 3 on 0.1.7). -->
             <span class="svwork">Setting up</span>
             <span class="svhw">1 × RTX 5060</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
           </div>
@@ -8169,12 +8346,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   say the wrong thing with the loudest signal on the screen. ══ -->
           <div class="svrow" data-row="keyed">
             <span class="svmain">
-              <span class="svname"><span class="badge b7"></span><span class="svrow-name">Overnight box</span></span>
+              <span class="svname"><span class="badge b7"></span><span class="svrow-name" title="Overnight box">Overnight box</span></span>
             </span>
             <span class="svwork"><b>Rendering</b> Product spins&#160;&#8212; 02<span class="sub"> &#183; 3 waiting</span></span>
             <span class="svhw">2 × RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
             <span class="svunder">
@@ -8184,24 +8361,24 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b3"></span><span class="svrow-name">Hetzner box</span></span>
+              <span class="svname"><span class="badge b3"></span><span class="svrow-name" title="Hetzner box">Hetzner box</span></span>
             </span>
             <span class="svwork">Reconnecting…<span class="sub"> &#183; retrying in 12s</span></span>
-            <span class="svhw stale">2 × RTX 4090<span class="sub"> &#183; last seen 11:04</span></span>
+            <span class="svhw stale"><span class="svcards" title="2 × RTX 4090">2 × RTX 4090</span><span class="sub">last seen 11:04</span></span>
             <span class="svacts">
-              <button type="button" class="cbtn trying"><span class="cdot"></span>Reconnecting…</button>
+              <button type="button" class="cbtn trying"><span class="cgroup"><span class="cdot"></span><span class="cnow">Reconnecting…</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
           </div>
 
           <div class="svrow" data-sv="one">
             <span class="svmain">
-              <span class="svname"><span class="badge b4"></span><span class="svrow-name">Old 4080</span></span>
+              <span class="svname"><span class="badge b4"></span><span class="svrow-name" title="Old 4080">Old 4080</span></span>
             </span>
             <span class="svwork">—</span>
-            <span class="svhw stale">1 × RTX 4080 Super<span class="sub"> &#183; last seen 3 Aug 18:12</span></span>
+            <span class="svhw stale"><span class="svcards" title="1 × RTX 4080 Super">1 × RTX 4080 Super</span><span class="sub">last seen 3 Aug 18:12</span></span>
             <span class="svacts">
-              <button type="button" class="cbtn"><span class="cdot"></span>Connect</button>
+              <button type="button" class="cbtn"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connect</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
             <span class="svunder">
@@ -8221,12 +8398,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   and the connection is certain to fail. ══ -->
           <div class="svrow" data-sv="both" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b4"></span><span class="svrow-name">Old 4080</span></span>
+              <span class="svname"><span class="badge b4"></span><span class="svrow-name" title="Old 4080">Old 4080</span></span>
             </span>
             <span class="svwork">&#8212;</span>
-            <span class="svhw stale">1 &#215; RTX 4080 Super<span class="sub"> &#183; last seen 3 Aug 18:12</span></span>
+            <span class="svhw stale"><span class="svcards" title="1 &#215; RTX 4080 Super">1 &#215; RTX 4080 Super</span><span class="sub">last seen 3 Aug 18:12</span></span>
             <span class="svacts">
-              <button type="button" class="cbtn dead" disabled><span class="cdot"></span>Connect</button>
+              <button type="button" class="cbtn dead" disabled><span class="cgroup"><span class="cdot"></span><span class="cnow">Connect</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8243,12 +8420,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   the user. ══ -->
           <div class="svrow" data-sv="nostore" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b4"></span><span class="svrow-name">Old 4080</span></span>
+              <span class="svname"><span class="badge b4"></span><span class="svrow-name" title="Old 4080">Old 4080</span></span>
             </span>
             <span class="svwork">&#8212;</span>
-            <span class="svhw stale">1 &#215; RTX 4080 Super<span class="sub"> &#183; last seen 3 Aug 18:12</span></span>
+            <span class="svhw stale"><span class="svcards" title="1 &#215; RTX 4080 Super">1 &#215; RTX 4080 Super</span><span class="sub">last seen 3 Aug 18:12</span></span>
             <span class="svacts">
-              <button type="button" class="cbtn"><span class="cdot"></span>Connect</button>
+              <button type="button" class="cbtn"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connect</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8270,12 +8447,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                any of the eight, including one already in use. -->
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b7"></span><span class="svrow-name">Vultr 4090</span></span>
+              <span class="svname"><span class="badge b7"></span><span class="svrow-name" title="Vultr 4090">Vultr 4090</span></span>
             </span>
             <span class="svwork">Restarting<span class="sub"> &#183; waiting 40s so far</span></span>
-            <span class="svhw stale">1 &#215; RTX 5060 Ti<span class="sub"> &#183; last seen 11:58</span></span>
+            <span class="svhw stale"><span class="svcards" title="1 &#215; RTX 5060 Ti">1 &#215; RTX 5060 Ti</span><span class="sub">last seen 11:58</span></span>
             <span class="svacts">
-              <button type="button" class="cbtn trying"><span class="cdot"></span>Restarting</button>
+              <button type="button" class="cbtn trying"><span class="cgroup"><span class="cdot"></span><span class="cnow">Restarting</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
           </div>
@@ -8286,12 +8463,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                a setup at all. -->
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b5"></span><span class="svrow-name">Scaleway box</span></span>
+              <span class="svname"><span class="badge b5"></span><span class="svrow-name" title="Scaleway box">Scaleway box</span></span>
             </span>
             <span class="svwork">Idle</span>
             <span class="svhw">2 &#215; RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8303,24 +8480,24 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                Design/Servers, A row: the runner's ruling of 2026-11-11. -->
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b3"></span><span class="svrow-name">New server</span></span>
+              <span class="svname"><span class="badge b3"></span><span class="svrow-name" title="New server">New server</span></span>
             </span>
             <span class="svwork">Not set up</span>
             <span class="svhw none">Not read yet</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
           </div>
 
           <div class="svrow">
             <span class="svmain">
-              <span class="svname"><span class="badge b6"></span><span class="svrow-name">root@188.42.19.7</span></span>
+              <span class="svname"><span class="badge b6"></span><span class="svrow-name" title="root@188.42.19.7">root@188.42.19.7</span></span>
             </span>
             <span class="svwork">—</span>
             <span class="svhw none">Not read yet</span>
             <span class="svacts">
-              <button type="button" class="cbtn"><span class="cdot"></span>Connect and set up</button>
+              <button type="button" class="cbtn"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connect and set up</span></span></button>
               <button type="button" class="more svmore" aria-label="More">⋯</button>
             </span>
           </div>
@@ -8337,12 +8514,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   too-old row: the stop cannot reach those jobs. ══ -->
           <div class="svrow" data-upd="wait" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b1"></span><span class="svrow-name">RunPod 4090</span></span>
+              <span class="svname"><span class="badge b1"></span><span class="svrow-name" title="RunPod 4090">RunPod 4090</span></span>
             </span>
             <span class="svwork"><b>Rendering</b> Kitchen — final<span class="sub"> &#183; 2 waiting</span></span>
             <span class="svhw">1 &#215; RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8352,12 +8529,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
           <div class="svrow" data-upd="run" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b2"></span><span class="svrow-name">Vast 5060</span></span>
+              <span class="svname"><span class="badge b2"></span><span class="svrow-name" title="Vast 5060">Vast 5060</span></span>
             </span>
             <span class="svwork">&#8212;</span>
             <span class="svhw">1 &#215; RTX 5060</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8367,12 +8544,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
           <div class="svrow" data-upd="fail" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b5"></span><span class="svrow-name">Scaleway box</span></span>
+              <span class="svname"><span class="badge b5"></span><span class="svrow-name" title="Scaleway box">Scaleway box</span></span>
             </span>
             <span class="svwork">Idle</span>
             <span class="svhw">2 &#215; RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8382,12 +8559,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
           <div class="svrow" data-upd="old" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b7"></span><span class="svrow-name">Overnight box</span></span>
+              <span class="svname"><span class="badge b7"></span><span class="svrow-name" title="Overnight box">Overnight box</span></span>
             </span>
             <span class="svwork">&#8212;</span>
             <span class="svhw">2 &#215; RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8401,12 +8578,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                the stop cannot reach that program. -->
           <div class="svrow" data-upd="unknown" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b6"></span><span class="svrow-name">Lambda A6000</span></span>
+              <span class="svname"><span class="badge b6"></span><span class="svrow-name" title="Lambda A6000">Lambda A6000</span></span>
             </span>
             <span class="svwork">&#8212;</span>
             <span class="svhw">1 &#215; RTX A6000</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8416,12 +8593,12 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
           <div class="svrow" data-upd="new" hidden>
             <span class="svmain">
-              <span class="svname"><span class="badge b3"></span><span class="svrow-name">Hetzner box</span></span>
+              <span class="svname"><span class="badge b3"></span><span class="svrow-name" title="Hetzner box">Hetzner box</span></span>
             </span>
             <span class="svwork">&#8212;</span>
             <span class="svhw">2 &#215; RTX 4090</span>
             <span class="svacts">
-              <button type="button" class="cbtn live"><span class="cdot"></span>Connected</button>
+              <button type="button" class="cbtn live"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
@@ -8631,7 +8808,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
         <!-- Making one. The provider suggestion leads, because the name is the
              only thing that later says which key belongs where. -->
-        <div class="modal" id="keydetails" hidden>
+        <div class="modal over-window" id="keydetails" hidden>
           <div class="mbox">
             <h3>Details</h3>
             <div class="ky-details" id="mock-key-details"></div>
@@ -8639,7 +8816,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           </div>
         </div>
 
-        <div class="modal" id="keynew" hidden>
+        <div class="modal over-window" id="keynew" hidden>
           <div class="mbox">
             <h3>New key</h3>
             <div class="ky-form" data-ky="form">
@@ -8727,7 +8904,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              sentence. The cross is absent on every key failure here, which this
              screen settled: a cleared message would make an unusable key look
              like a key that was never there. -->
-        <div class="modal" id="keynoread" hidden>
+        <div class="modal over-window" id="keynoread" hidden>
           <div class="mbox">
             <h3>File unreadable</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Backup/keys/id_ed25519</button></p>
@@ -8740,7 +8917,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           </div>
         </div>
 
-        <div class="modal" id="keybad" hidden>
+        <div class="modal over-window" id="keybad" hidden>
           <div class="mbox">
             <h3>Not a readable key</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Work/keys/notes.txt</button></p>
@@ -8756,7 +8933,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         <!-- A key of an unsupported type passes the not-a-key test — it is a
              key — so it gets its own words rather than being folded into the
              refusal above. -->
-        <div class="modal" id="keytype" hidden>
+        <div class="modal over-window" id="keytype" hidden>
           <div class="mbox">
             <h3>Key can't be used</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Work/keys/id_hardware_sk</button></p>
@@ -8773,7 +8950,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              failure shape's second sentence is earned here and nowhere else on
              this screen. The mend is the user's own: Smoozy never widens or
              narrows a key file's permissions. -->
-        <div class="modal" id="keyperm" hidden>
+        <div class="modal over-window" id="keyperm" hidden>
           <div class="mbox">
             <h3>Key can't be used</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Team/keys/id_ed25519</button></p>
@@ -8790,7 +8967,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              perfectly good key and it is not the one this row is about. The file
              is one that is in no row — a file whose fingerprint matched a row
              would be the already-here refusal below, not this one. -->
-        <div class="modal" id="keywrong" hidden>
+        <div class="modal over-window" id="keywrong" hidden>
           <div class="mbox">
             <h3>Different key</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Archive/keys/vast_ed25519_old</button></p>
@@ -8811,7 +8988,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              the only thing that separates them. The file named here is the one
              that just arrived and is now the second row: nothing was refused,
              so it is in the list. -->
-        <div class="modal" id="keysame" hidden>
+        <div class="modal over-window" id="keysame" hidden>
           <div class="mbox">
             <h3>Another key is already called Studio MacBook Pro</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Work/keys/hetzner_ed25519</button></p>
@@ -8824,7 +9001,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
         <!-- The same key twice, which is the other way round and is refused:
              one key, one entry, and the message names the row that holds it. -->
-        <div class="modal" id="keyhere" hidden>
+        <div class="modal over-window" id="keyhere" hidden>
           <div class="mbox">
             <h3>Key already added</h3>
             <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Backup/keys/hetzner_ed25519</button></p>
@@ -8843,7 +9020,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
 
         <!-- Taking one away. The servers are named, then the sentence that
              admits the warning cannot cover everything. -->
-        <div class="modal" id="keydel" hidden>
+        <div class="modal over-window" id="keydel" hidden>
           <div class="mbox">
             <h3>Delete this key?</h3>
             <p class="msub">These servers use it and will each need a new&nbsp;key.</p>
@@ -8863,7 +9040,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              something breaks. The sentence about files being deleted is not
              here — removing leaves every file where it sits — and the control
              is not red for the same reason. -->
-        <div class="modal" id="keyrm" hidden>
+        <div class="modal over-window" id="keyrm" hidden>
           <div class="mbox">
             <h3>Remove this key?</h3>
             <p class="msub">One server uses it and will need a new&nbsp;key.</p>
@@ -8880,7 +9057,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         </div>
 
         <!-- Add server -->
-        <div class="modal" id="svadd" hidden>
+        <div class="modal over-window sv-form-overlay" id="svadd" hidden>
           <div class="mbox">
             <h3>Add a server</h3>
 
@@ -8903,7 +9080,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                    written from memory — RFC 6335 section 6, in
                    Preparation/Design/Sources/Servers.sources.md. -->
               <label data-add="portbad" hidden>Port</label><span class="fld w-frame mono svbad" data-add="portbad" hidden style="text-align:left">70000</span>
-              <label>Username</label><span class="fld wide mono" data-add="userv">root</span><span class="fld wide mono" data-add="usernone" hidden>&#160;</span>
+              <label>Username</label><span class="fld wide mono" data-add="userv">root</span><span class="fld wide" data-add="usernone" hidden><em>root or ubuntu</em></span>
               <label>Key</label>
               <span class="krow">
                 <span class="pick" style="width:190px"><button type="button" class="pkb" aria-haspopup="listbox" aria-label="Key">RunPod</button><!--
@@ -8917,13 +9094,13 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 <a href="#" data-key-picker="new">New key…</a>
               </span>
               <label>Name</label><span class="fld wide">RunPod 4090 <em>optional</em></span>
-              <label>Colour</label>
+              <label class="swlabel">Colour</label>
               <span class="swgroup">
                 <span class="swatches">
                   <span class="sw b1 used"></span><span class="sw b2 used"></span><span class="sw b3 used"></span><span class="sw b4 used"></span>
                   <span class="sw b5 used"></span><span class="sw b6 used"></span><span class="sw b7 used"></span><span class="sw b8 on"></span>
                 </span>
-                <em class="swnote">The first unused colour.</em>
+                <em class="swnote" aria-hidden="true">Already used by another server.</em>
               </span>
             </div>
 
@@ -8967,9 +9144,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              password, which the whole-app password prompt names this dialog as
              the home of. The username note is the one thing this dialog does
              silently, said plainly so nobody is surprised later. -->
-        <div class="modal" id="svedit" hidden>
+        <div class="modal over-window sv-form-overlay" id="svedit" hidden>
           <div class="mbox">
-            <h3>Edit <span class="mono">Overnight box</span></h3>
+            <h3>Edit <span>Overnight box</span></h3>
 
             <div class="frm">
               <label>Host</label><span class="fld wide mono">77.20.144.9</span>
@@ -9021,7 +9198,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           </div>
         </div>
 
-        <div class="modal" id="svfallback" hidden>
+        <div class="modal over-window" id="svfallback" hidden>
           <div class="mbox">
             <h3>Choose fallback folder</h3>
             <div class="mrow">
@@ -9045,7 +9222,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              and the difference between them is the difference between a machine
              still costing money and one that is not. Removing anyway stays
              available in all three. -->
-        <div class="modal" id="svsc" hidden>
+        <div class="modal over-window" id="svsc" hidden>
           <div class="mbox">
             <h3>Stopping jobs on <span class="mono">RunPod 4090</span></h3>
 
@@ -9081,7 +9258,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              interface face, not the fixed-width one the fingerprint uses. It
              says nothing about how the passphrase is kept, because there is no
              choice to offer. -->
-        <div class="modal" id="keypass" hidden>
+        <div class="modal over-window" id="keypass" hidden>
           <div class="mbox">
             <h3>Passphrase for Studio MacBook Pro</h3>
             <p class="msub">Connecting to <b>Hetzner box</b>.</p>
@@ -9102,7 +9279,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         </div>
 
         <!-- Removing a server that has work on it -->
-        <div class="modal" id="svremove" hidden>
+        <div class="modal over-window" id="svremove" hidden>
           <div class="mbox">
             <h3>Remove <span class="mono">RunPod 4090</span>?</h3>
             <p class="msub">Removes the server from Smoozy. Nothing on the server changes.</p>
@@ -9136,7 +9313,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         <!-- Delete all servers: Remove's box for every server. The warning
              shows only where some server's own box would warn; each server is
              then removed as Leave it running removes it. -->
-        <div class="modal" id="svremoveall" hidden>
+        <div class="modal over-window" id="svremoveall" hidden>
           <div class="mbox">
             <h3>Delete all servers?</h3>
             <p class="msub">Removes every server from Smoozy. Nothing on the servers changes.</p>
@@ -9150,7 +9327,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         </div>
 
         <!-- The server's identity changed -->
-        <div class="modal" id="svident" hidden>
+        <div class="modal over-window" id="svident" hidden>
           <div class="mbox">
             <h3><span class="mono">Old 4080</span> &#8212; host key changed</h3>
             <p class="msub">This address now has a different host key.</p>
@@ -9169,7 +9346,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              in its words, and nothing else. Where the stop and clear does
              not fully work, the box says so as the removal does, and the
              row keeps its waiting line. -->
-        <div class="modal" id="svupdnow" hidden>
+        <div class="modal over-window" id="svupdnow" hidden>
           <div class="mbox">
             <h3>Update Smoozy on <span class="mono">RunPod 4090</span> now?</h3>
             <p class="msub">Updating now stops its jobs first.</p>
@@ -9336,7 +9513,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         <div class="mtop">
           <h1><span class="badge b1"></span>RunPod 4090</h1>
           <span class="addr mono">root@213.181.122.44:40122</span>
-          <button type="button" class="cbtn live" id="paneconnect"><span class="cdot"></span><span class="cwords"><span class="cghost" aria-hidden="true">Connected</span><span class="cghost" aria-hidden="true">Disconnect</span><span class="cnow">Connected</span></span></button>
+          <button type="button" class="cbtn live" id="paneconnect"><span class="cgroup"><span class="cdot"></span><span class="cnow">Connected</span></span></button>
         </div>
         <p class="mconnectnote" id="paneconnectnote" hidden></p>
         <div class="hw">
@@ -10417,32 +10594,31 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <span>Moved to <b>Hetzner box</b> to show this job&#8217;s outputs.<span data-fb="inflight" hidden> Uploads in progress continue to their original&nbsp;server.</span></span>
         </div>
 
-        <div class="crumbs" id="fbcrumbs">
+        <div class="crumbstrip"><div class="crumbs" id="fbcrumbs">
           <a data-go="browse">home</a><span>/</span><a data-go="browse" title="Home folder"><svg class="fic folder" aria-hidden="true"><use href="#i-home"></use></svg>artist</a><span>/</span><a data-go="browse">projects</a><span>/</span><span class="here">kitchen</span>
           <!-- The path alone since 2026-11-10: Refresh moved to the toolbar's
                right end (the Creator's twenty-ninth notes, note 2). -->
-        </div>
+        </div></div>
         <!-- fb-check: Files opened on a first-frame pair's one folder, from the
              check's Writing to (the Creator's twenty-first notes, note 6). -->
         <!-- fb-home: Files at the server's top, where a folder called home
              and the login's home folder sit in one list (the Creator's notes
              on the test copy of 2026-11-12, note 0). -->
-        <div class="crumbs" data-t21="fb-home" hidden><span class="here">Server</span></div>
+        <div class="crumbstrip"><div class="crumbs" data-t21="fb-home" hidden><span class="here">Server</span></div></div>
         <!-- fb-projects: a job's folder Show outputs opened, outside projects,
              so Go to projects shows (want 1 of the product review, 2026-11-29). -->
-        <div class="crumbs" data-t21="fb-projects" hidden>
+        <div class="crumbstrip"><div class="crumbs" data-t21="fb-projects" hidden>
           <a data-go="browse">Server</a><span>/</span><a data-go="browse">ephemeral</a><span>/</span><a data-go="browse">smoozy</a><span>/</span><a data-go="browse">jobs</a><span>/</span><span class="here">kitchen-final-h4q9mz2v7ktp3xrb8nwc6jsd</span>
-        </div>
-        <div class="crumbs" data-t21="fb-check" hidden>
+        </div></div>
+        <div class="crumbstrip"><div class="crumbs" data-t21="fb-check" hidden>
           <a data-go="browse">home</a><span>/</span><a data-go="browse" title="Home folder"><svg class="fic folder" aria-hidden="true"><use href="#i-home"></use></svg>ubuntu</a><span>/</span><a data-go="browse">Render</a><span>/</span><span class="here">kitchen-final-h4q9mz2v7ktp3xrb8nwc6jsd</span>
-        </div>
+        </div></div>
 
         <!-- ══ A .blend is the one file in the list the user acts on differently, and
         the two things only it can do sit at the end, after Delete, so the file
         manager's own controls never move when a .blend is chosen (the
         Creator's fifth notes, note 1; they sat first until 2026-10-08).
-        Choosing anything else takes them away rather than greying them: a
-        control that cannot apply to what is selected is not a control. ══ -->
+        Choosing anything else hides them and keeps their space. ══ -->
         <div class="ftools">
           <span class="uphold">
             <button type="button" class="ib" id="upbtn" aria-label="Upload…"><svg aria-hidden="true"><use href="#i-upload"></use></svg><span class="ibl">Upload…</span></button>
@@ -10488,7 +10664,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                take one away — and with several chosen this says how many, Rename
                greys and the two .blend actions go (Design/File Browser, Acting
                on files; the Creator's thirteenth notes, note 6, 2026-10-18). -->
-          <span class="selnote" id="fbselnote">1 selected</span>
+          <span class="selslot"><span class="selnote" id="fbselnote">1 selected</span></span>
           <!-- Go to projects: shown in every folder except the projects folder
                itself beside Smoozy's own (including subfolders inside projects),
                its real path on hover; its room is kept in projects itself and on
@@ -10673,7 +10849,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                Drawn on the plain browsing state. -->
           <a href="#" data-go="t" data-fb="xfers" style="color:var(--accent);font-weight:550;text-decoration:none">3 transfers</a>
           <span class="grow"></span>
-          <span id="freespace" title="/home/ubuntu/kitchen">5&#160;files, 3&#160;folders &#183; <b style="color:var(--ink2);font-weight:550">61&#160;GB</b> free in this folder</span>
+          <span class="fcounts" id="freespace" title="/home/ubuntu/kitchen">5&#160;files, 3&#160;folders &#183; <b style="color:var(--ink2);font-weight:550">61&#160;GB</b> free in this folder</span>
           <!-- Show hidden files: unticked until the user ticks it, remembered
                for the whole app. It sits at the bar's right end, so the count
                and free disk changing width from folder to folder never move
@@ -12945,7 +13121,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     }
     var more = document.createElement('details');
     more.className = 'ky-more';
-    more.innerHTML = '<summary class="more" aria-label="More key actions">⋯</summary><div class="ky-tile-menu"><button type="button" class="mini" data-modal="keydetails">Details</button></div>';
+    more.innerHTML = '<summary class="more" aria-label="More key actions">⋯</summary><div class="ky-tile-menu ctx" role="menu"><button type="button" role="menuitem" data-modal="keydetails">Details</button></div>';
     var menu = more.querySelector('.ky-tile-menu');
     menu.firstElementChild.addEventListener('click', function () {
       document.getElementById('mock-key-details').replaceChildren(source.cloneNode(true));
@@ -12957,7 +13133,12 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     var replacement = source.querySelector('.ky-ways button:nth-child(2)');
     if (replacement) menu.appendChild(replacement);
     var away = row.querySelector('button.ky-go');
-    if (away) menu.appendChild(away);
+    if (replacement) replacement.className = '';
+    if (away) {
+      menu.appendChild(document.createElement('hr'));
+      away.className = away.classList.contains('danger') ? 'dg ky-go' : 'ky-go';
+      menu.appendChild(away);
+    }
     var addCell = document.createElement('span');
     addCell.className = 'ky-addcell';
     var checking = source.querySelector('.ky-wk');
@@ -13740,7 +13921,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     document.getElementById('hdel').hidden=(hstage==='wait');
     drawCheckExample(v);
     document.querySelectorAll('[data-ffpic]').forEach(function(b){if(!b.closest('[hidden]'))fillFfPic(b);});
-    var pc=paneStates[v]||paneStates['pane-connected'],button=document.getElementById('paneconnect');button.className='cbtn '+pc[1];button.disabled=pc[3];var cw=button.querySelector('.cwords'),cg=cw.querySelectorAll('.cghost'),cs=/live|trying/.test(pc[1])&&pc[0]!=='Restarting';cg[0].textContent=pc[0]==='Disconnect'?'Connected':pc[0];cg.forEach(function(g){g.hidden=!cs;});cw.querySelector('.cnow').textContent=pc[0];var note=document.getElementById('paneconnectnote');note.textContent=pc[2];note.hidden=!pc[2];
+    var pc=paneStates[v]||paneStates['pane-connected'],button=document.getElementById('paneconnect');button.className='cbtn '+pc[1];button.disabled=pc[3];button.querySelector('.cnow').textContent=pc[0];var note=document.getElementById('paneconnectnote');note.textContent=pc[2];note.hidden=!pc[2];
     if(v==='pane-railmenu')openRailMenu(document.getElementById('rail-machine'),0);
     var existing=v.indexOf('set-bot-existing')===0;
     var creating=['set-bot-new','set-botcheck','set-botbad','set-botnet'].includes(v);
@@ -13875,12 +14056,53 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
       buttons[(buttons.indexOf(document.activeElement) + step) % buttons.length]?.focus();
     }
   });
+  // The folder path stays at its current end and fades when the left edge is clipped.
+  document.querySelectorAll('.crumbstrip > .crumbs').forEach(function(crumbs) {
+    function fade() { crumbs.parentElement.toggleAttribute('data-clipped', crumbs.scrollLeft > 1); }
+    crumbs.addEventListener('scroll', fade);
+    new ResizeObserver(function() { crumbs.scrollLeft = crumbs.scrollWidth; fade(); }).observe(crumbs);
+  });
+
+  // One tab stop for the visible file rows, with permission refusals in the same order.
+  var fileList = document.querySelector('.files .flist');
+  function fileRows() { return Array.from(fileList.querySelectorAll('.frow:not(.fhead)')).filter(r => r.querySelector('.fname:not(.fediting)') && !r.querySelector('.fedit')); }
+  function fileTabStop(row) {
+    fileRows().forEach(function(r) {
+      r.tabIndex = r === row ? 0 : -1;
+      r.querySelectorAll('.deny a, .deny button').forEach(a => a.tabIndex = r.tabIndex);
+    });
+  }
+  fileRows().forEach(function(r) {
+    var name = r.querySelector('.fname-text') || r.querySelector('.fname');
+    var text = name.cloneNode(true);
+    text.querySelectorAll('.deny, .fhome, .ver').forEach(el => el.remove());
+    var size = r.querySelectorAll('.fmeta.r')[0];
+    r.setAttribute('aria-label', [text.textContent, r.querySelector('.kind')?.textContent, size?.textContent].filter(Boolean).join(', '));
+    if (r.tagName !== 'BUTTON') r.setAttribute('role', 'group');
+  });
+  function keepFileTabStop() {
+    var rows = fileRows().filter(r => !r.hidden);
+    fileTabStop(rows.find(r => r.tabIndex === 0) || rows.find(r => r.hasAttribute('aria-current')) || rows[0]);
+  }
+  keepFileTabStop();
+  new MutationObserver(keepFileTabStop).observe(fileList, {subtree: true, attributes: true, attributeFilter: ['hidden']});
+  fileList.addEventListener('focusin', function(e) {
+    if (fileRows().includes(e.target)) fileTabStop(e.target);
+  });
+  fileList.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    var rows = fileRows().filter(r => !r.hidden);
+    var at = rows.indexOf(e.target);
+    if (at < 0) return;
+    e.preventDefault();
+    rows[at + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  });
   // Request start times are examples, in one desktop clock, newest first in
   // each group. No time comes from a server. A finished request that still asks
   // something sits under Needs attention; the rest are in the folded Finished
   // group, whose heading is drawn in the markup.
   var requests=Array.from(document.querySelectorAll('#tscroll .req'));
-  requests.forEach(function(r,i){var t=document.createElement('time');t.className='rqstarted';t.textContent='Started 21 Oct 2026, '+String(14-Math.floor(i/6)).padStart(2,'0')+':'+String(58-(i%6)*7).padStart(2,'0')+':08';r.querySelector('.rqh').after(t);});
+  requests.forEach(function(r,i){var t=document.createElement('time');t.className='rqstarted';t.textContent='Started Oct 21, '+String(14-Math.floor(i/6)).padStart(2,'0')+':'+String(58-(i%6)*7).padStart(2,'0');r.querySelector('.rqh').after(t);});
   var ts=document.getElementById('tscroll');['In progress · newest first','Needs attention · newest first'].forEach(function(text,i){var h=document.createElement('h2');h.className='reqgroup';h.textContent=text;var first=requests.find(function(r){return r.classList.contains('done')===!!i&&!r.closest('.reqfold');});if(first)ts.insertBefore(h,first);});
   document.querySelectorAll('#tgscroll .tg-msg').forEach(function(msg){if(msg.classList.contains('me')||msg.hasAttribute('data-album')||msg.closest('[data-ended]'))return;if(!msg.querySelector('.tg-job')&&!/Kitchen|Hallway|Turntable|Product spins/i.test(msg.textContent))return;if(msg.hasAttribute('data-nostop'))return;var bs=msg.querySelector('.tg-btns');if(!bs){bs=document.createElement('div');bs.className='tg-btns';msg.appendChild(bs);}if(!Array.from(bs.querySelectorAll('button')).some(function(b){return b.textContent==='Stop this job';})){var b=document.createElement('button');b.type='button';b.className='tg-b tgstop';b.textContent='Stop this job';b.dataset.confirmStop='';bs.appendChild(b);}});
   // A group's ending carries no Stop (2026-10-24, the Creator's eighteenth
@@ -13890,23 +14112,13 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
 
   function setState(v) {
     restoreExamples();
-    const serverDots = document.querySelector('#rail-machine .rdotlist');
-    const setupActivity = ['su-fetch', 'su-out', 'su-outlog', 'su-queue', 'su-step', 'su-cancel', 'su-running', 'su-work-ok', 'su-work-err'].includes(v);
-    const blenderActivity = v === 'su-run';
-    const transferActivity = ['t', 't-grown', 't-growing'].includes(v);
-    serverDots.hidden = !setupActivity && !blenderActivity && !transferActivity;
-    const connectionDot = serverDots.previousElementSibling;
-    connectionDot.hidden = !serverDots.hidden;
-    connectionDot.classList.toggle('run', v !== 'su-no-blender');
-    connectionDot.title = v === 'su-no-blender' ? 'Connected' : 'Rendering';
-    connectionDot.setAttribute('aria-label', connectionDot.title);
-    serverDots.querySelector('.run').hidden = !transferActivity;
-    serverDots.querySelector('.download').hidden = v !== 't';
-    serverDots.querySelector('.upload').hidden = !transferActivity;
-    const setupDot = serverDots.querySelector('.setting-up');
-    setupDot.hidden = !setupActivity && !blenderActivity;
-    setupDot.title = blenderActivity ? 'Installing Blender' : 'Setting up';
-    setupDot.setAttribute('aria-label', setupDot.title);
+    const slot = document.querySelector('#rail-machine .rstatus');
+    const setup = v.startsWith('su-') && v !== 'su-no-blender';
+    slot.className = 'rstatus';
+    slot.setAttribute('role','img');
+    slot.title = setup ? 'Setting up' : v === 'su-no-blender' ? '' : v.startsWith('t') ? 'Rendering 31% · Uploading · Downloading' : 'Rendering 31%';
+    slot.setAttribute('aria-label',slot.title);
+    slot.innerHTML = setup ? '<svg viewBox="0 0 16 16"><path d="M10 2a4 4 0 0 0-5 5l-3 5a1.5 1.5 0 0 0 2 2l5-5a4 4 0 0 0 5-5l-3 3-2-2z"/></svg>' : v === 'su-no-blender' ? '' : '<svg viewBox="0 0 16 16"><circle class="rtrack" cx="8" cy="8" r="5.5"/><circle class="rarc" cx="8" cy="8" r="5.5" pathLength="100" stroke-dasharray="31 100"/></svg>';
     document.querySelectorAll('[data-again-words]').forEach(function (el) {
       el.innerHTML = el.dataset.againWords;
       delete el.dataset.againWords;
@@ -14175,7 +14387,11 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
       el.hidden = (v === 'q-paused');
     });
     document.querySelectorAll('.rail [data-rail-paused]').forEach(function (el) {
-      el.hidden = (v !== 'q-paused');
+      const paused = v === 'q-paused';
+      el.innerHTML = paused ? '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3v10M11 3v10"/></svg>' : '';
+      el.title = paused ? 'Queue paused' : '';
+      if (paused) { el.setAttribute('role','img'); el.setAttribute('aria-label',el.title); }
+      else { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
     });
     // The first-frame check's held entry swaps for the rendering one, and so
     // does a waiting job's entry whose file was not read (Kitchen — clay's).
@@ -15568,8 +15784,28 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
 
   // Transfers can be narrowed to one server. A transfer belongs to no one
   // server, so every server is the default and this is the user's own narrowing.
-  document.getElementById('tfilter').addEventListener('change', function (e) {
-    var want = e.target.value;
+  // Smoozy's own dropdown (2026-12-17): a press opens the list, a pick closes
+  // it and narrows the list of transfers.
+  var tfilter = document.getElementById('tfilter');
+  var tfilterList = tfilter.nextElementSibling;
+  tfilter.addEventListener('click', function () {
+    tfilterList.hidden = !tfilterList.hidden;
+    tfilter.setAttribute('aria-expanded', String(!tfilterList.hidden));
+  });
+  tfilterList.addEventListener('click', function (e) {
+    var option = e.target.closest('[role="option"]');
+    if (!option) return;
+    tfilterList.hidden = true;
+    tfilter.setAttribute('aria-expanded', 'false');
+    tfilterList.querySelectorAll('[role="option"]').forEach(function (one) {
+      one.classList.toggle('hd', one === option);
+      one.setAttribute('aria-selected', String(one === option));
+    });
+    tfilter.textContent = tfilter.title = option.textContent;
+    tfilter.dispatchEvent(new CustomEvent('picked', { detail: option.dataset.value }));
+  });
+  tfilter.addEventListener('picked', function (e) {
+    var want = e.detail;
     var shown = 0;
     document.querySelectorAll('#tscroll .req').forEach(function (r) {
       var match = (want === 'all' || r.dataset.server === want);
@@ -15586,6 +15822,18 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     var none = document.getElementById('tnone');
     none.hidden = shown > 0;
     none.textContent = 'No transfers on ' + want + '.';
+  });
+
+  document.querySelector('#svadd .swatches').addEventListener('click', function (e) {
+    var picked = e.target.closest('.sw');
+    if (!picked) return;
+    this.querySelector('.sw.on').classList.remove('on');
+    picked.classList.add('on');
+    this.nextElementSibling.setAttribute('aria-hidden', String(!picked.classList.contains('used')));
+  });
+
+  document.getElementById('rpsay').addEventListener('input', function () {
+    this.nextElementSibling.textContent = this.value + ' ';
   });
 
   // A server's line folds away on its heading.

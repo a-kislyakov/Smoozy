@@ -291,7 +291,7 @@ Once the file has been read: each destination, how many files, and **which forma
 
 **On a file with more than one scene, the read fills this group for whichever scene is ticked.** ~~With several ticked, the group stays as it is before a read; each job still writes what the file says, and its queue entry says so once the render has read it.~~ **With several ticked, each ticked scene's list sits under that scene's name**, in the order the scenes are listed, each with its own total, warnings and lines, as one scene's would be. The line saying where the job's folder sits is not drawn, since each scene is its own job with its own folder. Where the read holds only one scene (an older server program), the group keeps one line in their place: *Outputs are listed for one scene at a time; 3 are ticked. See each job's queue entry.* *(Changed 2026-11-12, the four questions, scout 2.15: the user had to submit the jobs to learn what they would write. `Job files and outputs` R4b already reads every scene's half. Claude Opus 5.5. No auditor has seen it.)* *(Changed 2026-10-10 on the Creator's seventh notes, note 1; Design conforming to Architecture under Rule 10: `Job files and outputs` R4b. It said the group filled only where the scene the read named was the one ticked, because the read covered only the scene the file was saved showing. No auditor has seen it.)*
 
-**The download box says the same where the file was read but not for the scene ticked**, rather than borrowing the *not read* sentence, which would be false: *Only the active scene was checked. The selected scene's formats are unknown. All files are downloaded.* Where several are ticked it reads *the selected scenes' formats are unknown*. It offers no *Read it now*, because a read would cover the same scene again. This covers both cases above: another scene ticked, and a read that could not name its scene. *Added 2026-10-08, from the Creator's sixth notes, note 2; the group's rule above is unchanged. No auditor has seen it.* Only a reading from an older machine program, which holds one scene, can still lead to it. *(Added 2026-10-10 on the Creator's seventh notes, note 1. No auditor has seen it.)*
+**The download box says the same where the file was read but not for the scene ticked**, rather than borrowing the *not read* sentence, which would be false: *Only the active scene was checked. The selected scene's formats are unknown. All formats selected.* Where several are ticked it reads *the selected scenes' formats are unknown*. It offers no *Read it now*, because a read would cover the same scene again. This covers both cases above: another scene ticked, and a read that could not name its scene. *Added 2026-10-08, from the Creator's sixth notes, note 2; the group's rule above is unchanged. No auditor has seen it.* Only a reading from an older machine program, which holds one scene, can still lead to it. *(Added 2026-10-10 on the Creator's seventh notes, note 1. No auditor has seen it.)*
 
 **Three more things the read found sit under that list, as lines rather than warnings** *(two until 2026-10-03, when the views line below joined them)*. All are facts about what this job writes, they come from the same read, and none asks the user to do anything — so they belong with the list they qualify. The duplicate-picture line already sits there and these join it.
 
@@ -411,7 +411,7 @@ A check that walks with none of these standing holds nothing, and neither does a
 
 **With nothing read the panel is the same panel with its format half gone**, saying so and saying everything downloads until then, with the way to read the file beside it and the note that narrowing can be done later from the queue. That last half is the [architecture](../Architecture/Download.md) N3's: an arrangement made with no list covers everything, and *everything* is no filter rather than a frozen list, so the list arriving later invalidates nothing.
 
-**Added 2026-10-17, the build runner's ruling on the tenth notes (piece U2), Rule 8: where the box has no list to count — the file not read, read for another scene, or a typed frame outside the read — and a narrowing of the formats still stands, the box names that narrowing (*EXR and PNG files are downloaded.*; *No format is downloaded.* for a narrowing to none) instead of *All files are downloaded.*, which would be false. The queue's box does the same while a job's reading has not landed.** *No auditor has seen it.*
+**Added 2026-10-17, the build runner's ruling on the tenth notes (piece U2), Rule 8: where the box has no list to count — the file not read, read for another scene, or a typed frame outside the read — and a narrowing of the formats still stands, the box names that narrowing (*EXR and PNG selected.*; *No format is downloaded.* for a narrowing to none) instead of *All files are downloaded.*, which would be false. The queue's box does the same while a job's reading has not landed.** *No auditor has seen it.*
 
 **How much the job reports to the phone is chosen here too**, beside the download choices, because it is settled at the same moment and for the same job. It belongs to [Telegram](../Specs/Telegram.md).
 
@@ -489,3 +489,26 @@ What the UI consistency check of 2026-11-13 asked of this screen. The Creator as
 **The submitted line is never narrower than its check mark and *Show in Queue*.** Its sentence is cut first, whole on hover, as before. Where line 2 cannot hold the switch, Telegram and those two, the line drops under, still right-aligned under Render. The check mark ran into *minutes* beside *Show in Queue*. This narrows the 2026-11-11 rule that it never takes a line of its own: it does so only where nothing else fits.
 
 *Added 2026-11-28, the Creator's note 4 on the Mac test copy of 2026-11-27, the first screenshot. Claude Opus 5.5, builder. No auditor has seen it.*
+
+## Steady and roomy, 2026-12-16
+
+What the UI audit of 2026-12-16 asked of this screen. The Creator asked for every finding fixed, with room around everything and nothing moving when a value, a press or a state changes. Pictures: `Audits/Build/UI audit, 2026-12-16 — pictures/`.
+
+- ***All scenes* never breaks inside a word.** Its tag wraps beside it instead. It read *All / scene / s* even at 1280.
+- **A long job folder wraps inside the Output files column**, breaking anywhere in a name too long for the column. Nothing in the panel scrolls sideways.
+- ***Render* is one width whatever it says**: as wide as *Render 3 jobs, 12,000 frames*, its figures in even-width digits. *Render 1 frame*, *Render 360 frames*, *Submit one frame first* and the held labels all sit inside that width, and it keeps its size while it sends.
+- **The frame count beside the range uses even-width digits**, so *frames* stays put as *240 frames* becomes *120 frames*.
+- **Where the room between the header and the foot is under 220 pixels, the panel scrolls as one**, header and foot with it, as [Whole app](Whole%20app.md#steady-and-roomy-2026-12-16) says for both panels. At 740 × 560 the settings showed about 140 pixels between a pinned header and a pinned foot.
+
+*Creator-stated, 2026-12-16, from the UI audit. Claude Opus 5.5, builder. No auditor has seen it.*
+
+## One file's page at a time, 2026-12-18
+
+*Added 2026-12-18, from the render completion review (`Audits/Build/Smoozy-render-completion-review.md`). No auditor has seen it.*
+
+- **Opening another file takes the last file's controls away at once.** The new file's name and the busy mark stand until its settings arrive. The title, *Render* and both ways to the check act on the file whose settings are drawn.
+- **Typing goes back only into the same file's page.** Opening another file sends nothing that was half typed.
+- **A refused value stays in its own box, red, with its line**, through every redraw, until that box is corrected or handed back, or another scene is ticked. A refused range shows the last range taken, so its line goes with the user's next act.
+- **An answer to an edit typed over since, or from an earlier visit to the file, is dropped.**
+- **What the submission came to stays beside *Render* through the list arriving and Telegram's switch.** *Submission not confirmed. Check the Queue before submitting again.* also stays through edits and through leaving the file, until the server settles it or the user submits again.
+- **The download box says what is chosen, never what has arrived**: *All formats selected.*, *EXR and PNG selected.*, *This job writes one format. 240 EXR files selected.*, *No format selected.*

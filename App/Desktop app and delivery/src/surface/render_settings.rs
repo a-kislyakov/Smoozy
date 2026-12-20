@@ -1250,6 +1250,8 @@ pub struct WhatTheRecordHolds {
     pub the_telegram_role: TheTelegramRoleHere,
     /// **`Server Setup` G2a: what the dedicated entry point last failed with.**
     pub the_telegram_install_failed: Option<String>,
+    /// A submission of this file nobody confirmed, still not settled.
+    pub the_unconfirmed_submission: Option<TheUnconfirmedSubmission>,
     /// **The server row's chosen fallback folder** (`Servers` D3, `Job files
     /// and outputs` P23), read with the layout from the same row — what the
     /// line above *Output files* names where the job's folder falls back, and
@@ -1461,6 +1463,7 @@ impl WhatTheRecordHolds {
             // **Read beside the record, for one server** — see the command.
             the_telegram_role: TheTelegramRoleHere::NotKnown,
             the_telegram_install_failed: None,
+            the_unconfirmed_submission: None,
         }
     }
 
@@ -2331,6 +2334,9 @@ pub struct TheRenderSettings {
     pub install_telegram_says: Prose,
     /// What the action last failed with, on the foot's third line.
     pub the_telegram_install_failed: Option<Prose>,
+    /// **The warning beside Render that a submission was not confirmed**, until
+    /// it is settled or the user submits again (2026-12-18).
+    pub the_unconfirmed_submission: Option<TheUnconfirmedSubmission>,
     pub the_reporting_choices: Vec<AChoice>,
     pub the_reporting_choice: Verbatim,
     /// **What the closed control says** — the row picked, or *A picture
@@ -2401,6 +2407,85 @@ fn the_panel_that_would_not_read(server: &str, file: &str) -> TheRenderSettings 
     panel
 }
 
+/// **The panel's title alone**, for the file just opened while its settings are
+/// read: the controls of the file before are gone by then (`Design/Render
+/// Settings § Where it sits`, 2026-12-18).
+#[tauri::command]
+pub fn the_render_settings_title(file: Vec<u8>) -> Words {
+    the_title_of(&the_path_as_it_is_keyed(&file))
+}
+
+fn the_title_of(file: &str) -> Words {
+    with_values(words::RENDER_SETTINGS_TITLE, vec![the_files_name(file)], None)
+}
+
+// ── A submission nobody confirmed ───────────────────────────────────────────
+
+/// **What became of a submission Smoozy could not confirm, and its jobs**, held
+/// for the run per (server, file) — `Design/Render Settings § Submitting`,
+/// 2026-12-18: the warning stands beside Render until the record settles every
+/// job or the user submits again. It went with the next redraw until then.
+type TheUnconfirmed = BTreeMap<String, (ASentence, usize, Vec<Identity>)>;
+
+fn the_unconfirmed_submissions() -> &'static Mutex<TheUnconfirmed> {
+    static HELD: std::sync::OnceLock<Mutex<TheUnconfirmed>> = std::sync::OnceLock::new();
+    HELD.get_or_init(Default::default)
+}
+
+/// An act ended with these words: held where any job of it is not known.
+fn the_unconfirmed_is_held(
+    mark: &str,
+    came_to: &crate::submitting::WhatTheActCameTo,
+    named: &[crate::submitting::AJobAsSent],
+    said: &ASentence,
+    plain: usize,
+) {
+    use crate::submitting::{WhatBecameOfOneJob as Became, WhatTheActCameTo};
+    let WhatTheActCameTo::TheseJobs(jobs) = came_to else { return };
+    let not_known: Vec<Identity> = named
+        .iter()
+        .zip(jobs)
+        .filter(|(_, became)| **became == Became::NotKnown)
+        .map(|(sent, _)| sent.job.clone())
+        .collect();
+    if not_known.is_empty() {
+        return;
+    }
+    if let Ok(mut held) = the_unconfirmed_submissions().lock() {
+        held.insert(mark.to_string(), (said.clone(), plain, not_known));
+    }
+}
+
+fn the_unconfirmed_goes(mark: &str) {
+    if let Ok(mut held) = the_unconfirmed_submissions().lock() {
+        held.remove(mark);
+    }
+}
+
+/// **The warning, where a job of the submission is still not known now** — a
+/// record confirmed, or gone, is settled (`Rendering` S9).
+fn the_unconfirmed_now(store: &crate::record::job_records::JobRecords<'_>, mark: &str) -> Option<TheUnconfirmedSubmission> {
+    let mut held = the_unconfirmed_submissions().lock().ok()?;
+    let (said, plain, jobs) = held.get(mark)?;
+    let still = jobs.iter().any(|job| match store.read(job) {
+        Ok(Some(record)) => record.standing != smoozy_queue_history::record::Standing::Confirmed,
+        Ok(None) => false,
+        Err(_) => true,
+    });
+    if !still {
+        held.remove(mark);
+        return None;
+    }
+    Some(TheUnconfirmedSubmission { said: said.clone(), plain_parts: *plain })
+}
+
+/// The warning as the page draws it: the submission's own answer, kept.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TheUnconfirmedSubmission {
+    pub said: ASentence,
+    pub plain_parts: usize,
+}
+
 /// **[`the_render_settings_panel`]'s work**, on the blocking worker.
 pub fn the_render_settings_panel_now<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -2431,6 +2516,10 @@ pub fn the_render_settings_panel_now<R: tauri::Runtime>(
                 .and_then(|record| crate::record::transfer_records::an_upload_onto_has_not_ended(record.connection(), &server, &file).ok())
         })
         .unwrap_or(false);
+    record.the_unconfirmed_submission = started.lock().ok().and_then(|started| {
+        let record = started.record.as_ref()?;
+        the_unconfirmed_now(&crate::record::job_records::JobRecords::over(record.connection()), &keyed(&server, &file))
+    });
     // **The check's uploads of this file, as Transfers lists them** — the
     // Creator's note 6 on 0.1.8. Read before the run's lock, like the rest.
     record.the_checks_uploads = crate::surface::transfers::the_checks_uploads_on(&app, &server, &file);
@@ -2594,6 +2683,7 @@ pub fn an_answer_was_given(
     file: Vec<u8>,
     which: WhichSetting,
     text: String,
+    edit: Option<u32>,
 ) {
     let file = the_path_as_it_is_keyed(&file);
     let Ok(mut held) = the_run_holds().lock() else {
@@ -2601,7 +2691,17 @@ pub fn an_answer_was_given(
         return;
     };
     let said = what_the_answer_says(&mut held, &server, &file, which, &text);
-    the_queue_is_told(&queue, an_act_said(&server, &file, the_box_of(which), said));
+    the_queue_is_told(&queue, of_the_edit(an_act_said(&server, &file, the_box_of(which), said), edit));
+}
+
+/// **Which edit this answers**, as the page numbered it, so a late answer is
+/// never put on a later edit, another box or another visit (`Design/Render
+/// Settings § The file's value against the user's`, 2026-12-18).
+fn of_the_edit(event: Event, edit: Option<u32>) -> Event {
+    match edit {
+        Some(edit) => event.saying("edit", Said::Value(Verbatim::new(edit.to_string()))),
+        None => event,
+    }
 }
 
 /// **An answer, taken or refused, and what its box says** — nothing where it
@@ -2693,6 +2793,7 @@ pub fn a_value_is_handed_back(
     server: String,
     file: Vec<u8>,
     which: WhichSetting,
+    edit: Option<u32>,
 ) {
     let file = the_path_as_it_is_keyed(&file);
     let Ok(mut held) = the_run_holds().lock() else {
@@ -2709,7 +2810,7 @@ pub fn a_value_is_handed_back(
         ),
         None => an_act_said(&server, &file, the_box_of(which), Vec::new()),
     };
-    the_queue_is_told(&queue, event);
+    the_queue_is_told(&queue, of_the_edit(event, edit));
 }
 
 /// **A scene box.** J3's *scenes ticked*, by name with J7's provenance.
@@ -3538,6 +3639,7 @@ pub fn a_job_is_submitted_now<R: tauri::Runtime>(
                     given.the_driver_at_submission =
                         crate::servers::the_driver_swap::the_driver_at_submission(&app, &server);
                     held.submitting_now.insert(keyed(&server, &file), true);
+                    the_unconfirmed_goes(&keyed(&server, &file));
                     Ok((given, point))
                 }
                 Err(said) => Err(said),
@@ -3606,6 +3708,7 @@ pub fn a_job_is_submitted_now<R: tauri::Runtime>(
             .unwrap_or_else(|| {
                 let (said, plain) = the_acts_answer(&came_to);
                 let (said, plain) = a_first_frame_pair_is_one_job(&came_to, how_many, said, plain);
+                the_unconfirmed_is_held(&keyed(&server, &file), &came_to, &named, &said, plain);
                 a_submission_said(&server, &file, said, plain)
             });
         the_queue_is_told(&queue, event);
@@ -5761,7 +5864,7 @@ pub fn the_panel_starting_from(
         file_bytes: file.as_bytes().to_vec(),
         the_files_name: Verbatim::new(the_files_name(file)),
         heading: Prose::new(words::RENDER_SETTINGS),
-        title: with_values(words::RENDER_SETTINGS_TITLE, vec![the_files_name(file)], None),
+        title: the_title_of(file),
         show_in_files: the_file_in_files(file.as_bytes()),
 
         blender: Prose::new(words::BLENDER),
@@ -5945,6 +6048,7 @@ pub fn the_panel_starting_from(
         install_telegram: (record.telegram_is_on && record.the_telegram_role == TheTelegramRoleHere::NotInstalled)
             .then(|| Prose::new(crate::surface::set_up::words::INSTALL_IT)),
         install_telegram_says: Prose::new(crate::surface::set_up::words::THE_SERVER_IS_NOT_RESTARTED),
+        the_unconfirmed_submission: record.the_unconfirmed_submission.clone(),
         the_telegram_install_failed: record
             .the_telegram_install_failed
             .as_deref()
@@ -8310,7 +8414,7 @@ fn a_typed_frame_lies_outside_what_the_box_reads(
 
 /// **The box's line where a typed frame lies outside the read**:
 /// `Design/Render Settings § What it will write`'s one line, in place of the
-/// figures, then what downloads — *All files are downloaded.*, or the narrowing
+/// figures, then what downloads — *All formats selected.*, or the narrowing
 /// that stands (the box ruling of 2026-10-17). **The box's shape for a file read that gives no list** —
 /// the same as the read-for-another-scene case, and with no *Read it now* for
 /// the same reason: a read steps the file's own range again, so it would
@@ -11001,8 +11105,8 @@ assert.equal(cleared, 1); assert.equal(intervals, 1);
         ("event-route.js", "export function whenTold(kind, handler) { ((globalThis.told ||= {})[kind] ||= []).push(handler); }"),
         ("the-failure-shape.js", "export const EXPANDED = 'e'; export function theFailureShape() { return document.createElement('div'); }"),
         ("the-machines-own-words.js", "export function theMachinesOwnWordsFor() {}"),
-        ("the-underway-shape.js", "export function theElapsed() { return document.createElement('span'); } export function theMarkOnAControl() {} export function theMarkOnARow() { return document.createElement('span'); }"),
-        ("the-typed-text.js", "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {}"),
+        ("the-underway-shape.js", "export function theElapsed() { return document.createElement('span'); } export function theMarkOverAPane() { return document.createElement('div'); } export function theMarkOnAControl() {} export function theMarkOnARow() { return document.createElement('span'); }"),
+        ("the-typed-text.js", "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {} export function aFieldIsBeingTypedIn() { return false; }"),
         (
             "the-value-drawn.js",
             "export function theValueIsDrawnInto(node, value) { node.textContent = value; } \
@@ -11210,12 +11314,12 @@ console.log(JSON.stringify(out));
              a server and no file"
         );
         let helper = code
-            .split("function theCheckIsOpened(server) {")
+            .split("function theCheckIsOpened(server, said) {")
             .nth(1)
             .and_then(|rest| rest.split("\n}").next())
             .expect("the page has its one way to the check");
         assert!(
-            helper.contains("theCheckIsOpenedOn(server, held ? held.file : [], { fresh: true })"),
+            helper.contains("theCheckIsOpenedOn(server, said.file_bytes, { fresh: true })"),
             "the way to the check does not hand over the file these settings are of"
         );
         assert!(
@@ -11223,11 +11327,11 @@ console.log(JSON.stringify(out));
             "every way that starts a check goes through the one helper"
         );
         let shown = code
-            .split("function theCheckIsShown(server) {")
+            .split("function theCheckIsShown(server, said) {")
             .nth(1)
             .and_then(|rest| rest.split("\n}").next())
             .expect("the page has its way to the rows already there");
-        assert!(shown.contains("theCheckIsShownOn(server, held ? held.file : [])"));
+        assert!(shown.contains("theCheckIsShownOn(server, said.file_bytes)"));
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -11356,8 +11460,8 @@ console.log(JSON.stringify(out));
         assert!(shown.contains("theCurrentTabIs(SET_UP)"));
         assert!(shown.contains(".collapse"), "the panel is not folded down first");
         assert_eq!(
-            code.matches("theCheckIsOpened(server)").count()
-                - code.matches("function theCheckIsOpened(server)").count(),
+            code.matches("theCheckIsOpened(server, said)").count()
+                - code.matches("function theCheckIsOpened(server, said)").count(),
             2,
             "only the warning band and the Check dependencies first link start a check"
         );
@@ -11661,7 +11765,7 @@ console.log(JSON.stringify(out));
     #[test]
     fn open_the_check_starts_nothing() {
         let band = the_pages_function("function theDependencyBand(server, said) {");
-        assert!(band.contains("band.the_way_starts_a_check ? theCheckIsOpened(server) : theCheckIsShown(server)"));
+        assert!(band.contains("band.the_way_starts_a_check ? theCheckIsOpened(server, said) : theCheckIsShown(server, said)"));
         let check = include_str!("../../web/the-dependency-check.js");
         let shown = check
             .split("export async function theCheckIsShownOn(server, file) {")
@@ -11910,7 +12014,7 @@ console.log(JSON.stringify(out));
         let panel = the_panel(&WhatTheRunHolds::default(), &a_server(), "/a/kitchen_v14.blend");
         assert_eq!(panel.title.lead.as_str(), Prose::new(words::RENDER_SETTINGS_TITLE).as_str());
         assert_eq!(panel.title.values[0].as_str(), "kitchen_v14.blend");
-        assert!(the_pages_function("function theHeaderIsDrawn(server, said, head) {").contains("said.title.lead"));
+        assert!(the_pages_function("function theHeaderIsDrawn(server, said, head) {").contains("theTitleIsDrawn(server, said.title,"));
     }
 
     /// **Must-do 18: every control carries a `data-box`, so focus comes back.**
@@ -12209,6 +12313,149 @@ console.log(JSON.stringify(out));
         }
     }
 
+    /// **The completion review, items 11 to 15, on the page itself**: another
+    /// file's page takes the last one's controls away at once; each refused
+    /// value stands in its own box, through redraws, until it is corrected; an
+    /// answer from an earlier visit is dropped; and an unconfirmed submission's
+    /// warning stays beside Render. **Skipped, and says so, where no Node is
+    /// installed.**
+    #[test]
+    fn each_files_page_keeps_its_own_controls_errors_and_warnings() {
+        let held = a_run_with_a_reading();
+        let record = WhatTheRecordHolds::default();
+        let panel = the_panel_starting_from(&held, &a_server(), "/ephemeral/smoozy/assets/kitchen_v14.blend", &record);
+        let warning = TheUnconfirmedSubmission {
+            said: vec![plainly(words::NOT_SUBMITTED), plainly(words::NOT_KNOWN_WHETHER_IT_WAS_TAKEN)],
+            plain_parts: 0,
+        };
+        let answers = serde_json::json!({
+            "v14": panel,
+            "title": the_render_settings_title(b"/ephemeral/smoozy/assets/kitchen_v15.blend".to_vec()),
+            "warning": warning,
+            "listCameBack": THE_LIST_CAME_BACK,
+        });
+        let folder = std::env::temp_dir().join(format!("smoozy-each-files-page-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).expect("a scratch folder");
+        let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+        for (name, text) in THE_UPLOADING_LINES_STAND_INS {
+            fs::write(folder.join(name), text).expect("a stand-in");
+        }
+        fs::copy(web.join("render-settings.js"), folder.join("render-settings.js")).expect("the page");
+        fs::copy(web.join("the-focus-moves.js"), folder.join("the-focus-moves.js")).expect("the one way the focus moves");
+        fs::write(folder.join("the-click.mjs"), THE_CLICK_STAND_IN).expect("the click");
+        fs::write(folder.join("answers.json"), answers.to_string()).expect("the answers");
+        fs::write(folder.join("harness.mjs"), THE_EACH_FILE_HARNESS.replace("SERVER", &a_server())).expect("the harness");
+        let ran = std::process::Command::new("node").arg(folder.join("harness.mjs")).current_dir(&folder).output();
+        let _ = fs::remove_dir_all(&folder);
+        let Ok(ran) = ran else {
+            eprintln!("SKIPPED: no Node on this computer, so the render settings page was not run");
+            return;
+        };
+        assert!(ran.status.success(), "the page code did not run: {}", String::from_utf8_lossy(&ran.stderr));
+        let got: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("the harness prints one answer");
+        assert_eq!(
+            got,
+            serde_json::json!({
+                // 14: Samples refused after Resolution was typed.
+                "refused": { "samples": ["abc", true], "resolution": ["65", false], "line": "abc refused" },
+                // 15: the list arriving and Resolution's own answer leave it.
+                "afterTheList": { "samples": ["abc", true], "line": "abc refused" },
+                // A late refusal of an edit typed over since is dropped.
+                "corrected": { "samples": ["256", false], "line": "" },
+                // 11: no control of v14's is left while v15 is read.
+                "whileItLoads": { "render": false, "samples": false, "title": "Render settings — kitchen_v15.blend" },
+                "loaded": { "samples": ["512", false], "line": "" },
+                // 13: v14's answer, landing on a second visit to v14.
+                "secondVisit": { "samples": ["2048", false], "line": "" },
+                // 15: the warning stands through a redraw, and goes once settled.
+                "warned": "Not submitted. Submission not confirmed. Check the Queue before submitting again.",
+                "warnedStill": "Not submitted. Submission not confirmed. Check the Queue before submitting again.",
+                "settled": "",
+            })
+        );
+    }
+
+    /// **The scenario for [`each_files_page_keeps_its_own_controls_errors_and_warnings`]**.
+    const THE_EACH_FILE_HARNESS: &str = r#"import { everyPiece } from "./document.mjs";
+import { fire } from "./the-click.mjs";
+import { readFileSync } from "node:fs";
+const answers = JSON.parse(readFileSync("./answers.json", "utf8"));
+const bytes = (text) => Array.from(Buffer.from(text));
+const v14 = answers.v14.file, v15 = v14.replace("v14", "v15");
+const pages = { [v14]: answers.v14, [v15]: structuredClone(answers.v14) };
+pages[v14].samples.value = "2048"; pages[v14].resolution.value = "100";
+Object.assign(pages[v15], { file: v15, file_bytes: bytes(v15), title: answers.title });
+pages[v15].samples.value = "512";
+let held = null, holds = false;
+const edits = [];
+globalThis.window = { innerHeight: 800, addEventListener() {}, __TAURI__: { core: { invoke(command, asked) {
+  if (command === "the_render_settings_title") return Promise.resolve(answers.title);
+  if (command === "an_answer_was_given") edits.push(asked);
+  if (command !== "the_render_settings_panel") return Promise.resolve(null);
+  const answer = () => structuredClone(pages[Buffer.from(asked.file).toString()]);
+  if (holds) return new Promise((done) => { held = () => done(answer()); });
+  return Promise.resolve(answer());
+} } } };
+const { panels } = await import("./a-server.js");
+const { theSettingsAreOpenedOn } = await import("./render-settings.js");
+const settle = async () => { for (let at = 0; at < 8; at += 1) await new Promise((go) => setImmediate(go)); };
+const open = async (file) => { await theSettingsAreOpenedOn("SERVER", bytes(file), ""); await settle(); };
+await open(v14);
+const head = document.createElement("div"), body = document.createElement("div");
+panels[0].itIsDrawn({ head, body }, "SERVER");
+await settle();
+const box = (name) => [...everyPiece(head), ...everyPiece(body)].find((one) => one.dataset && one.dataset.box === name);
+const told = async (file, theBox, edit, refusal, more) => {
+  const said = { server: "SERVER", file, theBox, partCount: refusal ? "1" : "0", ...(refusal ? { lead0: refusal } : {}), ...(edit ? { edit: String(edit.edit) } : {}), ...more };
+  for (const handler of globalThis.told["render-settings:an-act"]) await handler({ said });
+  await settle();
+};
+const type = (name, text) => { const field = box(`${name}-field`); field.value = text; fire(field, "change"); return edits[edits.length - 1]; };
+const field = (name) => { const one = box(`${name}-field`); return [one.value, box(name).names.has("bad")]; };
+const read = (one) => (!one || one.hidden ? "" : String(one.textContent).replace(/\u00a0/g, " "));
+const line = () => read(box("refusal"));
+const out = {};
+const first = type("samples", "abc");
+const second = type("resolution", "65");
+pages[v14].resolution.value = "65";
+await told(v14, "samples", first, "abc refused");
+await told(v14, "resolution", second);
+out.refused = { samples: field("samples"), resolution: field("resolution"), line: line() };
+await told(v14, answers.listCameBack);
+out.afterTheList = { samples: field("samples"), line: line() };
+const third = type("samples", "xyz");
+const fourth = type("samples", "256");
+pages[v14].samples.value = "256";
+await told(v14, "samples", third, "xyz refused");
+await told(v14, "samples", fourth);
+out.corrected = { samples: field("samples"), line: line() };
+pages[v14].samples.value = "2048";
+
+const late = type("samples", "late");
+holds = true;
+await open(v15);
+out.whileItLoads = { render: Boolean(box("render")), samples: Boolean(box("samples-field")), title: read(head) };
+holds = false;
+held();
+await settle();
+out.loaded = { samples: field("samples"), line: line() };
+await open(v14);
+await told(v14, "samples", late, "late refused");
+out.secondVisit = { samples: field("samples"), line: line() };
+
+pages[v14].the_unconfirmed_submission = answers.warning;
+await told(v14, answers.listCameBack);
+out.warned = read(box("submit-answer"));
+await told(v14, "resolution", type("resolution", "50"));
+out.warnedStill = read(box("submit-answer"));
+pages[v14].the_unconfirmed_submission = null;
+for (const handler of globalThis.told["queue:the-queue"]) await handler({});
+await settle();
+out.settled = read(box("submit-answer"));
+console.log(JSON.stringify(out));
+"#;
+
     /// **The page draws the fourth choice as the drawing does** —
     /// `res-tglist`, `res-tgmin`, `res-tgbad` — under Node: the list's five
     /// rows, the new one third; picked, the control reads *A picture every*,
@@ -12216,8 +12463,8 @@ console.log(JSON.stringify(out));
     /// `.fld.w-frame.mono`, in no `.set`, 5 in it) and *minutes* follow it in
     /// the Telegram line; a typed entry goes to the application as it is; the
     /// refusal turns the field red with what was typed still in it and puts
-    /// the range on the foot's third line; the next redraw shows the minutes
-    /// that stood; with another choice there is no field and no line; and at
+    /// the range on the foot's third line; the next redraw keeps the refusal
+    /// until it is corrected (2026-12-18; it went until then); with another choice there is no field and no line; and at
     /// the window's foot the list opens upward. Skipped, and says so, where no
     /// Node is installed.
     #[test]
@@ -12269,7 +12516,10 @@ console.log(JSON.stringify(out));
                     "bad": true, "value": "0",
                     "answerLine": { "hidden": false, "inTheThirdLine": true, "className": "alertnote", "said": "Whole minutes, 1 to 60." }
                 },
-                "redrawn": { "bad": false, "value": "5", "answerLine": { "hidden": true, "inTheThirdLine": true } },
+                "redrawn": {
+                    "bad": true, "value": "0",
+                    "answerLine": { "hidden": false, "inTheThirdLine": true, "className": "alertnote", "said": "Whole minutes, 1 to 60." }
+                },
                 "upward": { "open": true, "up": true, "rows": 5 }
             })
         );
@@ -13351,7 +13601,8 @@ console.log(JSON.stringify(out));
         let at = page.find("function theRefusalIsPutOnItsBox(").expect("the answer is put on its line");
         let body = &page[at..at + page[at..].find("\n}\n").expect("it closes")];
         assert!(body.contains("said[THE_PLAIN_PARTS]"), "the page never reads which parts are plain");
-        assert!(body.contains("plain === parts.length ? \"bar-note underval\" : \"alertnote\""));
+        assert!(the_pages_function("function anAnswerIsWrittenOn(own, parts, plain) {")
+            .contains("plain === parts.length ? \"bar-note underval\" : \"alertnote\""));
     }
 
     /// **A job whose files were placed and which the machine says it does not
@@ -13940,7 +14191,9 @@ console.log(JSON.stringify(out));
         // declarations, the way `web/files.js` and `web/servers.js` place
         // their menus (H33).
         let page = page
-            .replace(".style.setProperty(\"--ddl-", "");
+            .replace(".style.setProperty(\"--ddl-", "")
+            // The same for the height the panel keeps while it waits.
+            .replace(".style.setProperty(\"--rs-wait", "");
         for forbidden in ["innerHTML", "outerHTML", "insertAdjacentHTML", ".style."] {
             assert!(
                 !page.contains(forbidden),
@@ -15138,6 +15391,7 @@ console.log(JSON.stringify({
         fs::write(folder.join("index.html"), THE_FOOT_WITH_THE_LIST_OPEN.replace("SERVER", &a_server())).expect("the page");
 
         let run = |what: &str, out: Option<&Path>| {
+            let _browser = crate::surface::one_browser_at_a_time();
             let mut command = std::process::Command::new(&chrome);
             command.args([
                 "--headless",
@@ -15233,6 +15487,7 @@ console.log(JSON.stringify({
         fs::write(folder.join("answers.js"), format!("export default {answers};")).expect("the answers");
         fs::write(folder.join("index.html"), THE_SHEET_ENDING_UNDER_THE_LIST.replace("SERVER", &a_server())).expect("the page");
         let dumped = folder.join("measured.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut command = std::process::Command::new(&chrome);
         command.args([
             "--headless",
@@ -15469,6 +15724,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         fs::write(folder.join("index.html"), THE_MINUTES_AT_THE_FOOT.replace("SERVER", &a_server())).expect("the page");
 
         let run = |state: &str, out: Option<&Path>| {
+            let _browser = crate::surface::one_browser_at_a_time();
             let mut command = std::process::Command::new(&chrome);
             command.args([
                 "--headless",
@@ -16187,7 +16443,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         assert_eq!(got["anotherSceneOffersNoRead"], true, "{got}");
         assert_eq!(
             got["narrowedSays"],
-            format!("{} EXR and PNG files are downloaded.", crate::surface::transfers::words::READ_ANOTHER_SCENE),
+            format!("{} EXR and PNG selected.", crate::surface::transfers::words::READ_ANOTHER_SCENE),
             "{got}"
         );
         assert_eq!(got["done"]["folder"], serde_json::json!({ "is": "this-one", "at": 0 }), "{got}");
@@ -16389,7 +16645,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
     #[test]
     fn the_seventeenth_notes_page_does_not_put_a_refused_range_back() {
         let page = the_page();
-        let function = page.split("function theRefusalIsPutOnItsBox(server, said) {").nth(1).unwrap()
+        let function = page.split("function theRefusalIsPutOnItsBox(server, said, text = null) {").nth(1).unwrap()
             .split("/// **A sentence off the event").next().unwrap();
         let script = format!(r#"
 const CSS = {{ escape: (text) => text }};
@@ -16405,11 +16661,12 @@ const panels = new Map([["s", {{ head: {{ querySelector() {{ return null; }} }},
         return null;
     }}
 }} }}]]);
-let theLastTyped = {{ which: "frame-range", text: "5-1" }};
+function aFieldIsBeingTypedIn() {{ return false; }}
+function anAnswerIsWrittenOn() {{}}
 function thePartsOf() {{ return [{{ lead: "refused" }}]; }}
 function theSentence() {{}}
-function theRefusalIsPutOnItsBox(server, said) {{{function}
-theRefusalIsPutOnItsBox("s", {{ theBox: "range" }});
+function theRefusalIsPutOnItsBox(server, said, text = null) {{{function}
+theRefusalIsPutOnItsBox("s", {{ theBox: "range" }}, "5-1");
 if (field.value !== "1,3-5") throw new Error("a refused range replaced the accepted text");
 if (line.hidden) throw new Error("the refusal was not shown");
 "#);
@@ -17250,6 +17507,7 @@ console.log(JSON.stringify(out));
             .expect("the answers");
         fs::write(folder.join("index.html"), THE_MEASURED_FOOT.replace("SERVER", &a_server())).expect("the page");
         let dumped = folder.join("dumped.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut chrome = std::process::Command::new(chrome)
             .args([
                 "--headless",
@@ -17610,6 +17868,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         fs::write(folder.join("index.html"), THE_TELEGRAM_CHOICE_FOLLOWS_THE_SWITCH.replace("SERVER", &a_server()))
             .expect("the page");
         let dumped = folder.join("dumped.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut browser = std::process::Command::new(chrome)
             .args([
                 "--headless",
@@ -18080,7 +18339,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         assert_eq!(said.the_list, Some(vec!["300", "300", "files", "300", "PNG"].into_iter().map(String::from).collect()));
         assert_eq!(said.the_strip, Some(vec!["300 PNG".to_string(), "files,".into(), "to".into(), folder.into()]));
         assert!(said.the_box.starts_with("300 PNG |"), "{said:?}");
-        assert!(said.the_box.contains("files are downloaded."), "{said:?}");
+        assert!(said.the_box.contains("files selected."), "{said:?}");
 
         // **`1` typed: one PNG file, here and in the download box.**
         typed_into_the_page(&mut held, file, "1");
@@ -18088,7 +18347,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         assert_eq!(said.the_list, Some(vec!["1", "1", "file", "1", "PNG"].into_iter().map(String::from).collect()), "{said:?}");
         assert_eq!(said.the_strip, Some(vec!["1 PNG".to_string(), "file,".into(), "to".into(), folder.into()]), "{said:?}");
         assert!(said.the_box.starts_with("1 PNG |"), "{said:?}");
-        assert!(said.the_box.contains("file is downloaded."), "{said:?}");
+        assert!(said.the_box.contains("file selected."), "{said:?}");
         assert!(said.the_lines.is_empty(), "a range inside the read draws no line: {said:?}");
 
         // **`1-2x2` is frame 1 alone; `5,9` is two.**
@@ -18305,7 +18564,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
     /// the runner's ruling of 2026-10-17; Rule 8). **Where a narrowing stands
     /// it is named**: the formats in Smoozy's words, as the strip's summary
     /// and the Transfers row name them, then the box's own *files are
-    /// downloaded.* **Where none stands, *All files are downloaded.* stays.** What
+    /// downloaded.* **Where none stands, *All formats selected.* stays.** What
     /// Submit hands over is the narrowing, as before. **It fails against the
     /// box as it stood**, which said *Everything downloads.* in all three.
     #[test]
@@ -18352,8 +18611,8 @@ document.getElementById("out").textContent = JSON.stringify(out);
 
             // **Narrowed to two, one, and none.**
             for (chosen, named) in [
-                (exr_and_png.clone(), "EXR and PNG files are downloaded."),
-                (vec![b"OPEN_EXR_MULTILAYER".to_vec()], "Multilayer EXR files are downloaded."),
+                (exr_and_png.clone(), "EXR and PNG selected."),
+                (vec![b"OPEN_EXR_MULTILAYER".to_vec()], "Multilayer EXR selected."),
                 (Vec::new(), crate::surface::transfers::words::NO_FORMAT_IS_DOWNLOADED),
             ] {
                 the_narrowing_on_the_page(&mut held, file, Some(chosen.clone()));
@@ -18388,7 +18647,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         assert!(the_download_choices_are_taken(&mut held, &a_server(), file, &[], TheFolderTaken::Offered(0), &record));
         assert_eq!(held.submission[&keyed(&a_server(), file)].the_formats_chosen, Some(exr), "Done dropped the narrowing");
         let (_, said) = what_the_box_says(&held, file, &record);
-        assert!(said.iter().any(|one| one == "EXR files are downloaded."), "{said:?}");
+        assert!(said.iter().any(|one| one == "EXR selected."), "{said:?}");
 
         the_narrowing_on_the_page(&mut held, file, None);
         assert!(the_download_choices_are_taken(&mut held, &a_server(), file, &[], TheFolderTaken::Offered(0), &record));
@@ -19089,7 +19348,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
         let design = include_str!("../../../../Preparation/Design/Render Settings.md").replace('’', "'");
         let drawing = include_str!("../../../../Preparation/Design/Mockup/Smoozy.html").replace("&#8217;", "’");
         let the_sentence = crate::surface::transfers::words::READ_ANOTHER_SCENE;
-        assert!(design.contains(&format!("*{} All files are downloaded.*", the_sentence.replace('’', "'"))), "the plan's words");
+        assert!(design.contains(&format!("*{} All formats selected.*", the_sentence.replace('’', "'"))), "the plan's words");
         assert!(design.contains("*the selected scenes' formats are unknown*"));
         assert_eq!(
             crate::surface::transfers::words::READ_ANOTHER_SCENE_SEVERAL_TICKED,
@@ -19554,6 +19813,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
             fs::write(folder.join("index.html"), THE_MANY_LAYERS_PAGE.replace("SERVER", &a_server())).expect("the page");
 
             let run = |state: &str, out: Option<&Path>| {
+                let _browser = crate::surface::one_browser_at_a_time();
                 let mut command = std::process::Command::new(&chrome);
                 command.args(["--headless", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--allow-file-access-from-files", "--virtual-time-budget=5000"]);
                 let width = answers[state]["width"].as_u64().unwrap_or(1240);
@@ -20089,6 +20349,7 @@ document.getElementById("out").textContent = JSON.stringify(out);
             fs::write(folder.join("answers.js"), format!("export default {answer};")).expect("the answer");
             fs::write(folder.join("index.html"), THE_NO_SCENE_PAGE.replace("SERVER", &a_server())).expect("the page");
             let run = |out: Option<&Path>| {
+                let _browser = crate::surface::one_browser_at_a_time();
                 let mut command = std::process::Command::new(&chrome);
                 command.args(["--headless", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--allow-file-access-from-files", "--virtual-time-budget=5000", "--window-size=1240,820"]);
                 command.arg(format!("--user-data-dir={}", folder.join(if out.is_some() { "profile-picture" } else { "profile" }).display()));

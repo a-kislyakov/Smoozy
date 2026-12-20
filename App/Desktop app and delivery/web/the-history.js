@@ -305,12 +305,8 @@ function theKeptWordsControlIsDrawn(main, said) {
 }
 
 function theHistoryIsDrawn(said) {
-  const theKeyboardWasOnARow = !!(
-    document.activeElement &&
-    document.activeElement.classList &&
-    document.activeElement.classList.contains("hrow") &&
-    list.contains(document.activeElement)
-  );
+  const active = document.activeElement;
+  const focusedJob = list.contains(active) && active.closest(".hrow[data-job]")?.dataset.job;
   // The job whose entry was on screen before this drawing — see the carry-on
   // frame's typing, below.
   const theJobThatWasShown = theLastSaid ? theLastSaid.entryJob : null;
@@ -434,9 +430,10 @@ function theHistoryIsDrawn(said) {
   });
   theBoxStaysOrIsDrawn(host, said, theJobsIn(said, "hrowCount", "hrow"), new Set());
 
-  // The keyboard stays on the chosen row across the redraw.
-  const current = scroll.querySelector(".hrow[aria-current=\"true\"]");
-  if (theKeyboardWasOnARow && current) theFocusMovesTo(current);
+  if (focusedJob) {
+    const row = Array.from(scroll.querySelectorAll(".hrow[data-job]")).find((one) => one.dataset.job === focusedJob);
+    theFocusMovesTo(row, { preventScroll: true });
+  }
 
   // **The carry-on frame being typed comes back with its caret**, into the same
   // job's entry and no other's: another job's entry is that job's own answer.
@@ -454,9 +451,6 @@ function theHead(said) {
   const name = document.createElement("h1");
   name.textContent = said.theHeading || "";
   head.appendChild(name);
-  const grow = document.createElement("span");
-  grow.className = "grow";
-  head.appendChild(grow);
   // **Where the read failed there is no count to give**, and *kept until you
   // clear them* over a History nobody could read would say the list is empty.
   if (!said.couldNotRead) {
@@ -485,7 +479,7 @@ function theHead(said) {
     clearAll.addEventListener("click", () => theHistoryIsAskedFor(theChosenJob, CLEAR_ALL));
     clearing.appendChild(clearAll);
   }
-  head.appendChild(clearing);
+  if (clearing.childElementCount) head.appendChild(clearing);
   return head;
 }
 

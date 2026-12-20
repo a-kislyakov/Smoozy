@@ -578,6 +578,7 @@ pub fn the_pause_is_begun<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     server: Option<&str>,
     pausing: bool,
+    asked: Option<u32>,
 ) -> Result<(), NothingWasSent> {
     let server = server.filter(|server| !server.is_empty()).ok_or(NothingWasSent::ItIsNotInTheQueue)?.to_string();
     let periods = crate::surface::servers::the_periods_of(app).ok_or(NothingWasSent::ItIsNotInTheQueue)?;
@@ -589,7 +590,7 @@ pub fn the_pause_is_begun<R: tauri::Runtime>(
         if came_to != WhatThePauseCameTo::NotReached {
             the_queue_is_read_again(&app, &server, machine.as_mut());
         }
-        crate::surface::the_queue::the_pause_came_to(&app, pausing, came_to);
+        crate::surface::the_queue::the_pause_came_to(&app, &server, pausing, asked, came_to);
     });
     Ok(())
 }
@@ -661,7 +662,9 @@ pub fn the_reporting_change_is_begun<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     job: Option<&str>,
     choice: Option<&str>,
+    asked: Option<u32>,
 ) -> Result<(), NothingWasSent> {
+    let whose = job.unwrap_or_default().to_string();
     let found = what_the_act_is_for(app, TheQueuesOwnAct::TheCancel, job, None)?;
     let (job, _) = found.jobs[0].clone();
     let choice = choice.ok_or(NothingWasSent::ItIsNotInTheQueue)?.to_string();
@@ -679,7 +682,7 @@ pub fn the_reporting_change_is_begun<R: tauri::Runtime>(
                 }
             }
         }
-        crate::surface::the_queue::the_reporting_change_came_to(&app, came_to);
+        crate::surface::the_queue::the_reporting_change_came_to(&app, &whose, asked, came_to);
     });
     Ok(())
 }

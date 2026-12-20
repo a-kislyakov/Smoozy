@@ -44,6 +44,7 @@ import { theMomentReads } from "./servers.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
 import { theWordsPanel, theNewestWordsStayInView } from "./the-machines-own-words.js";
 import { theTypingIsTakenFrom, theTypingIsPutBackInto } from "./the-typed-text.js";
+import { thePointerMenuPlace, theMenuKeyIsPressed } from "./the-focus-moves.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
 
 // The two acts a job entry hands Transfers — `TheAct` in
@@ -115,6 +116,15 @@ export function aPart(into, said, base, plain) {
     // The fixed-width face is the drawing's own for a value the user can copy;
     // **a first-frame pair's lines draw theirs plain**, as the drawing does.
     if (!plain) held.className = "mono";
+    // Reserve room for the last sample or tile from the first update.
+    // A view layer can also be named "1/2", but has no unit after it.
+    if (trail && base.startsWith("progNow")) {
+      const count = /^(\d+)\/(\d+)$/.exec(value);
+      if (count) {
+        held.classList.add("progress-count");
+        held.style.setProperty("min-inline-size", (2 * count[2].length + 1) + "ch");
+      }
+    }
     // **Read in the order its bytes run** — X9, `web/the-value-drawn.js`, and
     // so is every name and path below.
     theValueIsDrawnInto(held, value);
@@ -322,6 +332,53 @@ export function anActIsAskedFor(control, act, extra) {
     .catch(() => {});
 }
 
+// ── Pause, Resume and a job's Telegram choice: the answer stays with what
+// was asked (`Design/Queue & History § Pausing a server's queue` and
+// `§ The entry's controls`, 2026-12-19) ─────────────────────────────────────
+//
+// **Each is numbered and kept by its server or its job**, never by the last
+// control pressed: the answer comes with both, so one for an older press is
+// dropped and one for another server or job stays with its own. `said` is
+// empty while the answer is on its way.
+
+let theAsksSoFar = 0;
+const thePausesAsked = new Map();
+const theTelegramAsks = new Map();
+
+function anAskIsMade(asks, whose, ask, carries) {
+  theAsksSoFar += 1;
+  const asked = theAsksSoFar;
+  asks.set(whose, { ...ask, asked, said: "", seen: false });
+  shell.core
+    .invoke("an_act_on_a_job", { act: ask.act, job: null, from: null, group: null, after: null, ...carries, asked })
+    .catch(() => anAskIsAnswered(asks, whose, asked, ""));
+}
+
+/// **The answer, kept with its own ask.** With no sentence the ask was done,
+/// and nothing is left to say. Returns whether it was this ask's.
+function anAskIsAnswered(asks, whose, asked, said) {
+  const ask = asks.get(whose);
+  if (!ask || ask.asked !== asked) return false;
+  if (said) ask.said = said;
+  else asks.delete(whose);
+  return true;
+}
+
+/// **The sentence in the one failure shape**, marked as seen.
+function theAskSays(ask) {
+  ask.seen = true;
+  const holder = document.createElement("div");
+  holder.className = "qanswer";
+  holder.dataset.act = ask.act;
+  holder.appendChild(theFailureShape({ sentence: ask.said, kind: "ending", controls: [], room: EXPANDED }));
+  return holder;
+}
+
+/// **Sentences the user has seen go** as they leave the screen, or the job.
+function theSeenAnswersGo(asks, but) {
+  for (const [whose, ask] of asks) if (ask.seen && whose !== but) asks.delete(whose);
+}
+
 /// **The same, where the application answers with a box** — a dropped job's
 /// line's *Dismiss*, which hands back the job its line names (the Creator's
 /// ninth notes, note 3).
@@ -338,13 +395,13 @@ function itAnswers(control, act, extra) {
 
 whenTold(THE_ANSWER_SAYS, (delivery) => {
   const said = delivery.said || {};
-  // **A Telegram choice refused is no longer on its way**, and its control
-  // reads what the job carries again; one taken waits for the redraw that
-  // shows it.
-  if (said.act === "what-it-reports" && said.said && theTelegramAsked) {
-    const { face } = theTelegramAsked;
-    theTelegramAsked = null;
-    if (face.isConnected) theControlIsWorking(face, false);
+  if (said.act === PAUSE_THE_QUEUE || said.act === RESUME_THE_QUEUE) {
+    if (anAskIsAnswered(thePausesAsked, said.whose, Number(said.asked), said.said)) thePausesAnswerIsDrawn(said.whose);
+    return;
+  }
+  if (said.act === WHAT_IT_REPORTS) {
+    if (anAskIsAnswered(theTelegramAsks, said.whose, Number(said.asked), said.said)) theTelegramsAnswerIsDrawn(said.whose);
+    return;
   }
   // **An answer to *Blender output* means no words are coming**: the panel
   // opened on the click goes (2026-11-16).
@@ -366,16 +423,14 @@ whenTold(THE_ANSWER_SAYS, (delivery) => {
   // note 8). Until then *This folder is no longer there.* landed inside
   // `.agroup`, beside *Files on your computer*, and pushed *Delete* under it.
   const inABox = control.closest && control.closest(".modal");
-  // **The line the control sits on**: the acts row, or the job page's
-  // Telegram line, where the answer once landed inside the dropdown's box or
-  // between the minutes field and *minutes* (UI consistency, finding 52).
-  const theLine = !inABox && control.closest && (control.closest(".qdacts") || control.closest(".sftg"));
+  // **The line the control sits on**: the acts row.
+  const theLine = !inABox && control.closest && control.closest(".qdacts");
   (theLine || control).after(holder);
   theAnswerShown = holder;
   // **It stays through the page's own redraws**, put back under the same
   // line, until another act is pressed or another job is shown (finding 52:
   // it went at the next five-second redraw).
-  theAnswerStanding = theLine && !inABox ? { holder, after: theLine.classList.contains("qdacts") ? ".qdacts" : ".sftg", job: theJobShown } : null;
+  theAnswerStanding = theLine && !inABox ? { holder, after: ".qdacts", job: theJobShown } : null;
   // **A go-ahead answered in its own box keeps the box**, so what the
   // application said stays until the user closes it (step 10c's eleventh-pass
   // fix piece 5).
@@ -441,6 +496,7 @@ aScreenIsRegistered({
     if (host) theQueueIsAskedFor();
   },
   itIsPutAway() {
+    theMenuGoes();
     // **P10d repeats the queue reading only while a surface showing the queue
     // is on screen**, and this is how the application learns it no longer is.
     // Nothing comes back. **The words' panel goes with the screen**, and its
@@ -450,6 +506,8 @@ aScreenIsRegistered({
       theRunningWords = null;
     }
     thePreviewGoesAway("queue");
+    theSeenAnswersGo(thePausesAsked);
+    theSeenAnswersGo(theTelegramAsks);
     shell.core.invoke("the_queue", { chosen: theChosenJob, asking: "put-away" }).catch(() => {});
   },
 });
@@ -508,8 +566,6 @@ whenTold(THE_QUEUE_SAYS, (delivery) => {
   theKeptWordsAreOpened(host, delivery.said || {});
 });
 
-let theKeyboardWasOnTheList = false;
-
 // **Must-do 7: what the user folded stays folded for the run**, across every
 // redraw — each server's heading by its server. *(The catch-up notice folded
 // too, until the Creator's ninth notes, note 3, made it a count.)*
@@ -518,12 +574,9 @@ const theFoldedServers = new Set();
 function theQueueIsDrawn(said) {
   thePressed = null;
   theAnswerShown = null;
-  theKeyboardWasOnTheList = !!(
-    document.activeElement &&
-    document.activeElement.classList &&
-    document.activeElement.classList.contains("qrow") &&
-    list.contains(document.activeElement)
-  );
+  const active = document.activeElement;
+  const focusedRow = list.contains(active) && active.closest(".qrow[data-job]")?.dataset.job;
+  const focusedPause = list.contains(active) && active.closest(".qpause")?.dataset.server;
   thePreviewRefreshStarts(host);
   // **The minutes field keeps what is typed in it across a redraw** —
   // `Design/Whole app § The window`, through `web/the-typed-text.js` as
@@ -571,15 +624,16 @@ function theQueueIsDrawn(said) {
   }
   theBoxStaysOrIsDrawn(host, said, theJobsIn(said, "rowCount", "row"), theGroupsIn(said));
 
-  // **The chosen row is the one whose entry is beside the list**, marked the
-  // drawing's way, and the keyboard stays on it across the redraw.
+  // Selection follows the entry. Focus follows the control that had it.
   const shown = entry.entryJob || "";
   for (const row of scroll.querySelectorAll(".qrow[data-job]")) {
-    if (row.dataset.job !== shown) continue;
-    row.setAttribute("aria-current", "true");
-    if (theKeyboardWasOnTheList) theFocusMovesTo(row);
+    if (row.dataset.job === shown) row.setAttribute("aria-current", "true");
+    if (row.dataset.job === focusedRow) theFocusMovesTo(row, { preventScroll: true });
   }
-  theKeyboardWasOnTheList = false;
+  if (focusedPause) {
+    const pause = Array.from(scroll.querySelectorAll(".qpause")).find((one) => one.dataset.server === focusedPause);
+    theFocusMovesTo(pause, { preventScroll: true });
+  }
 
   // **The rail row's count is this screen's and arrives through the shell** —
   // the contract's section 8. **Nothing is drawn for nought** (must-do 21).
@@ -610,9 +664,6 @@ function theHead(said) {
   const name = document.createElement("h1");
   name.textContent = said.theHeading || "";
   head.appendChild(name);
-  const grow = document.createElement("span");
-  grow.className = "grow";
-  head.appendChild(grow);
   const sub = document.createElement("span");
   sub.className = "qsub";
   aFigureAndItsWord(sub, said.theJobsFigure, said.theJobsWord);
@@ -682,6 +733,7 @@ function anSvgElement(tag) {
 function aPauseButton(wrap, said, server, paused) {
   const label = (paused ? said.resumeQueueWord : said.pauseQueueTip) || "";
   const control = paused ? aButton(null, "qpause", "paused") : aButton(null, "qpause");
+  control.dataset.server = server;
   control.setAttribute("aria-label", label);
   const icon = anSvgElement("svg");
   icon.setAttribute("viewBox", "0 0 12 12");
@@ -710,9 +762,22 @@ function aPauseButton(wrap, said, server, paused) {
   control.appendChild(tip);
   control.addEventListener("click", (press) => {
     press.stopPropagation();
-    anActIsAskedFor(wrap, paused ? RESUME_THE_QUEUE : PAUSE_THE_QUEUE, { from: server });
+    const act = paused ? RESUME_THE_QUEUE : PAUSE_THE_QUEUE;
+    anAskIsMade(thePausesAsked, server, { act }, { from: server });
+    thePausesAnswerIsDrawn(server);
   });
   return control;
+}
+
+/// **What a server's Pause or Resume came to, under its own heading**, folded
+/// or not; taken away where there is nothing to say.
+function thePausesAnswerIsDrawn(server) {
+  const section = scroll && Array.from(scroll.querySelectorAll(".qmgroup")).find((one) => one.dataset.server === server);
+  if (!section) return;
+  const before = Array.from(section.children).find((one) => one.className === "qanswer");
+  if (before) before.remove();
+  const ask = thePausesAsked.get(server);
+  if (ask && ask.said) section.querySelector(".qmach-wrap").after(theAskSays(ask));
 }
 
 function theRowsAreDrawn(said) {
@@ -725,7 +790,12 @@ function theRowsAreDrawn(said) {
     const paused = !!said["line" + line + "Paused"];
     const section = document.createElement("section");
     section.className = "qmgroup";
+    section.dataset.server = server;
     section.dataset.open = shut ? "false" : "true";
+    // **The state asked for, read off the server, is the answer**: what the
+    // press came to has nothing left to say.
+    const asked = thePausesAsked.get(server);
+    if (asked && asked.said && paused === (asked.act === PAUSE_THE_QUEUE)) thePausesAsked.delete(server);
 
     const wrap = document.createElement("div");
     wrap.className = "qmach-wrap";
@@ -741,8 +811,7 @@ function theRowsAreDrawn(said) {
     const name = document.createElement("b");
     const held1 = said["line" + line + "Name"];
     theValueIsDrawnInto(name, held1 || "");
-    // A long server name is cut short here, whole on hover; the counts keep
-    // their line (the UI at every size, A-09).
+    // The full name is available on hover if the heading itself is too short.
     name.title = held1 || "";
     heading.appendChild(name);
     const grow = document.createElement("span");
@@ -777,12 +846,15 @@ function theRowsAreDrawn(said) {
       value.textContent = theMomentReads(seen);
       open.appendChild(value);
     } else {
-      aFigureAndItsWord(open, said["line" + line + "Rendering"], said.renderingWord);
+      const counts = document.createElement("span");
+      counts.className = "qcounts";
+      aFigureAndItsWord(counts, said["line" + line + "Rendering"], said.renderingWord);
       // A separator only between two counts drawn, as the heading's above.
       if (said["line" + line + "Rendering"] !== undefined && said["line" + line + "Waiting"] !== undefined) {
-        open.appendChild(document.createTextNode(" · "));
+        counts.appendChild(document.createTextNode(" · "));
       }
-      aFigureAndItsWord(open, said["line" + line + "Waiting"], said.waitingWord);
+      aFigureAndItsWord(counts, said["line" + line + "Waiting"], said.waitingWord);
+      open.appendChild(counts);
     }
     heading.appendChild(open);
 
@@ -869,6 +941,7 @@ function theRowsAreDrawn(said) {
     }
 
     scroll.appendChild(section);
+    thePausesAnswerIsDrawn(server);
   }
 }
 
@@ -1080,7 +1153,7 @@ function aRow(said, at, extra) {
     grip.addEventListener("pointerdown", (press) => theDragBegins(press, { block: row, anchor: row, job }));
     row.addEventListener("contextmenu", (press) => {
       press.preventDefault();
-      theMenuIsShown(row, said, job);
+      theMenuIsShown(row, said, job, press);
     });
   }
   row.appendChild(grip);
@@ -1293,6 +1366,8 @@ const MOVE_THE_GROUP = "move-the-group";
 // `from`. The heading's own menu, and the paused line's link.
 const PAUSE_THE_QUEUE = "pause-the-queue";
 const RESUME_THE_QUEUE = "resume-the-queue";
+// A job's Telegram choice (`Telegram` V1c).
+const WHAT_IT_REPORTS = "what-it-reports";
 
 let dragging = null;
 let theDrawWaiting = null;
@@ -1387,10 +1462,9 @@ function theDragIsDropped() {
 }
 
 /// **Design: beside dragging, a row's own menu offers *Move to the top of the
-/// queue*, and nothing else about position** — placed under the row, the way
-/// Transfers places its own.
-function theMenuIsShown(row, said, job) {
-  theMenuGoes();
+/// queue*. It opens at the pointer or beside a row opened by keyboard.
+function theMenuIsShown(row, said, job, press) {
+  theOpenMenu?.remove();
   const menu = document.createElement("div");
   menu.className = "ctx";
   menu.classList.add("queue-ctx");
@@ -1401,15 +1475,33 @@ function theMenuIsShown(row, said, job) {
     anActIsAskedFor(row, MOVE_THE_JOB, { job });
   });
   menu.appendChild(top);
-  row.after(menu);
+  document.body.appendChild(menu);
+  menu.setAttribute("role", "menu");
+  top.setAttribute("role", "menuitem");
+  top.tabIndex = -1;
+  const anchor = row.getBoundingClientRect();
+  const atPointer = press.clientX || press.clientY;
+  const x = atPointer ? press.clientX : anchor.left;
+  const y = atPointer ? press.clientY : anchor.bottom;
+  const { left, top: above } = thePointerMenuPlace(x, y, menu.getBoundingClientRect(), atPointer ? y : anchor.top);
+  menu.style.setProperty("left", `${left}px`);
+  menu.style.setProperty("top", `${above}px`);
   theOpenMenu = menu;
-  theFocusMovesTo(top);
+  menu.addEventListener("keydown", (key) => theMenuKeyIsPressed(menu, key, () => theMenuGoes(row)));
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) theMenuGoes();
+  });
+  menu.theOpener = row;
+  theFocusMovesTo(top, { preventScroll: true });
 }
 
-function theMenuGoes() {
+function theMenuGoes(restore) {
   if (!theOpenMenu) return;
-  theOpenMenu.remove();
+  const panel = theOpenMenu;
   theOpenMenu = null;
+  panel.remove();
+  // Restore before the queued reading so the redraw can retain that row.
+  if (restore?.isConnected) theFocusMovesTo(restore, { preventScroll: true });
   theWaitingDrawIsDrawn();
 }
 
@@ -1423,9 +1515,9 @@ function theWaitingDrawIsDrawn() {
 document.addEventListener("click", (press) => {
   if (theOpenMenu && !theOpenMenu.contains(press.target)) theMenuGoes();
 });
-document.addEventListener("keydown", (press) => {
-  if (press.key === "Escape") theMenuGoes();
-});
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => theMenuGoes(theOpenMenu?.theOpener));
+}
 
 /// **A bar's width is a value and it is set as one.** H33 makes an inline style
 /// inert, so the width is set on the fill through the CSSOM, as `width`, by
@@ -1474,6 +1566,9 @@ function theDroppedAreDrawn(said) {
     banners.appendChild(line);
   }
 }
+
+// What *Reconnect* would end on each server, as last answered.
+const theReconnectNotes = new Map();
 
 function thePartIsDrawn(said) {
   if (!said.thePartSays) return;
@@ -1566,12 +1661,16 @@ function thePartIsDrawn(said) {
     submit.disabled = true;
     const why = document.createElement("span");
     why.className = "ax-why";
-    why.textContent = said.needsAConnectionTo || "";
-    why.appendChild(document.createTextNode(" "));
-    const server = document.createElement("b");
-    theValueIsDrawnInto(server, said.thePartServer || "");
-    why.appendChild(server);
-    why.appendChild(document.createTextNode(said.aFullStop || ""));
+    if (said.thePartWaitsFor) {
+      why.textContent = said.thePartWaitsFor;
+    } else {
+      why.textContent = said.needsAConnectionTo || "";
+      why.appendChild(document.createTextNode(" "));
+      const server = document.createElement("b");
+      theValueIsDrawnInto(server, said.thePartServer || "");
+      why.appendChild(server);
+      why.appendChild(document.createTextNode(said.aFullStop || ""));
+    }
     controls.appendChild(why);
   }
   const grow = document.createElement("span");
@@ -1686,7 +1785,7 @@ export function theEntryIsDrawn(into, said, extra) {
   header.className = "qdh";
   const naming = document.createElement("div");
   const name = document.createElement("h2");
-  theValueIsDrawnInto(name, said.entryName || "");
+  theValueIsDrawnInto(name, said.entryName || "", screen === "queue");
   naming.appendChild(name);
   // **In Queue the entry is headed by the name alone; History keeps the line
   // under it** — `Design/Queue & History`, *A rendering entry*, the Creator's
@@ -1774,6 +1873,20 @@ export function theEntryIsDrawn(into, said, extra) {
         .finally(() => { theControlIsWorking(reconnect, false); }).catch(() => {});
     });
     acts.appendChild(reconnect);
+    // **What the press would end, said beside it** (`Design/Queue & History §
+    // The entry's controls`, 2026-12-18). **The last answer is drawn at once**,
+    // so a redraw of the queue moves nothing while it is asked again.
+    const server = said.entryReconnectServer;
+    const note = document.createElement("span");
+    note.className = "ax-why";
+    const itSays = (stops) => {
+      theReconnectNotes.set(server, stops || "");
+      note.textContent = stops || "";
+      note.hidden = !stops;
+    };
+    itSays(theReconnectNotes.get(server));
+    acts.appendChild(note);
+    shell.core.invoke("what_a_reconnect_stops", { server: said.entryReconnectServer }).then(itSays).catch(() => {});
   }
   if (extra.headerActs) extra.headerActs(acts);
   header.appendChild(acts);
@@ -1870,6 +1983,7 @@ export function theEntryIsDrawn(into, said, extra) {
   // **An answer standing under one of this entry's lines is put back under
   // it** (finding 52); another job's goes.
   theJobShown = screen + " " + job;
+  if (screen === "queue") theSeenAnswersGo(theTelegramAsks, said.telegramJob || "");
   if (theAnswerStanding && theAnswerStanding.job === theJobShown && !theAnswerStanding.holder.isConnected) {
     const line = into.querySelector(theAnswerStanding.after);
     if (line) line.after(theAnswerStanding.holder);
@@ -2147,12 +2261,9 @@ function theProgressIsDrawn(main, said) {
   // the twenty-seventh notes' focus brief, the Creator's screenshot 2).
   let drawn = null;
   let joining = false;
-  // **Blender's own estimate is pinned to the end of its line, and its room
-  // is held once the job has shown one** — the drawing's spacer before it,
-  // here an automatic margin that pins it on whichever line it lands — so
-  // the sample count gaining a digit never slides it, and its coming and
-  // going never wraps the line and moves the bars below (UI consistency,
-  // finding 4).
+  // The estimate sits on the right beside the figures, or on the left
+  // on its own line. Keep its room when an update omits it so the bars
+  // below stay still.
   const estimateFrom = said.progNowEstimateFrom === undefined ? -1 : Number(said.progNowEstimateFrom);
   let theEstimate = null;
   for (let at = 0; at < many; at += 1) {
@@ -2171,13 +2282,19 @@ function theProgressIsDrawn(main, said) {
     }
     const part = document.createElement("span");
     part.className = at === 0 ? "pv mono" : "pn";
-    // The estimate is the drawing's `.pest`, pinned to the end of whichever
-    // line it lands on.
     if (at === estimateFrom) part.classList.add("pest");
     if (aPart(part, said, base)) {
       line.appendChild(part);
       drawn = part;
-      if (at === estimateFrom) theEstimate = part;
+      if (at === estimateFrom) {
+        const time = part.querySelector(".mono");
+        if (time) {
+          time.classList.add("estimate-time");
+          // Keep the label steady when a clock reading loses its hours field.
+          time.classList.toggle("estimate-clock", time.textContent.includes(":"));
+        }
+        theEstimate = part;
+      }
     }
   }
   // A copy is kept, never the drawn element, so nothing drawn is held on to
@@ -2249,7 +2366,15 @@ function theReadingsAreDrawn(main, said) {
     const value = document.createElement("b");
     value.className = "mono";
     const held14 = said["reading" + at + "Value"];
-    theValueIsDrawnInto(value, held14 || "");
+    const ratio = /^(\d+(?:[.,]\d+)?)(\s*\/\s*\d.*)$/u.exec(held14 || "");
+    if (ratio) {
+      const used = document.createElement("span");
+      used.className = "stat-used";
+      used.textContent = ratio[1];
+      value.append(used, document.createTextNode(ratio[2]));
+    } else {
+      theValueIsDrawnInto(value, held14 || "");
+    }
     held.appendChild(value);
     line.appendChild(held);
   }
@@ -3238,16 +3363,18 @@ function theDownloadingIsDrawn(side, said) {
 
   const note = document.createElement("p");
   note.className = "bar-note";
-  note.appendChild(document.createTextNode(said.downloadingDone || ""));
-  note.appendChild(document.createTextNode(" "));
-  note.appendChild(document.createTextNode(said.ofWord || ""));
-  note.appendChild(document.createTextNode(" "));
-  note.appendChild(document.createTextNode(said.downloadingOf || ""));
-  note.appendChild(document.createTextNode(" "));
-  note.appendChild(document.createTextNode(said.downloadedWord || ""));
-  // **No count where there is nothing to count yet** — no arrangement, or none
-  // that has read the job's whole (the 38's piece 9).
-  if (said.downloadingOf && said.downloadingOf !== "0") group.appendChild(note);
+  // **The count Transfers shows, and beside it what the count leaves out**
+  // (`Design/Queue & History § The entry's controls`, 2026-12-18). **No count
+  // where there is nothing to count yet** — no arrangement, or none that has
+  // read the job's whole (the 38's piece 9).
+  const counts = [];
+  if (said.downloadingOf && said.downloadingOf !== "0") {
+    counts.push([said.downloadingDone, said.ofWord, said.downloadingOf, said.downloadedWord]);
+  }
+  if (said.alreadyPresent) counts.push([said.alreadyPresent, said.alreadyPresentWord]);
+  if (said.couldNotDownload) counts.push([said.couldNotDownload, said.couldNotDownloadWord]);
+  note.textContent = counts.map((one) => one.map((piece) => piece || "").join(" ")).join(" \u00b7 ");
+  if (counts.length) group.appendChild(note);
 
   side.appendChild(group);
 }
@@ -3267,13 +3394,33 @@ function theDownloadingIsDrawn(side, said) {
 
 // **Whether the list was open**, kept across the five-second redraws.
 const theTelegramList = { open: false, up: false };
-// **A Telegram choice asked for and not yet answered** (finding 38).
-let theTelegramAsked = null;
+// **The Telegram group last drawn**: its job, its control and the line an
+// answer goes under.
+let theTelegramDrawn = null;
 // **The minutes field last drawn, and its job**, for the redraw to keep what
 // is typed in it (`theQueueIsDrawn`).
 let theMinutesField = null;
 
+/// **What a job's change came to, under its own control**: the turning mark
+/// while the answer is on its way, then the sentence where it was refused.
+/// Another job's waits in `theTelegramAsks` until that job is shown.
+function theTelegramsAnswerIsDrawn(job) {
+  if (!theTelegramDrawn || theTelegramDrawn.job !== job) return;
+  const { face, line } = theTelegramDrawn;
+  const ask = theTelegramAsks.get(job);
+  theControlIsWorking(face, Boolean(ask && !ask.said));
+  if (theTelegramDrawn.told) theTelegramDrawn.told.remove();
+  theTelegramDrawn.told = ask && ask.said ? theAskSays(ask) : null;
+  if (theTelegramDrawn.told) line.after(theTelegramDrawn.told);
+}
+
+function theChoiceIsAskedFor(job, from) {
+  anAskIsMade(theTelegramAsks, job, { act: WHAT_IT_REPORTS, from }, { job, from });
+  theTelegramsAnswerIsDrawn(job);
+}
+
 function theTelegramIsDrawn(side, said) {
+  theTelegramDrawn = null;
   if (!said.telegramHeading) return;
   const group = document.createElement("div");
   group.className = "grp";
@@ -3319,11 +3466,9 @@ function theTelegramIsDrawn(side, said) {
     one.addEventListener("click", () => {
       shut();
       if (picked || face.classList.contains("wk")) return;
-      anActIsAskedFor(face, "what-it-reports", { job, from: choice.value });
       // **The choice shows the turning mark until the server answers** (UI
       // consistency, finding 38): it showed nothing.
-      theTelegramAsked = { job, from: choice.value, face };
-      theControlIsWorking(face, true);
+      theChoiceIsAskedFor(job, choice.value);
     });
     list.appendChild(one);
     return one;
@@ -3362,14 +3507,9 @@ function theTelegramIsDrawn(side, said) {
     }
   });
   // **A pick still on its way keeps its mark across the page's redraws**,
-  // until the job carries it or the answer says no.
-  if (theTelegramAsked && theTelegramAsked.job === job) {
-    if (said.telegramPicked === theTelegramAsked.from) theTelegramAsked = null;
-    else {
-      theTelegramAsked.face = face;
-      theControlIsWorking(face, true);
-    }
-  }
+  // and a refusal its sentence, until the job carries the pick.
+  const asked = theTelegramAsks.get(job);
+  if (asked && said.telegramPicked === asked.from) theTelegramAsks.delete(job);
   const line = document.createElement("div");
   line.className = "sftg";
   line.appendChild(pick);
@@ -3384,7 +3524,7 @@ function theTelegramIsDrawn(side, said) {
     field.setAttribute("aria-label", said.telegramMinutesName || "");
     field.disabled = !offered;
     field.addEventListener("change", () =>
-      anActIsAskedFor(field, "what-it-reports", { job, from: "minutes:" + field.value })
+      theChoiceIsAskedFor(job, "minutes:" + field.value)
     );
     theMinutesField = { field, job };
     line.appendChild(field);
@@ -3394,6 +3534,8 @@ function theTelegramIsDrawn(side, said) {
     line.appendChild(after);
   }
   group.appendChild(line);
+  theTelegramDrawn = { job, face, line, told: null };
+  theTelegramsAnswerIsDrawn(job);
   if (said.telegramOlder || said.telegramNotInstalled) {
     const note = document.createElement("p");
     note.className = "bar-note";

@@ -74,6 +74,7 @@ const THE_CALCULATE_SIZE_ACT = "calculate-size";
 import { theSettingsAreOpenedOn } from "./render-settings.js";
 import { theMarkOverAPane } from "./the-underway-shape.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
+import { thePointerMenuPlace, theMenuKeyIsPressed } from "./the-focus-moves.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
 import { theLastInputWasAKey } from "./the-focus-moves.js";
 
@@ -162,6 +163,22 @@ let isShowing = false;
 // **The chosen row a hand-over named is brought into view** when the rows
 // of its folder are drawn, once.
 let theHandedRowIsOwedAView = false;
+// **The name a hand-over asked for, until its own folder's rows are drawn**
+// (2026-12-18). Chosen at the press, it was looked up in the list still on
+// screen, and Download took the other folder's file of that name.
+let theHandedName = null;
+// **The server and folder the choice was made in**: a choice is names, so it
+// never follows the user into another folder (2026-12-18).
+let theChoicesFolder = null;
+// **The boxes open over this server's files**, each with how it is drawn
+// again where its question waits for the user to come back (2026-12-18).
+let theServersBoxes = [];
+const theQuestionsKept = new Map();
+// **The uploads waiting on a question, by request**, in the order they asked:
+// the server each goes to, how its box is drawn and the box while it stands
+// (2026-12-19). An answer is drawn over its own server, never whichever one
+// is showing as it arrives.
+const theUploadsAsking = new Map();
 // The server the folder and the chosen row belong to, so a move to another
 // server starts that server's browser fresh (must-do 23).
 let theServerTheyBelongTo = null;
@@ -497,7 +514,20 @@ aTabIsRegistered({
 
     crumbs = document.createElement("div");
     crumbs.className = "crumbs";
-    host.appendChild(crumbs);
+    const strip = document.createElement("div");
+    strip.className = "crumbstrip";
+    strip.appendChild(crumbs);
+    host.appendChild(strip);
+    crumbs.addEventListener("scroll", () => {
+      theCrumbsFollowEnd = crumbs.scrollLeft + crumbs.clientWidth >= crumbs.scrollWidth - 1;
+      theCrumbFadeIsDrawn();
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (theCrumbsFollowEnd) crumbs.scrollLeft = crumbs.scrollWidth;
+        theCrumbFadeIsDrawn();
+      }).observe(crumbs);
+    }
 
     tools = document.createElement("div");
     tools.className = "ftools";
@@ -599,6 +629,8 @@ aTabIsRegistered({
       theBarSays(upBar, null);
       theBarSays(downBar, null);
     }
+    const anotherServer = server !== which;
+    if (anotherServer) theBrowserIsLeft();
     server = which;
     isShowing = true;
     // **The line belongs to the server it was said on**: arriving at another
@@ -607,7 +639,9 @@ aTabIsRegistered({
     // **Another server, or a folder handed over, is a move; otherwise the
     // folder shown is read again** (Sol's look at the window notes, point 1).
     let moved = false;
-    if (theServerTheyBelongTo !== which) {
+    let goesTo = folder;
+    let named = null;
+    if (theServerTheyBelongTo !== which || anotherServer) {
       // **That server's own folder, where it has one** (`File Browser` N1a);
       // a server not yet browsed opens at the application's default.
       folder = theFoldersKept.get(which) || null;
@@ -615,10 +649,12 @@ aTabIsRegistered({
       theFolderIsOnlyTheDefault = false;
       theChoiceIsLetGo();
       theServerTheyBelongTo = which;
+      goesTo = folder;
       moved = true;
     }
     if (theFolderAskedFor) {
-      theFolderAskedForIsTaken();
+      ({ goesTo, named } = theFolderAskedForIsTaken());
+      if (anotherServer) folder = goesTo;
       moved = true;
     }
     // **Said after the folder is settled**, so a kept ending belongs to the
@@ -626,10 +662,17 @@ aTabIsRegistered({
     const kept = theEndingsKept.get(which);
     if (kept) {
       theEndingsKept.delete(which);
-      theLineSays(kept.words, kept.act);
+      theLineSays(theWordsSeenFrom(goesTo, kept.words, kept.elsewhere), kept.act);
+      theLinesFolder = goesTo;
     }
-    if (moved) theBrowserIsAskedFor(folder);
+    if (moved) theBrowserIsAskedFor(goesTo, named);
     else theFolderIsReadAgain();
+    const question = theQuestionsKept.get(which);
+    if (question) {
+      theQuestionsKept.delete(which);
+      aBoxIsThisServers(question(), question);
+    }
+    theUploadsAskingAreLookedAt(which);
   },
 
   itIsPutAway() {
@@ -676,22 +719,127 @@ export function theBrowserIsOpenedAt(which, folderBytes, nameBytes) {
   theNameAskedFor = (folderBytes && nameBytes) || null;
   theServerTheyBelongTo = which;
   if (isShowing && host && server === which && theFolderAskedFor) {
-    theFolderAskedForIsTaken();
-    theBrowserIsAskedFor(folder);
+    const { goesTo, named } = theFolderAskedForIsTaken();
+    theBrowserIsAskedFor(goesTo, named);
   }
 }
 
-/// **The folder handed over becomes the one browsed**, with the row it named
-/// chosen, or none.
+/// **The folder handed over, and the name in it to choose.** What was chosen
+/// is let go of at once; the name is chosen when that folder's own rows are
+/// drawn (`theHandedNameIsChosen`).
 function theFolderAskedForIsTaken() {
-  folder = theFolderAskedFor;
+  const taken = { goesTo: theFolderAskedFor, named: theNameAskedFor };
   theFolderIsRemembered = false;
   theFolderIsOnlyTheDefault = false;
-  if (theNameAskedFor) theOneRowIsChosen(theNameAskedFor);
-  else theChoiceIsLetGo();
-  theHandedRowIsOwedAView = Boolean(theNameAskedFor);
+  theChoiceIsLetGo();
+  theChosenFileIsShown();
   theFolderAskedFor = null;
   theNameAskedFor = null;
+  return taken;
+}
+
+/// **The name a hand-over asked for is chosen, once its own folder's rows are
+/// here.** A filter that leaves it out is cleared, and one that does not is
+/// kept (`Design/File Browser § The list`, 2026-12-18); a name the folder does
+/// not hold, or a hidden one while hidden files are not shown, chooses nothing.
+function theHandedNameIsChosen(answer) {
+  if (!theHandedName || theNewestDrawn < theLastMove || !answer.listing || answer.listing.is !== "rows") return;
+  const wanted = theNameKey(theHandedName);
+  const row = answer.listing.rows.find((one) => theNameKey(one.name.bytes) === wanted);
+  if (row && theHiddenNamesLeave(row, answer)) {
+    if (theFilterIsOn()) {
+      // The filter's answer about these rows is on its way, and draws again.
+      if (!theFilterAnswer || theFilterAnswer.rows !== answer.listing.rows) return;
+      if (!theFilterLeaves(row)) theFilterIsCleared();
+    }
+    theOneRowIsChosen(theHandedName);
+    theHandedRowIsOwedAView = true;
+  }
+  theHandedName = null;
+}
+
+/// **Another server's files are taken off the screen at once** (2026-12-18):
+/// until the new server answered, the old rows stood and a press on one paired
+/// the new server with the old one's path.
+function theBrowserIsLeft() {
+  theRightClickMenuIsShut();
+  for (const one of theServersBoxes) {
+    if (!one.box.isOpen) continue;
+    one.box.close();
+    if (one.again && server) theQuestionsKept.set(server, one.again);
+  }
+  theServersBoxes = [];
+  for (const one of theUploadsAsking.values()) {
+    if (one.box) one.box.close();
+    one.box = null;
+  }
+  said = null;
+  editing = null;
+  theEditingRow = null;
+  theHandedName = null;
+  theChoiceIsLetGo();
+  if (!host) return;
+  theTabStopIsOn(null);
+  for (const part of [bars, crumbs, tools, list]) part.textContent = "";
+  theListHoldsRows = false;
+  for (const part of Array.from(bottom.children)) if (part !== theFilterBox) part.remove();
+}
+
+/// **A box that belongs to the server showing** — closed as the user goes to
+/// another one, and drawn again on the way back where `again` draws it.
+function aBoxIsThisServers(box, again = null) {
+  theServersBoxes = theServersBoxes.filter((one) => one.box.isOpen);
+  if (box) theServersBoxes.push({ box, again });
+}
+
+/// **A question about one server's files**, drawn over that server only: kept
+/// until the user is back where another is showing (`Design/File Browser §
+/// Acting on files`, 2026-12-18).
+function aQuestionIsRaised(which, draws) {
+  if (which === server) aBoxIsThisServers(draws(), draws);
+  else theQuestionsKept.set(which, draws);
+}
+
+/// **An upload's question** (`Design/File Browser § Choices and questions stay
+/// where they belong`, 2026-12-19): over its own server, kept until the user is
+/// back there. Each is held by its request, so none takes another's place.
+function anUploadAsks(which, request, draws) {
+  theUploadsAsking.set(request, { which, draws, box: null });
+  theNextUploadQuestionIsDrawn();
+}
+
+/// **One at a time**, the oldest waiting on the server showing.
+function theNextUploadQuestionIsDrawn() {
+  const here = Array.from(theUploadsAsking.values()).filter((one) => one.which === server);
+  if (!here.length || here.some((one) => one.box)) return;
+  here[0].box = here[0].draws();
+}
+
+/// **The question is answered**: it goes, and the next one waiting is drawn.
+function theUploadsQuestionGoes(request) {
+  const one = theUploadsAsking.get(request);
+  theUploadsAsking.delete(request);
+  if (one && one.box) one.box.close();
+  theNextUploadQuestionIsDrawn();
+}
+
+/// **Back on a server, its questions are drawn again**, less any whose upload
+/// was stopped in Transfers meanwhile: the application says which still wait.
+function theUploadsAskingAreLookedAt(which) {
+  const waiting = Array.from(theUploadsAsking.entries()).filter(([, one]) => one.which === which);
+  Promise.all(
+    waiting.map(([request]) =>
+      shell.core
+        .invoke("the_upload_still_asks", { request })
+        .then((still) => {
+          if (still || !theUploadsAsking.has(request)) return;
+          const { box } = theUploadsAsking.get(request);
+          theUploadsAsking.delete(request);
+          if (box) box.close();
+        })
+        .catch(() => {}),
+    ),
+  ).then(theNextUploadQuestionIsDrawn);
 }
 
 // ── Asking, and drawing what comes back ─────────────────────────────────────
@@ -745,8 +893,9 @@ function theAnswersFolderIsTaken(asked, answer) {
 
 /// **A move**: the user opened a folder, or Files opened on one. Readings
 /// asked before it are dropped as they come back.
-function theBrowserIsAskedFor(where) {
+function theBrowserIsAskedFor(where, named = null) {
   if (!server) return;
+  theHandedName = named;
   theReadings += 1;
   theLastMove = theReadings;
   theFolderMovedTo = where || null;
@@ -809,7 +958,8 @@ function theReadingIsAsked(where, number, remembered = false) {
   // **The application is told the one name where one row is chosen**, and
   // none where several are: the toolbar is told the choice on the page as
   // it is drawn, whatever the answer composed for (`theToolbarIsToldTheChoice`).
-  const asked = { server, folder: where || null, chosen: chosen.length === 1 ? chosen[0] : null };
+  const stays = !where || !folder || where.join(",") === folder.join(",");
+  const asked = { server, folder: where || null, chosen: theHandedName || (stays && chosen.length === 1 ? chosen[0] : null) };
   // **A folder kept for this server is checked by the application first**
   // (`File Browser` N1a): where it is gone, the home folder opens.
   if (remembered && where) asked.remembered = true;
@@ -955,6 +1105,9 @@ function theBrowserIsDrawn(answer) {
   const theFolderShown = `${server}\u0000${(answer.folder && answer.folder.bytes || []).join(",")}`;
   if (theFiltersFolder !== null && theFolderShown !== theFiltersFolder) theFilterIsCleared();
   theFiltersFolder = theFolderShown;
+  if (theChoicesFolder !== null && theFolderShown !== theChoicesFolder) theChoiceIsLetGo();
+  theChoicesFolder = theFolderShown;
+  theHandedNameIsChosen(answer);
   theFilterIsAskedFor(answer);
   theChosenIsLetGoWhereTheListDoesNotShowIt(answer);
   theToolbarIsToldTheChoice(answer);
@@ -1022,7 +1175,23 @@ function theBarsAreDrawn(answer) {
 
 // ── The path along the top ──────────────────────────────────────────────────
 
+let thePathShown = null;
+let theCrumbsFollowEnd = true;
+
+function theCrumbFadeIsDrawn() {
+  const strip = crumbs.parentElement;
+  if (strip && strip.classList.contains("crumbstrip")) {
+    if (crumbs.scrollLeft > 1) strip.dataset.clipped = "";
+    else delete strip.dataset.clipped;
+  }
+}
+
 function theCrumbsAreDrawn(answer) {
+  const path = answer.folder ? `${server}\u0000${(answer.folder.bytes || []).join(",")}` : null;
+  const offset = crumbs.scrollLeft;
+  const keepOffset = path !== null && path === thePathShown
+    && offset + crumbs.clientWidth < crumbs.scrollWidth - 1;
+  thePathShown = path;
   crumbs.textContent = "";
   answer.path.forEach((part, at) => {
     if (at > 0) {
@@ -1054,7 +1223,9 @@ function theCrumbsAreDrawn(answer) {
   });
   // **The path is one line that opens at the folder the user is in** (the UI
   // at every size, C2): a deep path scrolls rather than taking the list's room.
-  crumbs.scrollLeft = crumbs.scrollWidth;
+  theCrumbsFollowEnd = !keepOffset;
+  crumbs.scrollLeft = keepOffset ? offset : crumbs.scrollWidth;
+  theCrumbFadeIsDrawn();
   // **The path bar holds the path alone** — Refresh is the toolbar's last
   // control (`Design/File Browser § The list`, the twenty-ninth notes, note 2).
 }
@@ -1414,12 +1585,18 @@ function theToolbarIsDrawn(answer) {
   const grow = document.createElement("span");
   grow.className = "grow";
   tools.appendChild(grow);
+  // Design/File Browser § File list layout: the note and the .blend buttons
+  // keep their space across selection changes.
+  const selection = document.createElement("span");
+  selection.className = "selslot";
   if (toolbar.how_many_chosen) {
     const note = document.createElement("span");
     note.className = "selnote";
     saidInto(note, toolbar.how_many_chosen);
-    tools.appendChild(note);
+    note.title = note.textContent;
+    selection.appendChild(note);
   }
+  tools.appendChild(selection);
   // ***Go to projects*, between *1 selected* and Refresh** — `Design/File
   // Browser § Go to projects`, want 1 of the product review (2026-11-29).
   tools.appendChild(theWayToProjects(toolbar));
@@ -1457,6 +1634,8 @@ function theListIsDrawn(answer) {
   queueMicrotask(thePendingFileActIsDrawn);
   const shows = `${server}\u0000${(answer.folder && answer.folder.bytes || []).join(",")}`;
   const theSameFolder = theFolderTheListShows !== null && shows === theFolderTheListShows;
+  const rowHadFocus = theRowsDrawn.has(document.activeElement);
+  if (!theSameFolder) theNameForTab = null;
   if (theFolderTheListShows !== null && shows !== theFolderTheListShows) {
     const fresh = document.createElement("div");
     fresh.className = list.className;
@@ -1500,6 +1679,9 @@ function theListIsDrawn(answer) {
   theListingIsDrawn(answer);
   thePlaceIsKept(list, place);
   theEditingRowIsBroughtIntoView();
+  if (theSameFolder && rowHadFocus && theLastInputWasAKey() && document.activeElement === document.body) {
+    theFocusMovesTo(theTabRow, { preventScroll: true });
+  }
 }
 
 // **Whether the list holds the rows of the folder it shows**, so the same
@@ -1512,6 +1694,25 @@ let theKeptPlace = null;
 // is found again among the rows drawn after it.
 const theRowsNames = new WeakMap();
 const theRowsPaths = new WeakMap();
+
+// Design/File Browser § File list layout. The tab stop is separate from the
+// selection so a refused row can take focus without becoming an action target.
+let theNameForTab = null;
+let theTabRow = null;
+
+function theTabStopIsOn(row) {
+  if (theTabRow === row) return;
+  if (theTabRow) {
+    theTabRow.tabIndex = -1;
+    for (const deny of theTabRow.querySelectorAll(".deny")) for (const action of deny.querySelectorAll("button")) action.tabIndex = -1;
+  }
+  theTabRow = row;
+  if (row) {
+    row.tabIndex = 0;
+    theNameForTab = theRowsNames.get(row);
+    for (const deny of row.querySelectorAll(".deny")) for (const action of deny.querySelectorAll("button")) action.tabIndex = 0;
+  }
+}
 
 /// **The row at the top of the view, and how far into the view it sits** —
 /// nothing where the list is at its top, which a redraw keeps by itself.
@@ -1579,6 +1780,9 @@ function theCoverWhileItIsRead(listing) {
 }
 
 function theListingIsDrawn(answer) {
+  const named = theNameForTab || theMovingEnd;
+  theTabStopIsOn(null);
+  theTypingPlaceIsKept();
   list.textContent = "";
   theHeadersAreDrawn(answer.headers);
   const listing = answer.listing;
@@ -1608,9 +1812,14 @@ function theListingIsDrawn(answer) {
       none.textContent = theFilterAnswer.none;
       list.appendChild(none);
     }
+    const rows = Array.from(list.children).filter((row) => theRowsDrawn.has(row));
+    theTabStopIsOn(rows.find((row) => theRowsNames.get(row) === named) || rows[0] || null);
     if (theFieldToTakeTheKeys) {
       theFocusMovesTo(theFieldToTakeTheKeys);
-      theFieldToTakeTheKeys.select();
+      // **Selected whole once, as the typing begins**; a redraw after that puts
+      // the cursor back where it was (2026-12-18).
+      if (editing && editing.place) theFieldToTakeTheKeys.setSelectionRange(...editing.place);
+      else theFieldToTakeTheKeys.select();
       theFieldToTakeTheKeys = null;
     }
     return;
@@ -1773,6 +1982,9 @@ function aRow(row) {
   // refusal keeps the refusal's own look.
   if (row.hidden && !row.refusal) element.classList.add("fhidden");
   if (isPressable) element.type = "button";
+  else element.setAttribute("role", "group");
+  element.tabIndex = -1;
+  element.addEventListener("focus", () => theTabStopIsOn(element));
   if (isChosen(row)) element.setAttribute("aria-current", "true");
 
   theRowsDrawn.set(element, row);
@@ -1818,7 +2030,10 @@ function aRow(row) {
     name.appendChild(hint);
   }
   if (row.refusal) {
-    name.appendChild(aDenial(row.refusal.said, row.refusal.the_offer, row.refusal.dismiss, row.refusal.retry));
+    const denial = aDenial(row.refusal.said, row.refusal.the_offer, row.refusal.dismiss, row.refusal.retry);
+    for (const action of denial.querySelectorAll("button")) action.tabIndex = -1;
+    element.setAttribute("aria-description", saidAsText(row.refusal.said).textContent);
+    name.appendChild(denial);
   }
   element.appendChild(name);
 
@@ -1837,6 +2052,7 @@ function aRow(row) {
   if (row.counted) theFolderSizeIsDrawnInto(size, row.counted);
   else itShowsWholeOnHover(size);
   element.appendChild(size);
+  element.setAttribute("aria-label", [row.name.shown, kind.textContent, size.textContent].filter(Boolean).join(", "));
 
   const changed = document.createElement("span");
   changed.className = "fmeta r when";
@@ -1862,6 +2078,7 @@ function aRow(row) {
     element.addEventListener("click", (press) => {
       // **A drag's release is not a click** (the selection box, below).
       if (theClickIsTheBoxs()) return;
+      theTabStopIsOn(element);
       aRowIsChosen(row, theWayARowIsChosen(press));
       theChosenFileIsShown();
     });
@@ -1883,7 +2100,9 @@ function aRow(row) {
         theOneRowIsChosen(row.name.bytes);
         theChosenFileIsShown();
       }
-      theRightClickMenuIsShown(row, press);
+      const path = row.path.bytes.join(",");
+      const opener = element.isConnected ? element : Array.from(list.children).find((one) => theRowsPaths.get(one) === path);
+      if (opener) theRightClickMenuIsShown(row, opener, press);
     });
   }
   return element;
@@ -2452,14 +2671,13 @@ function theBottomBarIsDrawn(answer) {
   const counted = answer.bottom.what_is_in_the_folder && theCount ? saidAsText(theCount) : null;
   const space = answer.bottom.free_space ? saidAsText(answer.bottom.free_space) : null;
   if (space) space.title = answer.folder.shown;
-  if (counted && space) {
+  if (counted || space) {
     const line = document.createElement("span");
-    line.appendChild(counted);
-    line.appendChild(textNode(THE_DOT_BETWEEN));
-    line.appendChild(space);
+    line.className = "fcounts";
+    if (counted) line.appendChild(counted);
+    if (counted && space) line.appendChild(textNode(THE_DOT_BETWEEN));
+    if (space) line.appendChild(space);
     beforeTheFilter(line);
-  } else if (counted || space) {
-    beforeTheFilter(counted || space);
   }
   // **Its word, until something is typed: *Filter this folder***.
   if (theFilterBox && answer.bottom.filter) {
@@ -2609,13 +2827,19 @@ function theFilterIsAskedFor(answer = said) {
     .then((left) => {
       if (turn !== theFilterTurn || !left || !Array.isArray(left.leaves)) return;
       theFilterAnswer = {
+        rows: answer.listing.rows,
         leaves: new Map(rows.map((row, at) => [theNameKey(row.name.bytes), Boolean(left.leaves[at])])),
         count: left.count || null,
         none: left.none || null,
       };
       if (said) theBrowserIsDrawn(said);
     })
-    .catch(() => {});
+    .catch(() => {
+      // A file another screen asked for is not left waiting on the filter.
+      if (turn !== theFilterTurn || !theHandedName) return;
+      theFilterIsCleared();
+      if (said) theBrowserIsDrawn(said);
+    });
 }
 
 /// **The filter emptied** — another folder, another server.
@@ -2845,7 +3069,7 @@ function theHoverLineIsHidden() {
 // `web/servers.js`'s row menu is**: two custom properties the stylesheet reads,
 // which are values rather than declarations (H33).
 
-function theRightClickMenuIsShown(row, press) {
+function theRightClickMenuIsShown(row, opener, press) {
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   theRightClickMenuIsShut();
   if (!said) return;
@@ -2874,11 +3098,13 @@ function theRightClickMenuIsShown(row, press) {
   const panel = document.createElement("div");
   panel.className = "ctx fctx";
   panel.setAttribute("role", "menu");
+  panel.tabIndex = -1;
   for (const item of items) {
     if (item.after_a_divider) panel.appendChild(document.createElement("hr"));
     const control = document.createElement("button");
     control.type = "button";
     control.setAttribute("role", "menuitem");
+    control.tabIndex = -1;
     if (item.at_the_head) control.className = "hd";
     if (item.in_red) control.className = "dg";
     // **Rename is greyed there**, in the drawing's own greyed menu item.
@@ -2941,48 +3167,50 @@ function theRightClickMenuIsShown(row, press) {
   }
   host.appendChild(panel);
 
-  // **Kept inside the window**, at the pointer where it can be.
-  const room = panel.getBoundingClientRect();
-  const left = Math.max(8, Math.min(Math.round(press.clientX), window.innerWidth - room.width - 8));
-  const top = Math.max(8, Math.min(Math.round(press.clientY), window.innerHeight - room.height - 8));
+  const anchor = opener.getBoundingClientRect();
+  const atPointer = press.clientX || press.clientY;
+  const x = atPointer ? press.clientX : anchor.left;
+  const y = atPointer ? press.clientY : anchor.bottom;
+  const { left, top } = thePointerMenuPlace(x, y, panel.getBoundingClientRect(), atPointer ? y : anchor.top);
   panel.style.setProperty("--fctx-x", `${left}px`);
   panel.style.setProperty("--fctx-y", `${top}px`);
 
   const away = (elsewhere) => {
-    if (panel.contains(elsewhere.target)) return;
-    theRightClickMenuIsShut();
+    if (!panel.contains(elsewhere.target)) theRightClickMenuIsShut();
   };
-  const escape = (key) => {
-    if (key.key !== "Escape") return;
-    key.preventDefault();
-    theRightClickMenuIsShut();
-  };
+  panel.addEventListener("keydown", (key) => theMenuKeyIsPressed(panel, key, () => theRightClickMenuIsShut(true), true));
+  panel.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !panel.contains(event.relatedTarget)) theRightClickMenuIsShut();
+  });
   document.addEventListener("mousedown", away, true);
-  document.addEventListener("keydown", escape, true);
-  theOpenMenu = { panel, away, escape };
-  const first = panel.querySelector("button");
-  if (first) theFocusMovesTo(first);
+  theOpenMenu = { panel, away, opener };
+  theFocusMovesTo(panel.querySelector("button:not(:disabled)") || panel, { preventScroll: true });
 }
 
-function theRightClickMenuIsShut() {
+function theRightClickMenuIsShut(restore = false) {
   theHoverLineIsHidden();
   if (!theOpenMenu) return;
-  theOpenMenu.panel.remove();
-  document.removeEventListener("mousedown", theOpenMenu.away, true);
-  document.removeEventListener("keydown", theOpenMenu.escape, true);
+  const { panel, away, opener } = theOpenMenu;
   theOpenMenu = null;
+  panel.remove();
+  document.removeEventListener("mousedown", away, true);
+  if (restore && opener.isConnected) theFocusMovesTo(opener, { preventScroll: true });
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => theRightClickMenuIsShut(true));
 }
 
 // ── Uploading ───────────────────────────────────────────────────────────────
 
-// `File Browser` H4 and `File Browser` H4a share the same destination and eligibility.
-export function theBrowserCanUpload() {
+// The toolbar picker and its follow-up question both require a current folder.
+function theBrowserCanUpload() {
   return Boolean(server && folder && said && isShowing && theBrowserIsOnScreen()
     && theNewestDrawn >= theLastMove && !theFolderIsOnlyTheDefault && !theLineIsDown()
     && !aFolderIsBusy(folder) && !aPanelCoversTheBrowser() && !theViewer && !aBoxIsOpen());
 }
 
-export function theUploadIsAskedFor(what) {
+function theUploadIsAskedFor(what) {
   if (!theBrowserCanUpload()) return;
   const which = server;
   const into = folder;
@@ -2999,7 +3227,7 @@ export function theUploadIsAskedFor(what) {
     .catch(() => {});
 }
 
-function theUploadAskIsDrawn(ask, into) {
+function theUploadAskIsDrawn(ask, into, which = server) {
   if (!ask) return;
   if (ask.is === "nothing-was-chosen") return;
   if (ask.is === "sending-files-up-is-closed") return;
@@ -3014,8 +3242,8 @@ function theUploadAskIsDrawn(ask, into) {
   // twenty-eighth notes, note 10: *"I'm often very uncertain of whether
   // something is happening or not."*
   if (ask.is === "go") {
-    if (ask.counting) theLineSays(ask.counting, "upload-counting");
-    theUploadIsConfirmed(ask.chosen, into);
+    if (ask.counting && which === server) theLineSays(ask.counting, "upload-counting");
+    theUploadIsConfirmed(ask.chosen, into, which);
   }
 }
 
@@ -3120,9 +3348,10 @@ function theShellsOwnDropIsLive() {
         // like the first, on top of it, and its check could not see the first
         // drop's files. The box is answered first; then drop again.
         if (aBoxIsOpen()) return;
+        const which = server;
         shell.core
           .invoke("files_were_dropped", { paths: what.paths || [] })
-          .then((ask) => theUploadAskIsDrawn(ask, into))
+          .then((ask) => theUploadAskIsDrawn(ask, into, which))
           .catch(() => {});
         return;
       }
@@ -3174,7 +3403,10 @@ function aBox(onTop) {
   const body = document.createElement("div");
   body.className = "mbox";
   wrap.appendChild(body);
-  const close = () => wrap.remove();
+  const close = () => {
+    box.isOpen = false;
+    wrap.remove();
+  };
   // **Escape closes the thing on top, one layer at a time** — Design's own
   // rule, and `web/a-server.js` steps aside for anything carrying
   // `role="dialog"`, which is what this carries. **A box something waits on
@@ -3185,7 +3417,9 @@ function aBox(onTop) {
     body,
     close,
     onEscape: null,
+    isOpen: false,
     raise() {
+      box.isOpen = true;
       boxes.appendChild(wrap);
       const first = body.querySelector("button");
       if (first) theFocusMovesTo(first);
@@ -3364,6 +3598,7 @@ function theDeleteBoxIsDrawn(reading, victims) {
     ]),
   );
   box.raise();
+  aBoxIsThisServers(box);
 }
 
 /// **The live-job warning, above all four answers and never beside one.**
@@ -3453,6 +3688,7 @@ function theLiveJobBoxIsDrawn(reading, carryOn, cancel) {
     ]),
   );
   box.raise();
+  return box;
 }
 
 // ── New folder and Rename: a row you can type in ────────────────────────────
@@ -3537,6 +3773,14 @@ function theListingShowsTheTyped() {
   );
 }
 
+/// **Where the cursor stands in the row being typed**, kept for the field that
+/// replaces it.
+function theTypingPlaceIsKept() {
+  const field = editing && theEditingRow && theEditingRow.querySelector("input");
+  if (!field || editing.field !== field || typeof field.selectionStart !== "number") return;
+  editing.place = [field.selectionStart, field.selectionEnd, field.selectionDirection || "none"];
+}
+
 /// **The row being typed, drawn.** A field, the line under it where the last
 /// attempt said something, and the listing's hint where it holds the name.
 function anEditingRow(row) {
@@ -3611,6 +3855,7 @@ function anEditingRow(row) {
   // **Selected, so typing replaces it** — once it is on the page, which is
   // the end of the listing's drawing.
   theFieldToTakeTheKeys = field;
+  editing.field = field;
   theEditingRow = element;
   return element;
 }
@@ -3658,7 +3903,7 @@ function theEditIsCommitted() {
           .then(theActIsAnsweredOn(askedOn, asked))
           .catch(() => {});
       if (!reading) goes();
-      else theLiveJobBoxIsDrawn(reading, goes);
+      else aBoxIsThisServers(theLiveJobBoxIsDrawn(reading, goes));
     })
     .catch(() => {});
 }
@@ -3672,7 +3917,7 @@ function theActIsAnsweredOn(which, expectedEdit = null) {
   return (answer) => {
     if (!answer) return;
     if (which !== server || !host || host.hidden) {
-      if (answer.is !== "on-the-row" && answer.said) theEndingIsKept(which, answer.said, "act");
+      if (answer.is !== "on-the-row" && answer.said) theEndingIsKept(which, answer.said, "act", answer.elsewhere);
       if (which !== server) return;
     }
     theActIsAnswered(answer, expectedEdit);
@@ -3690,8 +3935,15 @@ function theActIsAnswered(answer, expectedEdit = editing) {
   }
   if (editing === expectedEdit) editing = null;
   if (answer.is === "refused" && host && !host.hidden) theLineRefuses(answer.refusal);
-  else if (answer.said && host && !host.hidden) theLineSays(answer.said, "act");
+  else if (answer.said && host && !host.hidden) theLineSays(theWordsSeenFrom(folder, answer.said, answer.elsewhere), "act");
   if (folder) theFolderIsReadAgain();
+}
+
+/// **What a paste came to, as read from this folder**: the line that names
+/// the destination where another folder is in view (`Design/File Browser §
+/// What the screen says around an act`, 2026-12-18).
+function theWordsSeenFrom(where, words, elsewhere) {
+  return elsewhere && (!where || where.join(",") !== elsewhere.into.join(",")) ? elsewhere.said : words;
 }
 
 /// **A refusal said on the line above the list**, in the drawing's own
@@ -3836,11 +4088,13 @@ function thePasteIsAsked(into) {
   const shownIn = folder;
   const sources = thePasteServer === askedOn ? thePastePaths : [];
   const affected = [into, ...sources, ...sources.map(path => { const name = path.slice(path.lastIndexOf(47) + 1); return [...into, ...(into[into.length - 1] === 47 ? [] : [47]), ...name]; })];
-  const goes = (answer) =>
-    aFileActRuns("a_paste_is_made", { server: askedOn, into, answer: answer || null }, "paste", affected, shownIn)
+  // **`taken` is which Cut or Copy this paste was pressed on** (2026-12-18):
+  // the application pastes nothing where another was taken since.
+  const goes = (taken, answer) =>
+    aFileActRuns("a_paste_is_made", { server: askedOn, into, answer: answer || null, taken }, "paste", affected, shownIn)
       .then((came) => {
         if (came && came.is === "asks") {
-          theAlreadyExistsBox(came.question, null, (chosenAnswer) => goes(chosenAnswer));
+          aQuestionIsRaised(askedOn, () => theAlreadyExistsBox(came.question, null, (chosenAnswer) => goes(taken, chosenAnswer)));
           return;
         }
         theActIsAnsweredOn(askedOn)(came);
@@ -3848,9 +4102,10 @@ function thePasteIsAsked(into) {
       .catch(() => {});
   shell.core
     .invoke("what_a_paste_costs", { server, into })
-    .then((reading) => {
-      if (!reading) goes(null);
-      else theLiveJobBoxIsDrawn(reading, () => goes(null));
+    .then((costs) => {
+      const taken = costs ? costs.taken : null;
+      if (!costs || !costs.the_box) goes(taken, null);
+      else aQuestionIsRaised(askedOn, () => theLiveJobBoxIsDrawn(costs.the_box, () => goes(taken, null)));
     })
     .catch(() => {});
 }
@@ -3861,30 +4116,35 @@ function thePasteIsAsked(into) {
 // hands over the paths it was given and nothing else; everything that happens
 // to them is the application's.
 
-function theUploadIsConfirmed(chosenPaths, into) {
-  if (!server || !folder) return;
+function theUploadIsConfirmed(chosenPaths, into, which) {
+  if (!which || !(into || folder)) return;
   shell.core
     .invoke("the_upload_is_confirmed", {
-      server,
+      server: which,
       folder: into || folder,
       chosen: (chosenPaths || []).map((path) => path.bytes),
     })
-    .then(theUploadGoes)
+    .then((goes) => theUploadGoes(goes, which))
     .catch(() => {});
 }
 
-/// **What the upload, or the answer to the question, led to.**
-function theUploadGoes(goes) {
+/// **What the upload, or the answer to the question, led to**, on the server
+/// the upload goes to (`which`) — never whichever one is showing by now.
+function theUploadGoes(goes, which) {
   if (!goes) return;
   if (goes.is === "the-question") {
     // **The walk has ended**, so *Counting files…* has said what it had to.
-    if (theLineIsCounting()) theLineIsTakenAway();
-    theAlreadyExistsBox(goes.question, goes.request);
+    if (which === server && theLineIsCounting()) theLineIsTakenAway();
+    anUploadAsks(which, goes.request, () => theAlreadyExistsBox(goes.question, goes.request, null, which));
     return;
   }
   if (goes.is === "may-not-fit") {
-    if (theLineIsCounting()) theLineIsTakenAway();
-    theUploadSpaceBox(goes.question, goes.request);
+    if (which === server && theLineIsCounting()) theLineIsTakenAway();
+    anUploadAsks(which, goes.request, () => theUploadSpaceBox(goes.question, goes.request, which));
+    return;
+  }
+  if (which !== server) {
+    if (goes.is === "did-not-start") theEndingIsKept(which, goes.said, "upload");
     return;
   }
   // **An upload under way is said on the line above the list, inside Files** —
@@ -4089,9 +4349,9 @@ function theLineIsCleared() {
 
 /// **An ending kept for a server whose Files is not showing** — the newest
 /// only, shown once by `itIsShowing`.
-function theEndingIsKept(which, words, act) {
+function theEndingIsKept(which, words, act, elsewhere = null) {
   if (!which) return;
-  theEndingsKept.set(which, { words, act });
+  theEndingsKept.set(which, { words, act, elsewhere });
 }
 
 /// **The already-exists box, in one shape and six readings.**
@@ -4100,7 +4360,7 @@ function theEndingIsKept(which, words, act) {
 /// to that request: `File Browser` U4's answer is written down before any file
 /// moves. The other five readings belong to acts that are not built, and their
 /// answers still say so.
-export function theAlreadyExistsBox(question, request, onAnswer) {
+export function theAlreadyExistsBox(question, request, onAnswer, which = server) {
   const box = aBox();
   const heading = document.createElement("h3");
   saidInto(heading, question.headline, "mono");
@@ -4142,13 +4402,13 @@ export function theAlreadyExistsBox(question, request, onAnswer) {
     offer.addEventListener("click", () => {
       box.close();
       if (!request) return;
-      const over = server;
+      theUploadsQuestionGoes(request);
       shell.core
         .invoke("the_files_the_check_placed_go_through_it", { request })
         .then((handed) => {
           if (!handed) return;
-          theUploadGoes(handed.goes);
-          if (handed.the_check_of && over) theCheckIsOpenedOn(over, handed.the_check_of, { fresh: true }).catch(() => {});
+          theUploadGoes(handed.goes, which);
+          if (handed.the_check_of && which) theCheckIsOpenedOn(which, handed.the_check_of, { fresh: true }).catch(() => {});
         })
         .catch(() => {});
     });
@@ -4181,10 +4441,11 @@ export function theAlreadyExistsBox(question, request, onAnswer) {
     const pressed = () => {
       box.close();
       if (request) {
+        theUploadsQuestionGoes(request);
         // **Stop is an answer too**: the request records it and ends.
         shell.core
           .invoke("the_already_exists_question_was_answered", { request, answer: answer.answer })
-          .then(theUploadGoes)
+          .then((goes) => theUploadGoes(goes, which))
           .catch(() => {});
         return;
       }
@@ -4208,7 +4469,7 @@ export function theAlreadyExistsBox(question, request, onAnswer) {
 
 /// **`File Browser` U4a's *may not fit* box** (`fb-space`): size, free space,
 /// *Cancel* and *Upload anyway*.
-function theUploadSpaceBox(question, request) {
+function theUploadSpaceBox(question, request, which) {
   const box = aBox();
   const heading = document.createElement("h3");
   heading.textContent = question.headline;
@@ -4222,9 +4483,10 @@ function theUploadSpaceBox(question, request) {
   const answer = (choice) => {
     box.close();
     if (!request) return;
+    theUploadsQuestionGoes(request);
     shell.core
       .invoke("the_upload_space_question_was_answered", { request, answer: choice })
-      .then(theUploadGoes)
+      .then((goes) => theUploadGoes(goes, which))
       .catch(() => {});
   };
   box.onEscape = () => answer("cancel");
@@ -4345,6 +4607,8 @@ function theUploadEnded(which, request) {
 // showing that server**; a showing that comes later asks as it shows.
 whenTold(THE_CONNECTION_IS_LENT, (delivery) => {
   const which = (delivery.said || {}).server;
+  // **A question from before the connection ended is let go of** (2026-12-18).
+  theQuestionsKept.delete(which);
   if (!isShowing || !host || !which || which !== server) return;
   theReadingsStartFresh();
 });
@@ -4424,6 +4688,14 @@ function theKeysAreLive() {
       return;
     }
     const held = press.shiftKey || press.metaKey || press.ctrlKey || press.altKey;
+    if ((press.key === "ArrowDown" || press.key === "ArrowUp") && !(press.metaKey || press.ctrlKey || press.altKey)) {
+      const row = press.target && press.target.closest && press.target.closest(".frow");
+      if (row && theRowsDrawn.has(row)) {
+        press.preventDefault();
+        theFocusedRowMoves(row, press.key === "ArrowDown" ? 1 : -1, press.shiftKey);
+        return;
+      }
+    }
     // **↑ and ↓ are the list's wherever the focus was left** — the Creator's
     // third notes on the test copy, note 6 (*"this one does work sometimes"*).
     // They were acted on only with the focus inside this tab or nowhere, and
@@ -4454,6 +4726,12 @@ function theKeysAreLive() {
     // with nothing focused — so a toolbar control with the focus keeps its own.
     if (press.key === "Enter" && !held && theListHasTheKey(press.target)) {
       press.preventDefault();
+      const focused = theRowsDrawn.get(press.target);
+      if (focused && focused.refusal) return;
+      if (focused && !isChosen(focused)) {
+        theOneRowIsChosen(focused.name.bytes);
+        theChosenFileIsShown();
+      }
       theChosenRowIsOpened();
       return;
     }
@@ -4567,6 +4845,23 @@ function theRowsAClickCanChoose() {
 /// chooses the row it reaches alone. **With Shift, the choice widens by one
 /// row** (the thirteenth notes, note 6): the moving end steps and the choice
 /// is the range from the last row clicked to it, as a Shift-click makes.
+function theFocusedRowMoves(from, by, widening) {
+  const rows = Array.from(list.children).filter((one) => theRowsDrawn.has(one));
+  const next = rows[rows.indexOf(from) + by];
+  if (!next) return;
+  const row = theRowsDrawn.get(next);
+  theTabStopIsOn(next);
+  if (!row.refusal && !row.editing) {
+    aRowIsChosen(row, widening ? "range" : "alone");
+    theChosenFileIsShown();
+  } else if (!widening && chosen.length) {
+    theChoiceIsLetGo();
+    theChosenFileIsShown();
+  }
+  theFocusMovesTo(theTabRow, { preventScroll: true });
+  if (theTabRow) theRowIsBroughtIntoView(theTabRow);
+}
+
 function theChosenRowMoves(by, widening) {
   const choosable = theRowsAClickCanChoose();
   if (choosable.length === 0) return;
@@ -4610,7 +4905,10 @@ function theChosenRowIsBroughtIntoView() {
   const marked =
     Array.from(list.children).find((one) => theMovingEnd !== null && theRowsNames.get(one) === theMovingEnd) ||
     Array.from(list.children).find((one) => one.getAttribute && one.getAttribute("aria-current") === "true");
-  if (!marked) return;
+  if (marked) theRowIsBroughtIntoView(marked);
+}
+
+function theRowIsBroughtIntoView(marked) {
   const head = Array.from(list.children).find((one) => one.classList && one.classList.contains("fhead"));
   const clear = head ? head.offsetHeight : 0;
   const top = marked.offsetTop;

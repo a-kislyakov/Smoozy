@@ -139,3 +139,13 @@
 
 2026-12-06 — Gemini 4 Neon (Antigravity) — *The All servers redesign*: centred the connect control's dot and label inside the full-column button to match the agreed sketches (fresh test copy note 3).
 2026-12-06 — Gemini 4 Neon (Antigravity) — *Actions on a row*: narrowed the server menu outline to the rail item only (fresh test copy note 1).
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *A server's page head*: the connect control keeps the first line; name and address give way with … (UI audit).
+
+2026-12-17 — GPT-6 (Codex) — Recorded the layout corrections from the UI audit.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *All servers, keys and server boxes consistent, 2026-12-17* (UI review).
+
+2026-12-17 — GPT-6 (Codex) — Recorded the centred connection group with a fixed ring and label start.
+
+2026-12-18 — GPT-6 (Codex), builder — Recorded the build runner’s connection button ruling.

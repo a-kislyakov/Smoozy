@@ -32,7 +32,7 @@
 //! - *Kitchen — final v3 failed* over *at frame 61 of 240 · RunPod 4090*
 //! - *Kitchen — clay abandoned* over *after two interruptions, at frame 132 of
 //!   240 · Old 4080*
-//! - *Old 4080 disconnected* over *Could not reconnect.*
+//! - *Old 4080 disconnected* over *Retrying automatically.*
 //! - *Vast 5060 is idle* over *No jobs for 30 minutes.*
 //!
 //! **What this file composed until that date was the opposite shape**: a generic
@@ -147,6 +147,8 @@ pub struct AJobsRecordedEnding {
     /// it — the same figure History's entry draws, and never one reckoned by
     /// adding one to another.
     pub at_frame: Option<i64>,
+    /// Files written and files owed, where the ending carried a count.
+    pub files: Option<(u64, u64)>,
 }
 
 /// **One member of a group, as its own job record stands.**
@@ -161,6 +163,8 @@ pub struct AGroupMember {
     pub ending: Option<Ending>,
     pub started: Option<Reading<()>>,
     pub ended: Option<Reading<()>>,
+    /// Files written and files owed, where the ending carried a count.
+    pub files: Option<(u64, u64)>,
 }
 
 /// **T10 to T12 and T27, performed: what one job's ending posts.**
@@ -223,10 +227,14 @@ pub fn what_this_ending_posts(
                     // the job asked for**, which is on no record on this side,
                     // so that part and the word joining it to the duration are
                     // left out. The server is [`crate::notifications::APost::on`].
-                    body: Prose::new(
-                        how_long_it_rendered(ended.started.as_ref(), ended.ended.as_ref())
-                            .unwrap_or_default(),
-                    ),
+                    // **The shortfall first**, where fewer files were written
+                    // than the job owed (`Design/Desktop app and delivery`,
+                    // 2026-12-18).
+                    body: Prose::new(with_dots(
+                        a_short_count(ended.files)
+                            .into_iter()
+                            .chain(how_long_it_rendered(ended.started.as_ref(), ended.ended.as_ref())),
+                    )),
                 });
             }
         }
@@ -242,7 +250,7 @@ pub fn what_this_ending_posts(
                 // name and the same *finished* — and **the scene count is what
                 // tells a batch from a single job**, which is the second line's
                 // work and not the first's.
-                said: what_an_ending_says(Ending::Finished),
+                said: what_the_batch_says(the_groups_members),
                 // **Design's second line here is *4 scenes, 480 frames in 3
                 // hours 14 minutes · Vast 5060***, and the scene count is the
                 // part that is doing the telling. **It is a count of this
@@ -291,11 +299,12 @@ pub fn how_long_it_rendered(
 /// **A batch's own figures: how many scenes, and how long from the first
 /// start to the last end** — Design's *4 scenes, 480 frames in 3 hours 14
 /// minutes*, less the frames.
+///
+/// **Where a member did not finish, the headline has the fraction and this
+/// line what became of the rest**; where files are missing they are counted
+/// over the scenes that have a count (`Design/Desktop app and delivery`,
+/// 2026-12-18 — *3 scenes in 10 minutes* stood over a failed scene until then).
 fn the_batchs_figures(members: &[AGroupMember]) -> String {
-    let scenes = crate::typography::a_figure_with_its_unit(
-        members.len(),
-        if members.len() == 1 { "scene" } else { "scenes" },
-    );
     let first_start = members
         .iter()
         .filter_map(|member| member.started.as_ref())
@@ -304,10 +313,84 @@ fn the_batchs_figures(members: &[AGroupMember]) -> String {
         .iter()
         .filter_map(|member| member.ended.as_ref())
         .max_by_key(|at| at.taken_at());
-    match how_long_it_rendered(first_start, last_end) {
-        Some(took) => format!("{scenes} in {took}"),
-        None => scenes,
+    let took = how_long_it_rendered(first_start, last_end);
+    let files = the_batchs_short_count(members);
+    if every_member_finished(members) {
+        let scenes = some_scenes(members.len());
+        return match (files, took) {
+            (None, Some(took)) => format!("{scenes} in {took}"),
+            (files, took) => with_dots(std::iter::once(scenes).chain(files).chain(took)),
+        };
     }
+    let how_many = |ending: Ending, said: &str| {
+        let count = members.iter().filter(|member| member.ending == Some(ending)).count();
+        (count > 0).then(|| crate::typography::a_figure_with_its_unit(count, said))
+    };
+    with_dots(
+        [
+            how_many(Ending::Failed, "failed"),
+            how_many(Ending::GivenUp, "interrupted"),
+            how_many(Ending::Stopped, "stopped"),
+            files,
+            took,
+        ]
+        .into_iter()
+        .flatten(),
+    )
+}
+
+fn every_member_finished(members: &[AGroupMember]) -> bool {
+    members.iter().all(|member| member.ending == Some(Ending::Finished))
+}
+
+fn some_scenes(how_many: usize) -> String {
+    crate::typography::a_figure_with_its_unit(how_many, if how_many == 1 { "scene" } else { "scenes" })
+}
+
+fn with_dots(parts: impl IntoIterator<Item = String>) -> String {
+    parts.into_iter().collect::<Vec<_>>().join(" \u{00B7} ")
+}
+
+/// ***2 of 3 scenes finished***, where some did not; *finished* alone where
+/// every one did.
+pub fn the_batchs_fraction(members: &[AGroupMember]) -> Option<String> {
+    if every_member_finished(members) {
+        return None;
+    }
+    let finished = members.iter().filter(|member| member.ending == Some(Ending::Finished)).count();
+    Some(format!("{finished} of {} finished", some_scenes(members.len())))
+}
+
+fn what_the_batch_says(members: &[AGroupMember]) -> Prose {
+    match the_batchs_fraction(members) {
+        Some(fraction) => Prose::new(format!("\u{00B7} {fraction}")),
+        None => what_an_ending_says(Ending::Finished),
+    }
+}
+
+/// ***240 of 480 files written***, where the count came up short.
+fn a_short_count(files: Option<(u64, u64)>) -> Option<String> {
+    let (written, owed) = files.filter(|(written, owed)| written < owed)?;
+    Some(format!("{written} of {owed} {} written", if owed == 1 { "file" } else { "files" }))
+}
+
+/// **The finished members' counts together, where any came up short**, saying
+/// how many scenes they cover where that is not all of them.
+fn the_batchs_short_count(members: &[AGroupMember]) -> Option<String> {
+    let finished: Vec<_> = members.iter().filter(|member| member.ending == Some(Ending::Finished)).collect();
+    let counts: Vec<(u64, u64)> = finished.iter().filter_map(|member| member.files).collect();
+    if !counts.iter().any(|(written, owed)| written < owed) {
+        return None;
+    }
+    let said = a_short_count(Some(counts.iter().fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1))))?;
+    Some(match finished.len() - counts.len() {
+        0 => said,
+        unknown => format!(
+            "{said} across {} \u{00B7} File count unknown for {}",
+            some_scenes(counts.len()),
+            some_scenes(unknown)
+        ),
+    })
 }
 
 /// **T11 and T27's test, and the two halves are separate promises.**
@@ -360,8 +443,14 @@ pub fn what_a_raised_connection_condition_posts(condition: &Identity) -> WhatToP
         // it lands now. Its own note says why nothing more is said: *"No cause
         // named, because three quite different things look identical from
         // here."*
-        body: Prose::new("Could not reconnect."),
+        body: Prose::new("Retrying automatically."),
     }
+}
+
+/// **The same where Smoozy has stopped trying** (`Servers` N8b): no further
+/// attempt is promised.
+pub fn what_a_connection_that_is_not_retried_posts(condition: &Identity) -> WhatToPost {
+    WhatToPost { body: Prose::new("Could not reconnect."), ..what_a_raised_connection_condition_posts(condition) }
 }
 
 /// **T14: the idle kind is `Queue & History`'s reading and its half hour, and
@@ -462,6 +551,7 @@ mod tests {
             started: None,
             ended: None,
             at_frame: None,
+            files: None,
         }
     }
 
@@ -471,6 +561,7 @@ mod tests {
             ending,
             started: None,
             ended: None,
+            files: None,
         }
     }
 
@@ -787,11 +878,13 @@ mod tests {
             assert_eq!(posts[0].said.as_str(), said, "{ending:?}");
         }
 
-        // *Old 4080 disconnected* over *Could not reconnect.*
+        // *Old 4080 disconnected* over *Retrying automatically.*, and *Could not
+        // reconnect.* where Smoozy has stopped trying.
         let connection = what_a_raised_connection_condition_posts(&condition);
         assert_eq!(connection.said.as_str(), "disconnected");
+        assert_eq!(connection.body.as_str(), "Retrying\u{00A0}automatically.");
         assert_eq!(
-            connection.body.as_str(),
+            what_a_connection_that_is_not_retried_posts(&condition).body.as_str(),
             "Could not\u{00A0}reconnect."
         );
 
@@ -885,6 +978,27 @@ mod tests {
             posts[0].body.as_str(),
             "4\u{00A0}scenes in 1\u{00A0}hour 56\u{00A0}minutes"
         );
+        // **A failed and a stopped member are said, and the fraction leads**;
+        // missing files are counted over the scenes that have a count (the
+        // completion review, items 1 and 2).
+        let mut mixed = members.clone();
+        mixed[0].ending = Some(Ending::Failed);
+        mixed[1].ending = Some(Ending::Stopped);
+        mixed[2].files = Some((180, 240));
+        let posts = what_this_ending_posts(&ended(&jobs[3], Some(&group), Ending::Finished), &mixed);
+        assert_eq!(posts[0].said.as_str().replace('\u{00A0}', " "), "\u{00B7} 2 of 4 scenes finished");
+        assert_eq!(
+            posts[0].body.as_str().replace('\u{00A0}', " "),
+            "1 failed \u{00B7} 1 stopped \u{00B7} 180 of 240 files written across 1 scene \u{00B7} File count unknown for 1 scene \u{00B7} 1 hour 56 minutes"
+        );
+        let alone = AJobsRecordedEnding { files: Some((240, 480)), ..finished.clone() };
+        assert_eq!(
+            what_this_ending_posts(&alone, &[])[0].body.as_str().replace('\u{00A0}', " "),
+            "240 of 480 files written \u{00B7} 6 hours 2 minutes"
+        );
+        let whole = AJobsRecordedEnding { files: Some((480, 480)), ..finished.clone() };
+        assert_eq!(what_this_ending_posts(&whole, &[])[0].body.as_str().replace('\u{00A0}', " "), "6 hours 2 minutes");
+
         // Without the moments, the count alone.
         let bare: Vec<AGroupMember> = jobs.iter().map(|job| member(job, Some(Ending::Finished))).collect();
         assert_eq!(

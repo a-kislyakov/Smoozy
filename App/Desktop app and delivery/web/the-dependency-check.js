@@ -80,6 +80,7 @@ import { theMachinesOwnWordsFor } from "./the-machines-own-words.js";
 import { theMarkOnALine } from "./the-underway-shape.js";
 import { theSettingsSectionIsOpened, SEARCH_FOLDERS_SECTION } from "./settings.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
+import { theMenuKeyIsPressed, theRowMenuPlace } from "./the-focus-moves.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
 
 const shell = window.__TAURI__;
@@ -229,7 +230,7 @@ function theViewOf(panel, file) {
     anchorKey: null,
     heights: null,
     scrolled: null,
-    chosenInView: null,
+    letGoOf: null,
     get head() { return panel.shown === view ? panel.head : null; },
     get body() { return panel.shown === view ? panel.body : null; },
   };
@@ -245,6 +246,13 @@ function theViewOf(panel, file) {
 function theBytesOf(file) {
   if (typeof file === "string") return Array.from(new TextEncoder().encode(file));
   return Array.from(file || []);
+}
+
+/// **A file's bytes as the application keys them** — `the_path_as_it_is_keyed`
+/// in `src/surface/render_settings.rs`: the text they are, a byte no encoding
+/// carries replaced. Only to match the name an event carries.
+function theFileAsItIsKeyed(file) {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(Uint8Array.from(file));
 }
 
 function thePanelFor(server) {
@@ -283,12 +291,11 @@ function theViewIsShown(panel, view) {
   theTabRowIsDrawn(panel);
 }
 
-/// **A tab put aside**: where its list and the panel stood, and the rows
-/// chosen in view, kept; its boxes taken down (the folder box comes back with
-/// it); the panel emptied for the next.
+/// **A tab put aside**: where its list and the panel stood, kept; its boxes
+/// taken down (the folder box comes back with it); the panel emptied for the
+/// next.
 function theViewIsPutAside(panel, view) {
   view.scrolled = { rows: view.rows ? view.rows.scrollTop : 0, body: panel.body ? panel.body.scrollTop : 0 };
-  view.chosenInView = theChosenRowsInView(view);
   theRowsMenuIsShut(view);
   for (const box of view.boxes) box.remove();
   view.boxes = [];
@@ -297,39 +304,34 @@ function theViewIsPutAside(panel, view) {
   if (panel.body) for (const piece of Array.from(panel.body.children)) panel.body.removeChild(piece);
 }
 
-/// **The rows chosen where the user could see them** — in a group that was
-/// open — by what names a row across redraws.
-function theChosenRowsInView(view) {
-  const table = view.said && view.said.the_table;
-  if (!table) return null;
-  const seen = new Set();
-  for (const group of table.groups) {
-    if (!theGroupIsOpen(view, group)) continue;
-    for (const row of group.rows) if (row.chosen) seen.add(theKeyOf(row));
-  }
-  return seen;
-}
-
 function theGroupIsOpen(view, group) {
   return Object.prototype.hasOwnProperty.call(view.foldedOpen, group.which) ? Boolean(view.foldedOpen[group.which]) : !group.folded;
 }
 
-/// **Rows that left view while their tab was hidden drop out of the
-/// selection** (`§ Tabs`): a row chosen in an open group that has moved into
-/// a folded one — after an upload, into *Already on the server* — is taken
-/// away, the act a Cmd-click is, so the bar over the chosen rows never acts on
-/// rows the user cannot see.
+/// **Chosen rows in a folded group are let go** (`§ Acting on many rows`,
+/// 2026-12-19): as a group is folded, and as a chosen row moves into a folded
+/// one — after an upload, into *Already on the server* — so the bar over the
+/// chosen rows never acts on rows the user cannot see. Asked once for the same
+/// rows, so an answer that still carries them is not asked of for ever.
 async function theRowsOutOfViewAreLetGo(view) {
-  const seen = view.chosenInView;
   const table = view.said && view.said.the_table;
-  if (!seen || !table || !view.body) return;
-  view.chosenInView = null;
+  if (!table || !view.body) return;
   const gone = [];
   for (const group of table.groups) {
     if (theGroupIsOpen(view, group)) continue;
-    for (const row of group.rows) if (row.chosen && seen.has(theKeyOf(row))) gone.push(row.at);
+    for (const row of group.rows) if (row.chosen) gone.push(row.at);
   }
-  for (const at of gone) await theActIsTaken(view.server, "add-or-take-a-row", at, view);
+  const these = gone.length ? gone.join() : null;
+  if (these === view.letGoOf) return;
+  view.letGoOf = these;
+  if (these) await theActIsTaken(view.server, "let-go-of-folded-rows", null, view);
+}
+
+/// **The groups folded now**, by the application's names for them: a range
+/// leaves their rows out.
+function theGroupsFolded(view) {
+  const table = view && view.said && view.said.the_table;
+  return table ? table.groups.filter((group) => !theGroupIsOpen(view, group)).map((group) => group.which) : [];
 }
 
 /// **A tab closed** — `§ Tabs`: only the view goes. A check or an upload of
@@ -552,12 +554,7 @@ function aTab(panel, view) {
   const line = document.createElement("span");
   line.className = "kline";
   line.appendChild(aName(named));
-  if (named.folder) {
-    const folder = document.createElement("span");
-    folder.className = "ktf";
-    theValueIsDrawnInto(folder, named.folder);
-    line.appendChild(folder);
-  }
+  if (named.folder) line.appendChild(aFolder(named));
   button.appendChild(line);
   button.addEventListener("click", () => {
     theTabIsSwitchedTo(panel, view);
@@ -603,6 +600,26 @@ function aName(named) {
   name.appendChild(start);
   name.appendChild(end);
   return name;
+}
+
+/// **The grey folder that tells two tabs of one name apart**, in the three
+/// parts the application cut it into: what is before the part that differs
+/// and what is after it give way first, so *…_001* and *…_002* stay told
+/// apart in the strip and in the list behind *N more* (the UI review of
+/// 2026-12-17, UI_O3). The whole folder is on the tab's hover with its path.
+function aFolder(named) {
+  const folder = document.createElement("span");
+  folder.className = "ktf";
+  // All three are drawn, an empty one too, so each keeps its column. A folder
+  // sent whole is all part that differs.
+  const cut = named.the_folders_cut || { before: "", the_part_that_differs: named.folder, after: "" };
+  for (const [part, className] of [[cut.before, "ktf-start"], [cut.the_part_that_differs, "ktf-differs"], [cut.after, "ktf-end"]]) {
+    const piece = document.createElement("span");
+    piece.className = className;
+    theValueIsDrawnInto(piece, part);
+    folder.appendChild(piece);
+  }
+  return folder;
 }
 
 /// **The × on a tab** — the drawing's own cross, from the same path data.
@@ -658,12 +675,7 @@ function theTabListIsOpened(panel) {
     name.className = "ktn";
     theValueIsDrawnInto(name, named.name);
     item.appendChild(name);
-    if (named.folder) {
-      const folder = document.createElement("span");
-      folder.className = "ktf";
-      theValueIsDrawnInto(folder, named.folder);
-      item.appendChild(folder);
-    }
+    if (named.folder) item.appendChild(aFolder(named));
     item.appendChild(aMark(theMarkOf(view)));
     item.addEventListener("click", () => {
       theTabListIsShut(panel);
@@ -686,10 +698,23 @@ function theTabListIsOpened(panel) {
     }
   });
   panel.tabs.insertBefore(list, panel.more.nextSibling);
+  theTabListKeepsToItsRoom(panel.tabs, list);
   panel.list = list;
   panel.more.classList.add("on");
   panel.more.setAttribute("aria-expanded", "true");
   if (list.children[0]) theFocusMovesTo(list.children[0]);
+}
+
+/// **The list is held to the room under the tabs, down to the sheet's foot,
+/// and scrolls inside it** (the UI review of 2026-12-17, UI_D2): with many tabs
+/// it ran past the sheet, and arrowing down it scrolled the whole panel away,
+/// the tabs with it. Measured against the sheet by the page's own offsets,
+/// never against the window, as the row menu is.
+function theTabListKeepsToItsRoom(tabs, list) {
+  const sheet = tabs.closest ? tabs.closest(".sheet") : null;
+  if (!sheet || typeof list.offsetTop !== "number" || !list.style) return;
+  const room = theTopOf(sheet) + sheet.clientHeight - theTopOf(list) - 8;
+  list.style.setProperty("--tablist-max-h", `${Math.max(Math.floor(room), 60)}px`);
 }
 
 function theTabListIsShut(panel) {
@@ -831,11 +856,11 @@ whenTold(AN_ACT_ON_THIS_PANEL, async (delivery) => {
   const said = delivery.said || {};
   const panel = panels.get(said.server);
   if (!panel) return;
-  // **The event names the file as the application keys it**, which is the
-  // same text the panel's own answer carries — the page never decodes bytes.
-  // Before a tab has answered once, an act's answer is for the tab shown.
-  const its = panel.views.find((view) => view.said && view.said.file === (said.file || ""))
-    || (panel.shown && !panel.shown.said ? panel.shown : null);
+  // **The event names the file as the application keys it**, so a tab is found
+  // by that name from the moment it opens, before its panel has answered; one
+  // for a closed tab is dropped (`§ Tabs`, 2026-12-19). It went to the tab
+  // shown until then, so one file's message stood on another's.
+  const its = panel.views.find((view) => theFileAsItIsKeyed(view.file) === (said.file || ""));
   if (its) {
     its.answer = said.said || null;
     // ***Install Blender…*, where the answer is that the server has none** —
@@ -855,6 +880,7 @@ function theActIsTaken(server, act, row, view) {
     file: (held && held.file) || [],
     act,
     row: row === undefined || row === null ? null : Number(row),
+    ...(act === "choose-a-range" || act === "let-go-of-folded-rows" ? { folded: theGroupsFolded(held) } : {}),
   });
 }
 
@@ -987,6 +1013,11 @@ function theCheckIsDrawn(held, said) {
   theWindowIsDrawn(server, held);
   held.pinned = new Set();
   held.anchorKey = null;
+  // **The panel lets go of its header and foot where its list would be short**
+  // (`web/panes.js`, UI audit 2026-12-16), and what is said above the list
+  // changes its room. Asked of the module already loaded, as Render settings
+  // asks it; nothing is lost where it cannot be had.
+  import("./panes.js").then((panes) => panes.thePagesAreMarked()).catch(() => {});
 
   // **The strip keeps counting**, and no strip carries a mark: *the strip's
   // job is to keep counting, and the figures do it* (the Creator's tenth
@@ -1126,10 +1157,12 @@ function theHeadIsDrawn(server, said, head) {
     // which sat seven pixels below the words beside it.
     still.appendChild(theMarkOnALine());
     // **A count's figures are the sentence's own**; a linked file's name is a path.
-    saidInto(still, said.still_reading, said.the_line_counts ? { valueTag: "span" } : { valueTag: "span", valueClass: "mono" });
+    const counts = [];
+    saidInto(still, said.still_reading, said.the_line_counts ? { valueTag: "span", eachValue: (node) => counts.push(node) } : { valueTag: "span", valueClass: "mono" });
     // **A long name is cut short with an ellipsis, and the whole line shows
     // on hover** (round 4 on the 0.4.0 test copy, note 1).
     still.title = still.textContent;
+    theCountHoldsItsWidth(counts);
     line.appendChild(still);
     // ***Stop* beside the line for the whole check** (`§ While it is still
     // reading below a linked file`, 2026-11-13), the same act as *Stop*
@@ -1395,7 +1428,9 @@ function theTools(server, said, held) {
     far.className = "prog";
     // **One run inside the drawing's `.prog`**, which lays its children out as
     // a column.
-    far.appendChild(saidInto(document.createElement("span"), tools.how_far, { valueTag: "span" }));
+    const counts = [];
+    far.appendChild(saidInto(document.createElement("span"), tools.how_far, { valueTag: "span", eachValue: (node) => counts.push(node) }));
+    theCountHoldsItsWidth(counts);
     bar.appendChild(far);
   }
   if (tools.stop) {
@@ -1439,6 +1474,25 @@ function theTools(server, said, held) {
     })
   );
   return bar;
+}
+
+/// **A count that ticks holds the width of its whole**, so the words after it,
+/// *Stop* and the folders line stay still while it counts (UI audit,
+/// 2026-12-16: *1,204 → 12* moved them 17.7 pixels). Of a line's two values
+/// the first is the count and the second its whole; the whole is laid unseen
+/// under the count, in even-width digits, and the count is drawn at its right
+/// edge.
+function theCountHoldsItsWidth(values) {
+  if (values.length !== 2) return;
+  const count = values[0];
+  const shown = document.createElement("span");
+  while (count.firstChild) shown.appendChild(count.firstChild);
+  const room = document.createElement("span");
+  room.className = "ckroom";
+  room.setAttribute("aria-hidden", "true");
+  room.textContent = values[1].textContent;
+  count.classList.add("ckcount");
+  count.append(shown, room);
 }
 
 /// **The bar over two or more chosen rows** — `§ Acting on many rows`. It
@@ -1888,6 +1942,7 @@ function aFoldedGroup(server, said, held, group) {
     held.foldedOpen[group.which] = folded.open;
     // **A group opened draws its rows in view, and one shut lets them go.**
     if (held.theGroups) theWindowIsDrawn(server, held);
+    if (!folded.open) theRowsOutOfViewAreLetGo(held).catch(() => {});
   });
   const summary = document.createElement("summary");
   summary.className = "cgrp";
@@ -2255,12 +2310,13 @@ function theRowsMenuIsOpened(server, said, row, from) {
   theRowsMenuIsShut(held);
   const menu = document.createElement("div");
   menu.className = "ctx ck-row-menu";
-  // Escape closes this box before it collapses the panel.
-  menu.setAttribute("role", "dialog");
+  menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", row.more);
   menu.tabIndex = -1;
   for (const item of row.more_items) {
     const control = aRowControl(server, said, item, row.at);
+    control.setAttribute("role", "menuitem");
+    control.tabIndex = -1;
     control.addEventListener("click", () => theRowsMenuIsShut(held, true));
     menu.appendChild(control);
   }
@@ -2270,26 +2326,24 @@ function theRowsMenuIsOpened(server, said, row, from) {
   const scrolled = (press) => {
     if (press.target.contains?.(from)) theRowsMenuIsShut(held, true);
   };
-  menu.addEventListener("keydown", (press) => {
-    if (press.key !== "Escape") return;
-    press.preventDefault();
-    theRowsMenuIsShut(held, true);
+  menu.addEventListener("keydown", (key) => theMenuKeyIsPressed(menu, key, () => theRowsMenuIsShut(held, true)));
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget) && event.relatedTarget !== from) theRowsMenuIsShut(held);
   });
   sheet.appendChild(menu);
-  // **To the left of the three dots, level with them, and inside the panel**
-  // (the drawing, note 12 of 2026-12-04). Read from the page's own offsets
-  // inside the panel, never against the window.
   const inside = menu.offsetParent;
   const anchor = theOffsetWithin(from, inside);
-  const bounds = theOffsetWithin(sheet, inside);
-  const top = Math.max(
-    bounds.top + 8,
-    Math.min(anchor.top, bounds.top + sheet.offsetHeight - menu.offsetHeight - 8),
+  const sheetPlace = theOffsetWithin(sheet, inside);
+  const { left, top } = theRowMenuPlace(
+    { ...anchor, bottom: anchor.top + from.offsetHeight },
+    { width: menu.offsetWidth, height: menu.offsetHeight },
+    { ...sheetPlace, right: sheetPlace.left + sheet.offsetWidth, bottom: sheetPlace.top + sheet.offsetHeight },
   );
-  const left = Math.max(bounds.left + 8, anchor.left - menu.offsetWidth);
   menu.style.setProperty("--ck-menu-x", `${left}px`);
   menu.style.setProperty("--ck-menu-y", `${top}px`);
-  held.rowMenu = { from, menu, away, scrolled };
+  const resized = () => theRowsMenuIsShut(held, true);
+  held.rowMenu = { from, menu, away, scrolled, resized };
+  window.addEventListener("resize", resized);
   document.addEventListener("pointerdown", away, true);
   document.addEventListener("scroll", scrolled, true);
   from.setAttribute("aria-expanded", "true");
@@ -2327,6 +2381,7 @@ function theRowsMenuIsShut(held, restore = false) {
   open.from.setAttribute("aria-expanded", "false");
   document.removeEventListener("pointerdown", open.away, true);
   document.removeEventListener("scroll", open.scrolled, true);
+  window.removeEventListener("resize", open.resized);
   if (restore) theFocusMovesTo(open.from, { preventScroll: true });
 }
 

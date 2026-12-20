@@ -1324,6 +1324,7 @@ impl<R: LendsWhatTheRunHolds> WhatServersPublishes for &WhatTheDesktopPublishes<
                         &condition,
                         &the_server_row,
                         Verbatim::new(named),
+                        says.it_retries,
                     );
                     raised = Ok(condition);
                 });

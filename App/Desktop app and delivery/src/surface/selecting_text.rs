@@ -67,6 +67,7 @@ fn only_copyable_text_and_the_three_copy_boxes_are_selectable_on_the_page() {
     fs::write(folder.join("index.html"), page).unwrap();
     let dumped = folder.join("dump.html");
     let errors = folder.join("errors.txt");
+    let _browser = crate::surface::one_browser_at_a_time();
     let mut child = std::process::Command::new(chrome)
         .args([
             "--headless",

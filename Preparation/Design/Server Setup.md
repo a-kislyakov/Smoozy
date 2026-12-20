@@ -181,6 +181,8 @@ That is the difference between a fact and a permanent hedge, and the third line 
 
 **A removal asked for while a setup runs waits its turn** — the box is shown at the press as always, and *Remove anyway* adds *Remove Blender 5.2.2* to the running card's *Queued* list (§ Asking for more while a setup runs). Its row stays in the table until the removal has run. *Added 2026-10-27, the nineteenth notes, note 2. No auditor has seen it.*
 
+**The box is of the last *Remove* pressed on the server in view.** Going to another server or tab, opening another box or pressing *Remove* again drops a box still on its way, so it never opens late or over another server. **Where the server has the same version twice, the box shows the folder under its heading.** *(Added 2026-12-19, from the workflow review (`Audits/Build/Smoozy-workflow-review.md`), item 25. No auditor has seen it.)*
+
 **Where no job uses that Blender, the box's button reads *Remove*, not *Remove anyway*** — there is nothing to go ahead in spite of. *(Added 2026-11-11, the four questions, scout 1.17's second half. No auditor has seen it.)*
 
 **Where the build is in a folder Smoozy did not install it in, the box offers no *Remove***: it says *Not installed by Smoozy, so it can't be removed here.* in the button's place, as it does for a build the system's package manager holds. *(Added 2026-11-12, the four questions, scout 1.17's first half: the box offered* Remove anyway *and the press answered that the act was not available. The build runner's ruling. No auditor has seen it.)*
@@ -429,3 +431,14 @@ Both are asked in the busy box's shape, with no job lines.
 ## The Telegram token is read at the press — 2026-11-23
 
 **Smoozy reads the saved Telegram token from the computer's keychain when the user presses what starts a setup carrying Telegram reporting** — *Add* with a setup ticked, once its connection is made; *Set up* and *Set up again*; *Install Telegram reporting* — and not when the setup reaches *Install Telegram reporting* minutes later. So where macOS asks whether Smoozy may use the token, it asks while the user is at the screen, and the setup goes on meanwhile; the Telegram row waits for the answer only if it is reached first. **Smoozy waits up to two minutes for that answer** and holds the token only until that setup's Telegram row uses it or the setup ends, however it ends. **Where the read fails or nobody answers, the setup still finishes** and the row fails with the sentence it has always had — on a Mac, *Could not read the saved Telegram token. If macOS asks to allow Smoozy, allow it, then try again.* No new words. *The Creator's round 5 note 1 on the 0.4.0 test copy: "Telegram reporting never installs on the first try when I add a server with both checkboxes"; the macOS box came up minutes into setup, with nobody there to answer it in the five seconds Smoozy waited. The Creator's ruling 1 of 2026-11-22; Design conforming to the [architecture](../Architecture/Server%20Setup.md) G2c under Rule 10. Not drawn. No auditor has seen it.*
+
+## Steady and roomy — 2026-12-16
+
+What the UI audit of 2026-12-16 asked of this tab. The Creator asked for every finding fixed, with room around everything and nothing moving when a value, a press or a state changes. Pictures: `Audits/Build/UI audit, 2026-12-16 — pictures/`.
+
+- **A long line of server output is cut with … at every width**, as it already was at 1280. Under the steps, at the narrowest step, the window is the card's width and never wider; one long line had made the steps list 1,213 pixels wide at 740.
+- ***Install* beside *Telegram reporting not installed* stands at least 8 pixels from the words**, as any control after words in the list does. It sat 3 pixels away.
+- **The step under way carries its turning mark straight after the step's name**, before its words and figure: *Install the GPU driver* ◌ *212 of 418 MB*. After the figure, it drifted as the digits grew.
+- **Every turning mark is 10 pixels**, on a control or on a line, so a mark does not change size between states.
+
+*Creator-stated, 2026-12-16, from the UI audit. Claude Opus 5.5, builder. No auditor has seen it.*

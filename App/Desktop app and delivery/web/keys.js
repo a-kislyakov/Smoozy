@@ -43,7 +43,7 @@
 // **P9 and P10: nothing here polls and nothing here ticks.** The list is asked
 // for when the user arrives and after an act, and at no other moment.
 
-import { anAllServersSection, theHalvesAreDrawnInto } from "./the-sections.js";
+import { anAllServersSection, theHalvesAreDrawnInto, theRowMenuPlace, thePlusMenuPlace } from "./the-sections.js";
 import { whenTold } from "./event-route.js";
 import { theFailureShape, EXPANDED } from "./the-failure-shape.js";
 import { theMarkOnAControl, theMarkComesOffAControl } from "./the-underway-shape.js";
@@ -164,10 +164,9 @@ function theKeyMenuIsOpened(view, plus) {
     panel.appendChild(item);
   }
   document.body.appendChild(panel);
-  const anchor = plus.getBoundingClientRect();
-  const room = panel.getBoundingClientRect();
-  const left = Math.max(8, Math.min(Math.round(anchor.left), window.innerWidth - room.width - 8));
-  const top = Math.max(8, Math.min(Math.round(anchor.bottom + 4), window.innerHeight - room.height - 8));
+  // **Under the +, or over it where only that fits** (UI review of
+  // 2026-12-17, D-1: near the window's foot it opened over its own +).
+  const { left, top } = thePlusMenuPlace(plus.getBoundingClientRect(), panel.getBoundingClientRect());
   panel.style.setProperty("--svctx-x", `${left}px`);
   panel.style.setProperty("--svctx-y", `${top}px`);
   const away = (press) => {
@@ -885,11 +884,21 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   summary.setAttribute("aria-describedby", label.id);
   summary.title = said.moreKeyActions || "";
   summary.textContent = "⋯";
+  summary.setAttribute("aria-haspopup", "menu");
+  summary.setAttribute("aria-expanded", "false");
+  // **A server's ⋯ menu, drawn and worked the same** (UI review of
+  // 2026-12-17, C-2 and F-1): the app's menu panel, flat rows and a rule before
+  // Delete; the focus starts on the first item, the arrows move it, and Tab,
+  // Escape or the focus going elsewhere closes the menu. Tab and Escape hand
+  // the focus back to the ⋯, so it never lands on a control under the menu.
   const actions = document.createElement("div");
-  actions.className = "ky-tile-menu";
+  actions.className = "ky-tile-menu ctx";
+  actions.setAttribute("role", "menu");
   more.appendChild(summary);
   more.appendChild(actions);
+  const items = () => Array.from(actions.querySelectorAll("button")).filter((one) => !one.hidden && !one.disabled);
   more.addEventListener("toggle", () => {
+    summary.setAttribute("aria-expanded", String(more.open));
     if (!more.open) return;
     if (currentView?.list) {
       for (const other of currentView.list.querySelectorAll(".ky-more[open]")) {
@@ -897,13 +906,29 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
       }
     }
     theKeyRowMenuIsPlaced(summary, actions);
+    const first = items()[0];
+    if (first) theFocusMovesTo(first);
   });
   more.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !more.open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    more.open = false;
-    theFocusMovesTo(summary);
+    if (!more.open) return;
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+      more.open = false;
+      theFocusMovesTo(summary);
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const all = items();
+      if (!all.length) return;
+      const at = all.indexOf(document.activeElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? all.length - 1
+        : (at + (event.key === "ArrowUp" ? -1 : 1) + all.length) % all.length;
+      theFocusMovesTo(all[next]);
+    }
+  });
+  more.addEventListener("focusout", (event) => {
+    if (more.open && event.relatedTarget && !more.contains(event.relatedTarget)) more.open = false;
   });
   actions.addEventListener("click", (event) => {
     if (!event.target.closest("button")) return;
@@ -913,7 +938,6 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
 
   const detail = document.createElement("button");
   detail.type = "button";
-  detail.className = "mini";
   detail.textContent = said.keyDetails || "";
   detail.addEventListener("click", () => {
     const box = screen.boxes.details;
@@ -923,11 +947,13 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
     theBoxIsOpened(box);
   });
   actions.appendChild(detail);
-  if (clearRemembered) actions.appendChild(clearRemembered);
+  if (clearRemembered) {
+    clearRemembered.className = "";
+    actions.appendChild(clearRemembered);
+  }
 
   const replacement = document.createElement("button");
   replacement.type = "button";
-  replacement.className = "mini";
   replacement.hidden = true;
   replacement.textContent = said.chooseAReplacement || "";
   replacement.addEventListener("click", () => {
@@ -939,7 +965,15 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   replacementNote.textContent = said.whatAReplacementCosts || "";
   actions.appendChild(replacementNote);
   actions.appendChild(replacement);
+  actions.appendChild(document.createElement("hr"));
+  // Delete in the menu's red, as a server's Remove.
+  away.className = away.classList.contains("danger") ? "dg ky-go" : "ky-go";
   actions.appendChild(away);
+  for (const item of [detail, clearRemembered, replacement, away]) {
+    if (!item) continue;
+    item.setAttribute("role", "menuitem");
+    item.tabIndex = -1;
+  }
 
   const copyLabel = document.createElement("span");
   copyLabel.id = `ssh-key-copy-${at}`;
@@ -1036,14 +1070,8 @@ function theKeyRowMenuIsPlaced(summary, actions) {
   const anchor = summary.getBoundingClientRect();
   const room = actions.getBoundingClientRect();
   if (!room.width && !room.height) return;
-  const margin = 8;
-  const width = typeof window !== "undefined" ? window.innerWidth : 1180;
-  const height = typeof window !== "undefined" ? window.innerHeight : 720;
-  const wantedX = anchor.left - room.width - 4;
-  const left = Math.max(margin, Math.min(Math.round(wantedX), width - room.width - margin));
-  const fitsBelow = anchor.top + room.height + margin <= height;
-  const wantedY = fitsBelow ? anchor.top : anchor.bottom - room.height;
-  const top = Math.max(margin, Math.min(Math.round(wantedY), height - room.height - margin));
+  // The rule a server's ⋯ menu follows (`web/the-sections.js`).
+  const { left, top } = theRowMenuPlace(anchor, room);
   actions.style.setProperty("--ky-menu-x", `${left}px`);
   actions.style.setProperty("--ky-menu-y", `${top}px`);
 }
@@ -1052,7 +1080,10 @@ function theOpenKeyRowMenusAreClosed(scrolledTarget = null) {
   if (!currentView?.embedded) return;
   for (const menu of currentView.list.querySelectorAll(".ky-more[open]")) {
     if (scrolledTarget && scrolledTarget !== document && !scrolledTarget.contains?.(menu)) continue;
+    const held = menu.contains(document.activeElement);
     menu.open = false;
+    // The focus inside a menu that closes goes back to its ⋯.
+    if (held) theFocusMovesTo(menu.querySelector("summary"), { preventScroll: true });
   }
 }
 
@@ -1073,7 +1104,11 @@ document.addEventListener("keydown", (press) => {
 });
 document.addEventListener("scroll", (event) => theOpenKeyRowMenusAreClosed(event.target), true);
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("resize", () => theOpenKeyRowMenusAreClosed());
+  window.addEventListener("resize", () => {
+    // **The + menu too**, as a server's menu closes (UI review of 2026-12-17, W-2).
+    if (currentView?.menu) theKeyMenuIsClosed(currentView, true);
+    theOpenKeyRowMenusAreClosed();
+  });
 }
 
 // **The drawing's own badge.** The colour arrived as a value and is one of the
@@ -1296,14 +1331,22 @@ function theBoxesAreBuilt(host, embedded) {
     details.close.className = "btn";
     details.close.type = "button";
     details.close.addEventListener("click", () => { details.root.hidden = true; });
+    // **Close at the right, where every box ends** (UI review of 2026-12-17,
+    // C-4: it sat alone at the left).
     const foot = document.createElement("div");
-    foot.className = "mrow";
+    foot.className = "mact";
     foot.appendChild(details.close);
     details.box.appendChild(details.body);
     details.box.appendChild(foot);
     boxes.details = details;
   }
-  for (const box of Object.values(boxes)) host.appendChild(box.root);
+  for (const box of Object.values(boxes)) {
+    // **On All servers a key's box covers the window as a server's does**,
+    // centred on it and hanging from the same top (UI review of 2026-12-17,
+    // C-3: New key shaded only the pane and sat 107 pixels off Add a server).
+    if (embedded) box.root.classList.add("over-window");
+    host.appendChild(box.root);
+  }
   return boxes;
 }
 

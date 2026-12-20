@@ -215,9 +215,9 @@ window.addEventListener('load', ()=>{
     check(pausedTag && !pausedTag.closest('[hidden]') && pausedTag.textContent==='Paused','paused heading tag');
     check(playBtn && !playBtn.closest('[hidden]') && playBtn.getAttribute('aria-label')==='Resume queue','play button');
     check(pauseBtn && pauseBtn.hidden,'pause button hidden while paused');
-    check(railPause && !railPause.hidden,'rail pause icon');
+    check(railPause && !railPause.hidden && railPause.querySelector('svg') && railPause.getAttribute('aria-label')==='Queue paused','rail pause icon');
     go('q');
-    check(pausedTag.hidden && playBtn.hidden && !pauseBtn.hidden && railPause.hidden,'paused state leaked');
+    check(pausedTag.hidden && playBtn.hidden && !pauseBtn.hidden && !railPause.querySelector('svg') && !railPause.hasAttribute('aria-label'),'paused state leaked');
     go('tg-pause');
     check(!document.querySelector('[data-tgd="tg-pause"]').hidden,'the /pause exchange');
     check(Array.from(document.querySelectorAll('#tgcmds .tg-cmd b')).map(b=>b.textContent).join(' ')==='/status /frame /reporting /stop /pause /resume','the command list');

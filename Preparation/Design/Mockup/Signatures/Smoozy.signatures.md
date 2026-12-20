@@ -383,3 +383,29 @@ The mockup had no companion signatures file before this one. It is a document un
 2026-12-06 — Gemini 4 Neon (Antigravity) — Drew unusable key lines in Option B shape: failure reason in column 3 in place of the short fingerprint, Locate… in the button column; mirrored CSS in `web/the-drawing.css`. No state added or removed. No auditor has seen it.
 
 2026-12-06 — Gemini 4 Neon (Antigravity) — Updated the sample download error lines and the What's new link in `Smoozy.html` from `a-kislyakov/Smoozy-releases` to `a-kislyakov/Smoozy` for the one-repo transition. No state added or removed. No auditor has seen it.
+
+2026-12-16 — GPT-6 (Codex), builder — The sidebar’s one status slot, progress ring, neutral square and visible away squares; Creator choice A.
+
+2026-12-16 — GPT-6 (Codex), builder — Updated Files, Transfers and History to match the 2026-12-16 layout decisions.
+
+2026-12-16 — GPT-6 (Codex), builder — Matched the narrow Transfers count column and the finished row's count width to the design.
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — Render settings, the dependency check, Set up and a server's page head made steady and roomy (UI audit); one turning mark size.
+
+2026-12-17 — GPT-6 (Codex) — Drew the layout corrections from the UI audit.
+
+2026-12-17 — GPT-6 (Codex) — Matched the estimate, link and report box corrections.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — Drew the All servers, keys and server boxes fixes of the UI review.
+
+2026-12-17 — GPT-6 (Codex) — Drew the steady Connect group, empty heading, narrow History rows and Files toolbar.
+
+2026-12-17 — GPT-6 (Codex) — Kept the title and count spacing the same in Queue and History.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — Drew the Transfers, dependency check and Settings fixes of the UI review, batch C.
+
+2026-12-18 — GPT-6 (Codex), builder — Centred the visible connection and transfer toggle contents.
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+
+2026-12-20 — Claude Opus 5.5 (Claude Code) — Render in Render settings keeps its width in a wider face (Linux), held by its own longest label.

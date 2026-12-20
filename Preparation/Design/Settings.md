@@ -6,7 +6,7 @@
 
 ## Where it sits
 
-**A screen at the bottom of the rail, below Keys.** It is also reached from the menu bar, which the [whole-app Design](Whole%20app.md) settles, because that is where a desktop user reaches for it.
+**Settings sits at the bottom of the sidebar on every platform.** On macOS, *Smoozy → Settings…* also opens it. On Linux, Ctrl+, still opens it. The [Windows and Linux menu](Whole%20app.md#the-menu-bar) omits this duplicate entry.
 
 **Connections.** It holds pieces belonging to four specs: the search folders from [Dependency Upload & Remap](../Specs/Dependency%20Upload%20&%20Remap.md), where downloads land from [Download](../Specs/Download.md), the speed caps, the keep-awake switch, the notification switches and the appearance from [Whole app](../Specs/Whole%20app.md), and the switch and bot from [Telegram](../Specs/Telegram.md). The [Transfers](Transfers.md) screen links here for the caps. The [Dependency Upload & Remap](Dependency%20Upload%20&%20Remap.md) panel does not link here at all: a folder is added there without leaving the check, and the list it joins is this one.
 
@@ -31,6 +31,8 @@
 **A cap takes effect on transfers already running, and the screen does not have to say so.** A change is picked up by everything in flight rather than only by the next transfer to start, so nothing on this section warns the user that a new cap waits. Label: **settled at Architecture** (2026-08-23).
 
 **On screen the word is *limit*, never *cap*, here and on Transfers**: *Upload limit*, *Download limit*, *no limit* in an empty field, *Each limit is the total across all servers.*, and Transfers' line *no speed limit · Settings* or *Upload limit 5 MB/s · no download limit*. The section is already *Speed limits*; a second word for the same setting made the user ask whether they were two. *Added 2026-11-11, the four questions, batch 2 (scout 3.36; Claude Opus 5.5). Shortened 2026-12-03, Creator-stated. No auditor has seen the change.*
+
+**A limit that cannot be taken says which one and how to write it**, and the saved limit stays: *Use a decimal point for the upload limit, for example 1.5 MB/s.* for `1,5`; *Use up to 6 decimal places for the upload limit, for example 1.5 MB/s.* for more; *Enter an upload limit above 0 MB/s, or leave empty for no limit.* for anything else. The download limit's read the same. *(Added 2026-12-19, from the workflow review (`Audits/Build/Smoozy-workflow-review.md`), item 30. No auditor has seen it.)*
 
 **Where the settings could not be read, the caps' frame is not drawn**: an empty frame read as a stray line (E-06). *Added 2026-11-11, the UI at every size, third builder (Claude Opus 5.5, `Audits/Build/The UI at every size/The fixes — what landed.md`). No auditor has seen it.*
 
@@ -182,3 +184,19 @@ What the UI consistency check of 2026-11-13 asked of this screen. The Creator as
 
 
 **Telegram setup, batch 1, 2026-11-14.** Only Start in a private chat completes the waiting step. A conflict returns to the paste with the replacement-token instruction above, and no further messages are read until another check. No auditor has seen this correction.
+
+## Layout corrections from the 2026-12-16 UI audit
+
+The section list keeps each name to one line. At narrow widths a name that does not fit ends in an ellipsis and reads in full on hover. The connected Telegram chat name uses the normal font.
+
+## Names, switches and the walkthrough, 2026-12-17
+
+**The section list is as wide as its longest name in bold**, never narrower than before: 214 pixels, or 156 at the narrow steps. No name is cut, and choosing one moves nothing. This replaces the ellipsis and the hover in *Layout corrections from the 2026-12-16 UI audit*.
+
+**A switch that is off is a clear grey track**, as in [Whole app](Whole%20app.md#one-screen-one-rule-2026-12-17).
+
+***A picture every [10] minutes*** keeps the field 6 pixels from its words on both sides, as Render Settings does.
+
+**The Telegram walkthrough stays open** when the user goes to another screen, and on return the focus is back in it.
+
+*Creator-stated, 2026-12-17, from the UI review (O6, P2, B4, F4). Claude Opus 5.5 (Claude Code), builder. No auditor has seen it.*

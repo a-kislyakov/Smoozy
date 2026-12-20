@@ -22343,7 +22343,7 @@ mod unix {
             );
             assert_eq!(
                 said[1],
-                "Server A\nkitchen.blend\nFinished. 1 of 2 scenes, 2 frames, 2 of 3 files written."
+                "Server A\nkitchen.blend\n1 of 2 scenes finished. 2 frames, 2 of 3 files written."
             );
         }
 

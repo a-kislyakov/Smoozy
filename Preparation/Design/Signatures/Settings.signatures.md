@@ -78,3 +78,10 @@
 
 2026-12-04 — GPT-6 (Codex), builder — Mac test-copy notes 3–5. Inset copy buttons for Telegram values, fixed reporting switch position, and left-aligned Restore all.
 2026-12-05 — GPT-6 (Codex), builder — Put Telegram copy feedback in its heading row so the settings stay in place.
+
+2026-12-17 — GPT-6 (Codex) — Recorded the layout corrections from the UI audit.
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *Names, switches and the walkthrough, 2026-12-17* (UI review, batch C).
+
+2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
+2026-12-20 — GPT-6 (Codex) — Clarified where Settings opens on each platform.

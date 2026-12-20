@@ -122,7 +122,7 @@ The five:
 
 ## Connected and needing a new key at once
 
-**The server pane’s heading repeats the row’s control, beside the address, above Files and Set up.** It uses the same command and availability: *Connect* disconnected; the control’s spinner during an initial attempt; *Connected* with the disconnect action; *Reconnecting…* through repair with disconnect available to stop attempts; *Connect and set up* for a remembered setup; unavailable *Connect* for a missing key, with its explanation. A restart reads *Restarting* as on the row. Failed connections say why beside the control and offer the same retry; pending actions cannot be started twice. Missing SSH tools withdraw connection exactly as on All servers. Selecting the server only opens its pane. **While the pointer is on *Connected* or *Reconnecting…*, or the control has focus, it reads *Disconnect***, the act a press takes, on the row and in the heading alike. *Added 2026-11-11, the four questions, scout 1.10: the label showed a state, and a press did the opposite with nothing said first. No auditor has seen it.* **The control keeps one width as its label changes**, as wide as the longer of its two labels *(and in the heading one width in every state, connecting included, since 2026-11-13, UI consistency, finding 22)*, so nothing beside it moves. **And *Disconnect* is red**, its text, border and dot, the red the Queue's *Stop* takes: the colour of an act that stops something. *Added 2026-11-13, the Creator's notes on the test copy of 2026-11-12, note 7: "the connect button changes width when you hover over it and it becomes Disconnect … maybe we should also have Disconnect on hover be a different color to better indicate the change a click will make." Claude Opus 5.5. Drawn as `pane-disconnect`. No auditor has seen it.*
+**The server pane’s heading repeats the row’s control, beside the address, above Files and Set up.** It uses the same command and availability: *Connect* disconnected; the control’s spinner during an initial attempt; *Connected* with the disconnect action; *Reconnecting…* through repair with disconnect available to stop attempts; *Connect and set up* for a remembered setup; unavailable *Connect* for a missing key, with its explanation. A restart reads *Restarting* as on the row. Failed connections say why beside the control and offer the same retry; pending actions cannot be started twice. Missing SSH tools withdraw connection exactly as on All servers. Selecting the server only opens its pane. **While the pointer is on *Connected* or *Reconnecting…*, or the control has focus, it reads *Disconnect***, the act a press takes, on the row and in the heading alike. *Added 2026-11-11, the four questions, scout 1.10: the label showed a state, and a press did the opposite with nothing said first. No auditor has seen it.* **The control keeps one width as its label changes**, set by the action column at each window size *(and in the heading one width in every state, connecting included, since 2026-11-13, UI consistency, finding 22)*, so nothing beside it moves. **And *Disconnect* is red**, its text, border and dot, the red the Queue's *Stop* takes: the colour of an act that stops something. *Added 2026-11-13, the Creator's notes on the test copy of 2026-11-12, note 7: "the connect button changes width when you hover over it and it becomes Disconnect … maybe we should also have Disconnect on hover be a different color to better indicate the change a click will make." Claude Opus 5.5. Drawn as `pane-disconnect`. No auditor has seen it.*
 
 **Right-clicking a rail server opens that server’s All servers menu beside its rail row.** Shift+F10 or the Menu key on the focused row opens it too; arrows move between available items, Enter chooses, Escape or clicking outside closes and returns focus to that row. It reuses all five menu shapes, slot order, disabled items and actions, including Rename. It belongs to the clicked server even if another pane is open. State changes refresh it; removing its server closes it. A right-click opens no connection and changes no selected pane. Menu actions have the same confirmations and unavailable reasons as All servers.
 
@@ -330,3 +330,37 @@ Creator-stated, 2026-12-06, agreed in chat with the build runner, with the sketc
 **No servers yet** takes the shape both empty sections share: a grey sentence starting where row names start, kept to a comfortable line length, nothing centred, no buttons of its own. *No servers yet. You rent the server from your provider:* then the five steps under *No servers yet*.
 
 **Narrow windows.** The third column gives way first: from the second step (1020) down, or where the lists are 806 pixels or narrower, it narrows and the name and work columns take the room. It never hides, because a key's copy control is in it. At the fourth step (780) the button column narrows from 150 to 138 pixels, what *Connect and set up* needs. After that, text wraps; nothing is cut and nothing overlaps, down to the 740 minimum.
+
+## A server's page head, 2026-12-16
+
+**The connect control keeps the head's first line.** A long server name or address gives way with …, reading whole on hover; the address gives way faster than the name. With *Render box A with a much longer name than anyone expects* and a long host name at 1280, *Connected* dropped alone onto a second line and left an empty band over Files and Set up. Until then both wrapped onto further lines.
+
+*Creator-stated, 2026-12-16, from the UI audit (`Audits/Build/UI audit, 2026-12-16 — pictures/b05-server-header-wraps.png`). Claude Opus 5.5, builder. No auditor has seen it.*
+
+## Layout corrections from the 2026-12-16 UI audit
+
+All servers keeps the main line of each row on one line. Long names, work text and GPU names end in an ellipsis and read in full on hover. Last seen stays together in the normal font. The Connect button and its dot keep their places as the label changes.
+
+Add and Edit cover the window, including the sidebar, and open in the centre. The sidebar cannot be used while either box is open. Field hints and the name in the Edit title use the normal font. The colour note appears only when the chosen colour is already used and the buttons below it stay in place.
+
+## All servers, keys and server boxes consistent, 2026-12-17
+
+Creator-stated, from the UI review of 2026-12-17 (`Audits/Build/UI review, 2026-12-17 — Astra/`): what is on screen together looks alike. Where this section and an earlier one on this page disagree, this section wins. No auditor has seen it.
+
+**One action button in the button column.** *Connect*, *Add server* and *Locate…* share their width, height, type size, weight and idle colour. The ring and visible label are centred together, in line with the centred words of *Add server* and *Locate…*. The button keeps its position, width and height in every state, including hover and focus. The ring can move as the length of the label changes. This holds on All servers and on a server’s page. *Build runner ruling, 2026-12-18.*
+
+**A server's page uses the list's button**: the same width (150 pixels, 138 at the narrowest step) in every state, and the same look. The name and address beside it never move when the connection changes. This replaces the label-sized heading button of the 0.4.0 rough notes.
+
+**Disconnect shows while the pointer is over the button or the focus is on it**, either one.
+
+**An offline row: the GPUs get the room first.** *last seen* and its time follow after a spaced middle dot where both fit, and go under the GPUs where not. Where that line is still too short, the time goes under *last seen*. Nothing in the date is cut. With *2 × RTX 4090* and *last seen Nov 17, 11:13*, at 740 the date takes the second line; at 781 the time takes a third.
+
+**A server's ⋯ menu and a key's ⋯ menu are one menu**: the app's menu panel, flat rows, a rule before *Remove* or *Delete* in red. Each opens 4 pixels left of its ⋯, level with its top, or level with its bottom where the window has no room below. The focus starts on the first item and the arrows move it. Tab or Escape closes the menu and puts the focus back on the ⋯. A resized window closes it the same way.
+
+**Every box on All servers covers the window**, sidebar included, and hangs from one fixed top: Add a server, Edit, the removal and update boxes, and the SSH keys boxes. The top is the one every box uses (a tenth of the window's height), coming up to 24 pixels in a window too short for Add a server under it. A warning that comes while the user types moves nothing above it; the box grows downward. In Add and Edit, **Cancel and Add stay in view while the fields scroll**. This replaces *open in the centre* from 2026-12-16.
+
+**In Add a server, *Colour* sits level with the swatches**, not with the room kept for the note under them. **The key list stops 8 pixels above the box's foot.**
+
+**Edit's *Choose…* for the fallback folder is the small button** every folder field uses, as in Settings and Report a problem.
+
+*Claude Opus 5.5 (Claude Code), builder. No auditor has seen it.*

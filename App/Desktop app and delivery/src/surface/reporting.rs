@@ -2670,6 +2670,7 @@ mod tests {
         for width in [1280, 720] {
             let dumped = folder.join(format!("dumped-{width}.html"));
             let browser_errors = folder.join(format!("chrome-errors-{width}.txt"));
+            let _browser = crate::surface::one_browser_at_a_time();
             let mut running = std::process::Command::new(&chrome)
                 .args([
                     "--headless",

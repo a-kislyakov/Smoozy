@@ -37,21 +37,12 @@
   background: none;
 }
 
-/* A file's open menu sits under its row, over the rows below, so opening it
-   moves nothing (UI consistency, finding 6). */
-.tf { position: relative; }
-.tf > .ctx.transfers-ctx {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 5;
-}
-
-/* The one right-click menu, `§ Stopping one file`, placed under the row it
-   belongs to rather than at a position a style would have to carry. */
+/* A file's menu floats at the pointer while staying with its row on refresh. */
 .ctx.transfers-ctx {
-  margin: 2px 0 4px 14px;
-  width: max-content;
+  position: fixed;
+  top: var(--transfer-menu-y, 0);
+  left: var(--transfer-menu-x, 0);
+  z-index: 30;
 }
 
 /* The line an act answers on. */
@@ -101,16 +92,8 @@
 .rqstarted { font-size: var(--t-xs); color: var(--ink3); white-space: nowrap; }
 .reqgroup { padding: 12px var(--gutter) 5px; margin: 0; font-size: var(--t-sm); color: var(--ink3); font-weight: 550; }
 
-/* **A file's path is cut at its start, its end kept** — the frame number and
-   the extension that tell rows apart — and reads whole on hover (the UI at
-   every size, C-19). The line runs right to left so its ellipsis falls at the
-   start; the path itself is one left-to-right value inside it
-   (`web/the-value-drawn.js`), so its characters keep their order. */
-.tf > .tn { direction: rtl; text-align: left; }
-
-/* The server filter is no wider than a long name needs to be read; the name
-   is cut short in the closed control (C-19). */
-#tfilter { max-width: 16em; text-overflow: ellipsis; }
+/* The server filter's width is the drawing's `.w-tfilter` (UI review of
+   2026-12-17, M3); a long name is cut short in the closed control (C-19). */
 
 /* A file's figure in the last column, with the bar column's whole width left
    to the bar (C-17). */
@@ -130,13 +113,13 @@
 .transfers-failure { margin: 14px var(--gutter); }
 
 /* On a very wide window the list stops at a readable width, so a name, its
-   figures and its controls stay near each other (C-26). */
-#tscroll > .req, #tscroll > .reqgroup, #tscroll > .reqfold { max-width: 1400px; }
+   figures and its controls stay near each other (C-26); the width is the one
+   the header and All servers' rows stop at (UI review of 2026-12-17, W4). */
+#tscroll > .req, #tscroll > .reqgroup, #tscroll > .reqfold { max-width: var(--content-max); }
 
 .transfer-link-notice:empty { margin: 0; }
 
 /* Both labels size the same cell so expanding the file list holds the header in place. */
-.transfer-files-toggle { display: inline-grid; white-space: nowrap; }
 .transfer-files-toggle > span { grid-area: 1 / 1; }
 .transfer-files-toggle[aria-expanded="true"] > .transfer-show-files,
 .transfer-files-toggle[aria-expanded="false"] > .transfer-hide-files { visibility: hidden; }

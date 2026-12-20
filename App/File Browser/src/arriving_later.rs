@@ -64,8 +64,9 @@
 //!   until 2026-09-04 a clause counted as built when its section was in
 //!   [`THE_SECTIONS_BUILT_HERE`], which is a tautology for a built section and
 //!   would have passed with a working file deleted whole.
-//! - L12a and H4a are kept in the desktop's Files surface. The same test
-//!   verifies their citations in that surface.
+//! - L12a and L22a are kept in the desktop's Files surface. The same test
+//!   verifies their citations in that surface. A clause the plan marks
+//!   *Retired* (H4a, 2026-12-20) owes no code and is not counted.
 //! - **Every trait this crate declares is implemented somewhere in the
 //!   application outside test code**, and it is real work: a reading added here
 //!   and left unwired fails it, and so does a wiring taken out next door.
@@ -183,7 +184,12 @@ mod tests {
                 && marker
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '-');
-            if looks_like_a_marker {
+            // A clause the plan has retired promises nothing, so no code owes it.
+            let retired = rest[marker.len()..]
+                .trim_start_matches('.')
+                .trim_start()
+                .starts_with("Retired");
+            if looks_like_a_marker && !retired {
                 out.push((top.to_string(), marker.to_string()));
             }
         }
@@ -378,7 +384,7 @@ mod tests {
             .collect();
         let named = the_clauses_working_code_names();
         let desktop_files = include_str!("../../Desktop app and delivery/src/surface/files.rs");
-        let desktop_clauses = ["L12a", "L22a", "H4a"];
+        let desktop_clauses = ["L12a", "L22a"];
         for marker in desktop_clauses {
             let citation = format!("`File Browser` {marker}");
             assert!(
@@ -464,9 +470,11 @@ mod tests {
         // with the desktop's free-space and upload menu clauses; 156 from
         // 2026-11-29, when §1.6 gained L22a for the folder filter (want 10);
         // 157 from 2026-11-30, when §3.2 gained U4a for the *may not fit*
-        // warning (wants 7 and 8). A change to the plan that adds a clause
-        // fails here, which is what sends whoever made it to the list above.
-        assert_eq!(the_clauses_the_plan_defines().len(), 157);
+        // warning (wants 7 and 8); 156 from 2026-12-20, when H4a was retired
+        // with the Windows menu's upload items. A change to the plan that adds
+        // a clause fails here, which is what sends whoever made it to the list
+        // above.
+        assert_eq!(the_clauses_the_plan_defines().len(), 156);
     }
 
     #[test]

@@ -98,3 +98,9 @@
 2026-11-23 — Claude Opus 5.5, builder — round 5 notes 3, 4 and 6 on the 0.4.0 test copy: a linked file not on the server is not read and says *Read after upload.*; the header names the file read on the server; *Upload* waits for a running check; Files' press opens a finished check with when it ran and whether the server changed since; at most a few lines above the rows, the rest in a folded *Notes* group, one line per kind.
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: *Sending them up*, the *may not fit* warning (`chk-space`) and full-disk row wording.
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: tabs up to 320 pixels so a name reads whole, the search count holds its width, an uploading row keeps its height, the panel scrolls as one when short (UI audit).
+
+2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *Two files of one name, 2026-12-17* (UI review, batch C).
+
+2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.

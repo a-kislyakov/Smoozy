@@ -259,3 +259,11 @@
 [data-panel="chk"] .rows .row [role="status"]:empty {
   margin: 0;
 }
+
+/* **A count that ticks holds the width of its whole** (UI audit, 2026-12-16):
+   the whole is laid unseen under the count, both in even-width digits, and the
+   count sits at its right edge, so *Stop* and the words after it stay still
+   (`theCountHoldsItsWidth`). */
+.ckcount { display: inline-grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.ckcount > * { grid-area: 1 / 1; }
+.ckcount > .ckroom { visibility: hidden; }

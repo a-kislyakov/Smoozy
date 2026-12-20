@@ -209,3 +209,5 @@
 2026-11-30 — Gemini 4 Neon at high (agy) — want 9 revision: R15 and R13b reply resolution.
 
 2026-12-01 — Claude Opus 5.5, the build runner building directly, outside any round — R10: *A paused queue in the Status reply* (note 4 on the 2026-12-01 Mac test copy).
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.

@@ -141,3 +141,7 @@
 2026-11-23 — Claude Opus 5.5, builder — round 5 note 1: the Telegram token is read at the press.
 
 2026-11-26 — GPT-6.2 Codex, build runner — round 5 note 2: newest eligible Ubuntu server branch for install, replacement and recovery (R1d). No auditor has seen it.
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: long output cut at every width, Install spaced from its words, the step's mark before its figure, one mark size (UI audit).
+
+2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.

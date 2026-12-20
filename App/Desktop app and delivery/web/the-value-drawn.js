@@ -92,13 +92,24 @@ const THE_SEPARATORS = /([/\\])/;
 
 /// **A value, drawn so it reads in the order its bytes run.** Returns the
 /// element; the caller puts it where the value goes.
-export function theValueDrawn(value) {
+export function theValueDrawn(value, breakAtNamePunctuation = false) {
   const whole = document.createElement("bdi");
   whole.dir = "ltr";
   const text = value == null ? "" : String(value);
+  const write = (into, piece) => {
+    const parts = breakAtNamePunctuation ? piece.match(/[^_.-]*[_.-]|[^_.-]+/gu) || [] : [piece];
+    if (parts.length === 1) {
+      into.textContent = piece;
+      return;
+    }
+    for (const [at, part] of parts.entries()) {
+      if (at) into.appendChild(document.createElement("wbr"));
+      into.appendChild(document.createTextNode(part));
+    }
+  };
   const pieces = text.split(THE_SEPARATORS);
   if (pieces.length === 1) {
-    whole.textContent = text;
+    write(whole, text);
     return whole;
   }
   for (const piece of pieces) {
@@ -109,7 +120,7 @@ export function theValueDrawn(value) {
     }
     const segment = document.createElement("bdi");
     segment.dir = "ltr";
-    segment.textContent = piece;
+    write(segment, piece);
     whole.appendChild(segment);
   }
   return whole;
@@ -118,9 +129,9 @@ export function theValueDrawn(value) {
 /// **The same, drawn into an element that already stands**, in place of
 /// whatever it held. An empty value leaves it empty, as `textContent = ""`
 /// did.
-export function theValueIsDrawnInto(holder, value) {
+export function theValueIsDrawnInto(holder, value, breakAtNamePunctuation = false) {
   holder.textContent = "";
   if (value == null || value === "") return holder;
-  holder.appendChild(theValueDrawn(value));
+  holder.appendChild(theValueDrawn(value, breakAtNamePunctuation));
   return holder;
 }

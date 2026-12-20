@@ -38,7 +38,7 @@ Keep `App/`, `Preparation/`, and the root `COPYING` file together: the desktop b
 
 ### Requirements
 
-- **Rust `1.98.0`** via `rustup` (pinned in `App/rust-toolchain.toml`) and **Python 3.9 or newer** (`python3` on macOS/Linux, `python` on Windows).
+- **Rust** (`1.98.0`) via `rustup` (pinned in `App/rust-toolchain.toml`) and **Python 3.9 or newer** (`python3` on macOS/Linux, `python` on Windows).
 - **Node.js and `npm`** if bundling a macOS `.app` or Linux `.deb` with Tauri (`@tauri-apps/cli@2.11.4`).
 - **On Ubuntu or Debian**, the system packages used in `.github/workflows/desktop-build.yml`:
 

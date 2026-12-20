@@ -401,8 +401,13 @@ pub fn a_condition_was_raised_is_told_to_the_operating_system(
     condition: &Identity,
     the_server_row: &Identity,
     the_subjects_own_name: Verbatim,
+    it_retries: bool,
 ) {
-    let what = kinds::what_a_raised_connection_condition_posts(condition);
+    let what = if it_retries {
+        kinds::what_a_raised_connection_condition_posts(condition)
+    } else {
+        kinds::what_a_connection_that_is_not_retried_posts(condition)
+    };
     if !said_once.a_post_is_owed(&what.key) {
         return;
     }
@@ -633,7 +638,8 @@ mod tests {
                 &condition,
                 &server_row,
                 Verbatim::new("Old 4080"),
-            );
+            true,
+        );
         }
         assert_eq!(
             system.posted.lock().expect("nothing poisoned it").len(),
@@ -668,6 +674,7 @@ mod tests {
             &again,
             &server_row,
             Verbatim::new("Old 4080"),
+            true,
         );
         assert_eq!(system.posted.lock().expect("nothing poisoned it").len(), 2);
     }

@@ -162,3 +162,17 @@
 2026-11-30 — Gemini 4 Neon at high (agy) — want 9 revision: heading Pause/Play icon button, tooltips, and inline *Paused*.
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: Camera row under *Submitted with*.
 2026-12-01 — Gemini 4 Neon at high (agy), builder — note 1 on the 2026-12-01 Mac test copy: server heading hover fills full row behind Pause/Play button.
+
+2026-12-16 — GPT-6 (Codex), builder — Gave History room for frame counts and render times.
+
+2026-12-17 — GPT-6 (Codex) — Recorded the layout corrections from the UI audit.
+
+2026-12-17 — GPT-6 (Codex) — Clarified where Blender’s estimate sits when it wraps.
+
+2026-12-17 — GPT-6 (Codex) — Recorded steady focus, equal empty headings and room for History names.
+
+2026-12-17 — GPT-6 (Codex) — Kept the title and count spacing the same in Queue and History.
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+
+2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.

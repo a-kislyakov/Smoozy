@@ -21,7 +21,7 @@ use std::time::SystemTime;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::events::{Event, Posted, Said, Subject, TheOneQueue};
-use crate::menus::{self, Act, Focused, TheSystemsAct, UploadKind, Where};
+use crate::menus::{self, Act, Focused, TheSystemsAct, Where};
 use crate::typography::{Prose, Verbatim};
 use crate::updating::checking::{TheReading, TheStepThatFailed, TheUpdateCheck};
 
@@ -54,13 +54,10 @@ pub struct DrawnItem {
     /// on Windows and Linux catching the keystroke is a key handler in the page,
     /// the shell publishing no route for it there.
     pub press: Option<DrawnPress>,
-    /// **Where the page performs the act itself** — the Edit menu's four, which
+    /// **Where the page performs the act itself** — the Edit submenu commands, which
     /// act on whatever has focus (K7). Absent for every other item, which the
     /// page hands back to the application.
     pub on_whatever_has_focus: Option<&'static str>,
-    /// `File Browser` H4a: where the item opens a picker from the Files view.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub upload_kind: Option<UploadKind>,
 }
 
 /// A combination as the page reads a key press.
@@ -72,7 +69,7 @@ pub struct DrawnPress {
     pub key: &'static str,
 }
 
-/// One menu, as the page draws it.
+/// One group of commands, including shortcuts absent from the compact menu.
 #[derive(serde::Serialize)]
 pub struct DrawnMenu {
     pub id: &'static str,
@@ -94,14 +91,15 @@ pub struct TheMenuBar {
     /// is drawn in the window at all (K1, K9). The mockup's line saying so is
     /// the mockup's own and is not Smoozy's.
     pub drawn_by_the_application: bool,
-    /// **The button's own accessible name**, for the one button the four sit
+    /// **The button's own accessible name**, for the one button the commands sit
     /// behind on Windows and Linux (K10). Prose, like every other word the user
     /// reads.
     pub the_buttons_name: Prose,
     pub menus: Vec<DrawnMenu>,
 }
 
-/// **The four menus, shaped for whichever arrangement this system has.**
+/// All four command groups. The page draws a compact subset on Windows and
+/// Linux, but needs the rest for keyboard shortcuts there.
 ///
 /// H34: a closed response type, no length and no enumeration taken from the
 /// page, and nothing beneath the application-service surface anywhere near it.
@@ -126,13 +124,11 @@ fn the_menu_bar_for(system: &str) -> TheMenuBar {
                 entries: menu
                     .entries
                     .iter()
-                    // **An item this system does not draw leaves the list
-                    // entirely** — `crate::menus::Item::is_drawn_on`, which
-                    // carries the platform rules. It is dropped rather than
-                    // drawn unavailable (K15, K6, `File Browser` H4a).
+                    // Exclude platform-specific commands before the page
+                    // chooses what to draw and what keys to listen for.
                     .filter(|entry| match entry {
                         menus::Entry::ASeparator => true,
-                        menus::Entry::AnItem(item) => item.is_drawn_on(system),
+                        menus::Entry::AnItem(item) => item.is_available_on(system),
                     })
                     .map(|entry| DrawnEntry {
                         item: match entry {
@@ -151,10 +147,6 @@ fn the_menu_bar_for(system: &str) -> TheMenuBar {
                                         alt: combination.alt,
                                         key: combination.key,
                                     }),
-                                    upload_kind: match item.act {
-                                        Act::AnUpload(kind) => Some(kind),
-                                        _ => None,
-                                    },
                                     on_whatever_has_focus: match item.act {
                                         Act::OnWhateverHasFocus(Focused::Undo) => Some("undo"),
                                         Act::OnWhateverHasFocus(Focused::Redo) => Some("redo"),
@@ -228,13 +220,9 @@ pub fn the_item_was_chosen<R: Runtime>(
     let Some(item) = menus::the_item(id) else {
         return TheChoice::ThereIsNoSuchItem;
     };
-    // **An item this system does not draw is an item this system does not
-    // perform.** The page can only name what it was handed, so on the two
-    // systems that draw their own menus there is genuinely no such item — and a
-    // command is reachable without the page's own list, which is why the refusal
-    // is here as well as in the list above. `crate::menus::Item::is_drawn_on`
-    // carries the platform rules (K15, K6, `File Browser` H4a).
-    if !item.is_drawn_on(std::env::consts::OS) {
+    // Apply the same platform restriction as the command list above. A
+    // valid shortcut need not appear in the visible title-bar menu.
+    if !item.is_available_on(std::env::consts::OS) {
         return TheChoice::ThereIsNoSuchItem;
     }
     match item.act {
@@ -248,9 +236,6 @@ pub fn the_item_was_chosen<R: Runtime>(
         // arrive is answered rather than ignored, because silence would be the
         // one outcome nobody could see.
         Act::OnWhateverHasFocus(_) => TheChoice::ItWasCarriedOut,
-        // This act uses the Files page's current destination at the click,
-        // just as its toolbar does. The app menu command owns no such context.
-        Act::AnUpload(_) => TheChoice::ThereIsNoSuchItem,
         Act::AGoing => {
             // ***Check for updates…* is Z26's act reached a second way**: the
             // press goes to the run's one check, which starts it or joins the
@@ -487,7 +472,9 @@ pub fn the_quit_box(transfers: bool, setups: bool) -> Event {
         .saying("cancel", prose(words::CANCEL))
         .saying("quit", prose(words::QUIT));
     if transfers {
-        event = event.saying("transfersStop", prose(words::TRANSFERS_STOP));
+        event = event
+            .saying("transfersStop", prose(words::TRANSFERS_STOP))
+            .saying("transfersAfter", prose(words::ONLY_AUTO_DOWNLOADS_RESUME));
     }
     if setups {
         event = event.saying("setupsStop", prose(words::SETUPS_STOP));
@@ -796,6 +783,8 @@ pub(crate) mod words {
     /// **The quit-confirmation box** (K28; Design *Quitting while transfers or
     /// setups run*). Reuses `TRANSFERS_STOP`, `SETUPS_STOP`, and
     /// `JOBS_KEEP_RENDERING` above.
+    /// What carries on at the next connection (2026-12-18).
+    pub const ONLY_AUTO_DOWNLOADS_RESUME: &str = "Only auto-downloads resume when you reconnect.";
     pub const QUIT_SMOOZY_QUESTION: &str = "Quit Smoozy?";
     pub const CANCEL: &str = "Cancel";
     pub const QUIT: &str = "Quit";
@@ -1056,22 +1045,72 @@ mod tests {
         }
     }
 
+    /// Run the page's actual selection and key handler on both command lists,
+    /// even when the tests run on a Mac. Focus and layout use the browser test.
     #[test]
-    fn the_windows_application_menu_offers_each_upload_picker_before_help() {
-        for system in ["windows", "linux", "macos"] {
-            let bar = the_menu_bar_for(system);
-            let items: Vec<_> = bar.menus[0].entries.iter().filter_map(|entry| entry.item.as_ref()).collect();
-            let uploads: Vec<_> = items.iter().filter_map(|item| item.upload_kind).collect();
-            if system == "windows" {
-                assert_eq!(uploads, [UploadKind::Files, UploadKind::Folders]);
-                let help = items.iter().position(|item| item.id == "smoozy.help").unwrap();
-                assert_eq!(items[help - 2].label.as_str(), Prose::new("Upload files…").as_str());
-                assert_eq!(items[help - 1].label.as_str(), Prose::new("Upload folders…").as_str());
-                assert!(items[help - 2..help].iter().all(|item| item.press.is_none()));
-            } else {
-                assert!(uploads.is_empty(), "{system}");
-            }
+    fn the_compact_menu_keeps_the_shortcuts_for_destinations_in_the_sidebar() {
+        use std::fs;
+        let mac = the_menu_bar_for("macos");
+        assert!(!mac.drawn_by_the_application);
+        for id in ["smoozy.upload-files", "smoozy.upload-folders"] {
+            assert!(menus::the_item(id).is_none());
         }
+        let bars = serde_json::json!({
+            "windows": the_menu_bar_for("windows"),
+            "linux": the_menu_bar_for("linux"),
+        });
+        let folder = crate::scratch_folders::a_folder(format!("smoozy-compact-menu-{}", std::process::id()));
+        for (name, script) in [
+            ("package.json", r#"{"type":"module"}"#),
+            ("event-route.js", "export function whenTold() {}"),
+            ("the-underway-shape.js", "export function theMarkOnAControl() {}"),
+            ("the-focus-moves.js", include_str!("../../web/the-focus-moves.js")),
+        ] {
+            fs::write(folder.join(name), script).unwrap();
+        }
+        fs::write(folder.join("menus.js"), format!(
+            "{}\nexport {{ titleBarEntries, theKeysAreCaught }};", the_page_module()
+        )).unwrap();
+        fs::write(folder.join("bars.json"), bars.to_string()).unwrap();
+        fs::write(folder.join("run.js"), r#"
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const bars = JSON.parse(readFileSync("bars.json", "utf8"));
+const sent = [];
+globalThis.window = { __TAURI__: { core: { async invoke(command, args) {
+  if (command === "the_menu_bar") return { drawn_by_the_application: false };
+  sent.push(args.item);
+} } } };
+globalThis.document = new EventTarget();
+const { titleBarEntries, theKeysAreCaught } = await import("./menus.js");
+for (const [system, bar] of Object.entries(bars)) {
+  assert.equal(bar.drawn_by_the_application, true);
+  assert.deepEqual(titleBarEntries(bar).map(item => item && item.id), [
+    "edit", "window.full-screen", null, "smoozy.check-for-updates", "smoozy.help",
+    "smoozy.report-a-problem", "smoozy.about", null, "smoozy.quit",
+  ]);
+  globalThis.document = new EventTarget();
+  theKeysAreCaught(bar);
+  for (const key of ["1", "2", "3", "4", ",", "q", "x", "c", "v", "a", "z"]) {
+    const event = new Event("keydown", { cancelable: true });
+    Object.assign(event, { key, ctrlKey: true, shiftKey: false, altKey: false, metaKey: false });
+    document.dispatchEvent(event);
+    const handled = "1234".includes(key) || (system === "linux" && ",q".includes(key));
+    assert.equal(event.defaultPrevented, handled, system + " Ctrl+" + key);
+  }
+  const expected = ["go.servers", "go.queue", "go.history", "go.transfers"];
+  if (system === "linux") expected.push("smoozy.settings", "smoozy.quit");
+  assert.deepEqual(sent.splice(0), expected, system);
+}
+"#).unwrap();
+        let ran = std::process::Command::new("node").arg("run.js").current_dir(&folder).output();
+        let _ = fs::remove_dir_all(&folder);
+        if matches!(&ran, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            eprintln!("SKIPPED: Node is unavailable for the compact menu test");
+            return;
+        }
+        let ran = ran.expect("Node starts");
+        assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
     }
 
     /// **The rules between the items survive the crossing**, because a menu
@@ -1088,37 +1127,17 @@ mod tests {
         assert_eq!(rules, 2, "the Smoozy menu's two rules are Design's");
     }
 
-    /// **The page is handed no item this system does not draw, and choosing one
-    /// anyway performs nothing** — F-1, carrying C-1.
-    ///
-    /// **Both halves are checked because both can be reached.** The list is what
-    /// the user meets; the command is reachable without the list, exactly as a
-    /// pane width is reachable without the page's own clamping.
+    /// Commands unavailable on a platform, unlike commands with no visible
+    /// menu entry, must also be refused by the shared command handler.
     #[test]
-    fn an_item_this_system_does_not_draw_is_neither_handed_over_nor_performed() {
-        let bar = the_menu_bar();
-        let drawn: Vec<&str> = bar
-            .menus
-            .iter()
-            .flat_map(|menu| menu.entries.iter())
-            .filter_map(|entry| entry.item.as_ref().map(|item| item.id))
-            .collect();
-
-        if cfg!(target_os = "macos") {
-            assert!(
-                drawn.contains(&"smoozy.hide"),
-                "the Mac no longer draws Hide, and on that system it is the \
-                 platform's own item with the Dock as the way back"
-            );
-        } else {
-            assert!(
-                !drawn.contains(&"smoozy.hide"),
-                "the page is handed *Hide Smoozy* on a system with nothing to \
-                 bring the window back. **There is no tray icon in this crate, \
-                 no second window, and a second launch starts a second copy** — \
-                 so the act is not *hide*, it is *make the application \
-                 unreachable*, with the render still running"
-            );
+    fn only_the_mac_receives_the_hide_command() {
+        for system in ["macos", "windows", "linux"] {
+            let bar = the_menu_bar_for(system);
+            let has_hide = bar.menus.iter()
+                .flat_map(|menu| &menu.entries)
+                .filter_map(|entry| entry.item.as_ref())
+                .any(|item| item.id == "smoozy.hide");
+            assert_eq!(has_hide, system == "macos", "{system}");
         }
 
         // **And the one route in refuses it too.** A command is reachable
@@ -1127,21 +1146,8 @@ mod tests {
             .split_once("#[cfg(test)]")
             .expect("the tests are the last thing in this file");
         assert!(
-            working.contains("if !item.is_drawn_on(std::env::consts::OS) {"),
-            "the one route from a chosen item to an act no longer asks whether \
-             this system draws it, so an item the page was never handed can \
-             still be performed by naming it"
-        );
-
-        // The rules between the items survive either way: dropping Hide leaves
-        // the rule above it beside Quit, which is Design's own grouping.
-        assert_eq!(
-            bar.menus[0]
-                .entries
-                .iter()
-                .filter(|entry| entry.item.is_none())
-                .count(),
-            2
+            working.contains("if !item.is_available_on(std::env::consts::OS) {"),
+            "the shared handler must check platform availability, even for a command named directly"
         );
     }
 
@@ -1847,7 +1853,7 @@ mod tests {
         let page = the_page_module();
         assert!(
             page.contains("if (entry.item.on_whatever_has_focus) continue;"),
-            "web/menus.js matches the Edit menu's four presses again. **They are \
+            "web/menus.js matches the Edit shortcuts again. **They are \
              the engine's** — K18 permits it and K16 carries the one published \
              behaviour, which says a focused control wins — and a Smoozy that \
              cancels the press and performs the act itself through one \
@@ -2132,6 +2138,7 @@ mod tests {
         for width in [1280, 720] {
             let dumped = folder.join(format!("dumped-{width}.html"));
             let browser_errors = folder.join(format!("chrome-errors-{width}.txt"));
+            let _browser = crate::surface::one_browser_at_a_time();
             let mut running = std::process::Command::new(&chrome)
                 .args([
                     "--headless",
@@ -2791,6 +2798,7 @@ write();
         assert_eq!(t["kind"], THE_QUIT_BOX);
         assert_eq!(plain(&t, "heading").as_deref(), Some("Quit Smoozy?"));
         assert_eq!(plain(&t, "transfersStop").as_deref(), Some(words::TRANSFERS_STOP));
+        assert_eq!(plain(&t, "transfersAfter").as_deref(), Some(words::ONLY_AUTO_DOWNLOADS_RESUME));
         assert_eq!(plain(&t, "setupsStop"), None);
         assert_eq!(plain(&t, "jobsKeepRendering").as_deref(), Some(words::JOBS_KEEP_RENDERING));
         assert_eq!(plain(&t, "cancel").as_deref(), Some("Cancel"));

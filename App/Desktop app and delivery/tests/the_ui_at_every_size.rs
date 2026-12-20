@@ -46,6 +46,8 @@ fn draw_in_mode(finding: &str, window: (u32, u32), keep: &[&str], script: &str, 
     ].into_iter().map(PathBuf::from).find(|p| p.exists()) else {
         eprintln!("SKIPPED: no Chrome; {finding} was not drawn"); return;
     };
+    static BROWSER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _browser = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("smoozy-ui-size-{finding}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let _goes = TheFolderGoes(folder.clone());
@@ -58,20 +60,23 @@ fn draw_in_mode(finding: &str, window: (u32, u32), keep: &[&str], script: &str, 
         }
     }
     for (file, more) in [
+        ("the-rail.js", "\nexport { aServerRow };\n"),
         ("files.js", "\nexport { aRow, theListingIsDrawn, theListIsDrawn, theHoverLineIsShown, anEditingRow, theActIsAnswered, theCrumbsAreDrawn, theUploadSpaceBox };\nexport function arrange(h, l, answer, edit) { host=h; list=l; said=answer; editing=edit; server='made-up'; }\nexport function arrangeTheCrumbs(c) { crumbs=c; }\nexport { theToolbarIsDrawn, aFileActRuns, theUploadLineIsDrawn, thePendingFileActIsDrawn }; export function roughTools(t) { tools=t; } export function roughServer(s) { server=s; } export function roughPath(r,p) { theRowsPaths.set(r,p.join(',')); } export function liveFolder(p) { folder=p; } export function livePaste(k) { thePasteKind=k; } export { aPathIsBusy, theActIsAnsweredOn, theBottomBarIsDrawn };"),
         ("keys.js", "\nexport { theVerdictIsDrawn };"),
         ("transfers.js", "\nexport { aBox, theFormatBoxIsDrawn, aRequest, theScreenIsDrawn, theDownloadAnswered };"),
         ("render-settings.js", "\nexport { theTip, aRowIsDrawnInto, theHeaderIsDrawn, theFoot, theCameraInto, theTextureLimit }; export function roughHeld(s,h) { panels.set(s,h); }"),
         ("set-up.js", "\nexport { theInstallBoxIsDrawn };"),
+        ("set-up.js", "\nexport { theRunCardIsDrawn };"),
         ("servers.js", "\nexport { theConnectControl, theEditDialogIsDrawn };"),
-        ("the-dependency-check.js", "\nexport { theHeadIsDrawn, theTools, aFoldedGroup, aRow, theProgressesAreDrawn, theRegistration, thePanelFor, theTabRowIsDrawn, theMayNotFitIsDrawn, theOverwriteIsDrawn };"),
+        ("menus.js", "\nexport { theMenusAreDrawn };"),
+        ("the-dependency-check.js", "\nexport { theHeadIsDrawn, theTools, aFoldedGroup, aRow, theProgressesAreDrawn, theRegistration, thePanelFor, theTabRowIsDrawn, theRowsMenuIsOpened, theMayNotFitIsDrawn, theOverwriteIsDrawn };"),
     ] {
         use std::io::Write;
         std::fs::OpenOptions::new().append(true).open(folder.join(file)).unwrap().write_all(more.as_bytes()).unwrap();
     }
     for (file, text) in [
         ("event-route.js", "export function whenTold(kind, handler) { ((window.__told ||= {})[kind] ||= []).push(handler); } export function theRouteIsOpen() {}"),
-        ("the-rail.js", "export const TRANSFERS='transfers', A_SERVER='server', ALL_SERVERS='servers', SETTINGS='settings', THE_HISTORY='history', THE_QUEUE='queue'; export function theRowsFigureIs() {} export function aScreenIsRegistered(screen) { (window.__screens ||= []).push(screen); } export function theCurrentPlaceIs() {} export function theCurrentPlace() { return null; } export function theRailIsReadAgain() {}"),
+        ("the-rail.js", "export const TRANSFERS='transfers', A_SERVER='server', ALL_SERVERS='servers', SETTINGS='settings', THE_HISTORY='history', THE_QUEUE='queue'; export function theRowsFigureIs() {} export function aScreenIsRegistered(screen) { (window.__screens ||= []).push(screen); } export function theCurrentPlaceIs() {} export function theCurrentPlace() { return window.__sizeTestPlace || null; } export function theRailIsReadAgain() {}"),
         ("a-server.js", "export const FILES='files', SET_UP='set-up', RENDER_SETTINGS='render-settings', THE_DEPENDENCY_CHECK='the-check'; export function theServerWillOpenOn() {} export function thePanelOverItIsCollapsed() {} export function theJobDiskWasRead() {} export function aTabIsRegistered(tab) { (window.__tabs ||= []).push(tab); } export function aPanelIsOpenOver() {return false;} export function theCurrentTabIs() {} export function theServersAreAskedForAgain() {} export function aPanelIsRegistered() {} export function thePanelCollapsesAsItsChevronDoes() {} export function thePanelIsPutAway() {} export function thePanelIsOpenedOver() {} export function theStripReads() {}"),
         ("the-dependency-check.js", "export function theCheckIsOpenedOn() {} export function theCheckIsShownOn() {}"),
         ("render-settings.js", "export function theSettingsAreOpenedOn() {}"),
@@ -87,11 +92,13 @@ fn draw_in_mode(finding: &str, window: (u32, u32), keep: &[&str], script: &str, 
     // the page's own do: one loaded later by `import()` raced Chrome's
     // virtual clock, and a large one lost.
     let (imports, body): (Vec<&str>, Vec<&str>) = script.lines().partition(|line| line.trim_start().starts_with("import "));
-    let page = PAGE.replace("TEST_IMPORTS", &imports.join("\n")).replace("TEST_SCRIPT", &body.join("\n"));
+    let picture_folder = std::env::var_os("SMOOZY_UI_SIZE_PICTURES").map(PathBuf::from);
+    let page = PAGE.replace("TEST_IMPORTS", &imports.join("\n"))
+        .replace("TAKING_PICTURES", if picture_folder.is_some() { "true" } else { "false" })
+        .replace("TEST_SCRIPT", &body.join("\n"));
     std::fs::write(folder.join("index.html"), page).unwrap();
     let mut faults = Vec::new();
     for &(label, theme, flags) in themes {
-        let picture_folder = std::env::var_os("SMOOZY_UI_SIZE_PICTURES").map(PathBuf::from);
         let before = std::env::var_os("SMOOZY_UI_SIZE_WEB").is_some();
         let mut command = std::process::Command::new(&chrome);
         command.args(["--headless", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files", "--virtual-time-budget=5000"])
@@ -139,12 +146,72 @@ document.documentElement.dataset.theme=location.hash.slice(1);
 const faults=[]; const check=(yes,why)=>{if(!yes)faults.push(why)};
 const host=document.getElementById('host'), list=document.getElementById('list');
 const box=e=>e.getBoundingClientRect(); const words=(...pieces)=>({pieces:pieces.map(said=>({said}))});
+const middleX=rect=>(rect.left+rect.right)/2;
+const textBounds=node=>{
+  const range=document.createRange(); range.selectNodeContents(node);
+  return range.getBoundingClientRect();
+};
+const sameButtonBox=(button,before,label)=>{
+  const at=box(button);
+  for (const axis of ['left','top','width','height']) {
+    check(at[axis]===before[axis],label+' button '+axis+': '+before[axis]+' → '+at[axis]);
+  }
+};
+const checkConnectCentre=(button,label)=>{
+  const outer=box(button), group=box(button.querySelector('.cgroup'));
+  const dot=box(button.querySelector('.cdot')), words=button.querySelector('.cnow');
+  const text=textBounds(words), centre=(dot.left+text.right)/2;
+  check(words.textContent===label&&button.textContent===label,label+' is not the only label: '+button.textContent);
+  check(Math.abs(middleX(group)-middleX(outer))<=1,label+' group is off centre');
+  check(Math.abs(centre-middleX(outer))<=1,label+' ring and words are off centre');
+  check(dot.left>=outer.left&&text.right<=outer.right,label+' overflows the button');
+  return centre;
+};
+const connectionStates=[
+  {label:'Connect',act:'connect'},
+  {label:'Connected',act:'disconnect',on_hover:'Disconnect'},
+  {label:'Disconnect',act:'disconnect'},
+  {label:'Reconnecting…',act:'disconnect',on_hover:'Disconnect'},
+  {label:'Restarting',act:'disconnect',unavailable:true},
+  {label:'Connect and set up',act:'connect-and-set-up'},
+  {label:'Connect',act:'connect',unavailable:true},
+];
+const checkConnectionStates=(mount,compare,server)=>{
+  let before;
+  for (const conn of connectionStates) {
+    const button=mount({server,the_connection:conn,the_connection_is_coming_back:conn.label==='Reconnecting…'});
+    before??=box(button);
+    const checkState=label=>{
+      sameButtonBox(button,before,label);
+      compare(button,label,checkConnectCentre(button,label));
+    };
+    checkState(conn.label);
+    button.dispatchEvent(new Event('mouseenter'));
+    checkState(conn.on_hover||conn.label);
+    if (!conn.unavailable) {
+      button.focus({preventScroll:true});
+      checkState(conn.on_hover||conn.label);
+    }
+    button.dispatchEvent(new Event('mouseleave'));
+    checkState(conn.unavailable?conn.label:conn.on_hover||conn.label);
+    button.blur();
+    checkState(conn.label);
+  }
+  const busy=mount({server,the_connection:connectionStates[0],the_connect_is_underway:true});
+  sameButtonBox(busy,before,'Connecting');
+  const spin=busy.querySelector('.spin');
+  check(spin&&Math.abs(middleX(box(spin))-middleX(box(busy)))<=1,'the connecting spinner is off centre');
+};
 const value=value=>({value});
 const headers={name:'Name',kind:'Kind',size:'Size',changed:'Changed',sorted_by:'name'};
 const row=(name)=>({name:{shown:name,bytes:Array.from(new TextEncoder().encode(name))},path:{shown:'/'+name,bytes:[47,1]},icon:'blend',kind:'File',size:'2 MB'});
 const tell=(kind,said)=>((window.__told||{})[kind]||[]).forEach(handler=>handler({sequence:1,kind,subject:'run',said}));
 const screen=(place)=>(window.__screens||[]).find(one=>one.place===place);
 const app=(marks)=>{const shell=document.createElement('div');shell.className='app';shell.dataset.narrow=marks;document.body.prepend(shell);return shell;};
+const takingPictures=TAKING_PICTURES;
+// Chrome resizes during capture. After the menu checks, keep the photographed
+// menu open through that resize so it shows the state measured by the test.
+const keepMenuForPicture=()=>window.addEventListener('resize', event=>event.stopImmediatePropagation(), true);
 try { TEST_SCRIPT } catch(e) { faults.push(e.stack || String(e)); }
 document.getElementById('out').textContent=JSON.stringify(faults);
 </script></body></html>"#;
@@ -574,7 +641,7 @@ check(home.querySelector('.kind').textContent==='Folder','the kind changed');
 /// under the pointer and with focus it reads *Disconnect*, its width and the
 /// name beside it stay where they were, and its text, border and dot take the
 /// red the Queue's *Stop* takes (`.mini.danger`). Off the pointer it is green
-/// again. *Connect*, which reads nothing on hover, stays as wide as its word.
+/// again. *Connect* uses the same group and keeps its label on hover.
 #[test]
 fn connected_keeps_its_width_and_reads_disconnect_in_red() {
     draw("connect hover", (720, 140), r#"
@@ -583,7 +650,7 @@ host.style.display='none';
 const head=document.createElement('div');head.className='mtop';head.style.cssText='width:600px;padding:12px';document.body.prepend(head);
 const name=document.createElement('h1');name.textContent='vast 5080';head.append(name);
 const row=(label,act,hover)=>({server:'s1',the_connection:{label,act,on_hover:hover,unavailable:false}});
-const control=sv.theConnectControl(row('Connected','disconnect','Disconnect'),{rows:[]});
+const control=sv.theConnectControl(row('Connected','disconnect','Disconnect'));
 head.append(control);
 const stop=document.createElement('button');stop.className='mini danger';stop.textContent='Stop';document.body.append(stop);
 const before=box(control).width, nameAt=box(name).left;
@@ -601,9 +668,11 @@ check(Math.abs(box(control).width-before)<0.5,'the width changed coming back');
 control.dispatchEvent(new Event('focus'));
 check(getComputedStyle(control).color===red&&Math.abs(box(control).width-before)<0.5,'with focus it is not the same red Disconnect at the same width');
 control.dispatchEvent(new Event('blur'));
-const connect=sv.theConnectControl(row('Connect','connect',null),{rows:[]});
+const connect=sv.theConnectControl(row('Connect','connect',null));
 head.append(connect);
-check(!connect.querySelector('.cghost'),'Connect carries labels it never reads');
+connect.dispatchEvent(new Event('mouseenter'));
+check(connect.innerText.trim()==='Connect','an idle Connect shows another state');
+checkConnectCentre(connect,'Connect');
 "#);
 }
 
@@ -1316,7 +1385,7 @@ host.style.display='none';
 const rail=(marks)=>{const shell=app(marks);const r=document.createElement('nav');r.className='rail';r.style.width='214px';shell.append(r);
  const sec=document.createElement('div');sec.className='rsec';r.append(sec);
  const place=document.createElement('button');place.className='item';place.innerHTML='<svg class="ric" viewBox="0 0 16 16"><rect width="16" height="16"></rect></svg><span class="lbl">Queue</span>';
- const server=document.createElement('button');server.className='item';server.innerHTML='<span class="badge b1"></span><span class="lbl">Night box</span><span class="rdot"></span>';
+ const server=document.createElement('button');server.className='item';server.innerHTML='<span class="badge b1"></span><span class="lbl">Night box</span><span class="rstatus"></span>';
  sec.append(place,server);return {place,server};};
 const wide=rail('');
 const at=(one)=>box(one.querySelector('.lbl')).left;
@@ -1363,11 +1432,13 @@ check(Math.abs(a-b)<0.5,'the name is '+a+' wide beside one word and '+b+' beside
 }
 
 #[test]
-fn ui04_blenders_estimate_is_pinned_right_and_keeps_its_room() {
-    draw("UI-04", (900, 700), r#"
+fn ui04_blenders_estimate_aligns_left_on_its_own_line_and_keeps_its_room() {
+    // Wide enough that the figures and the estimate share a line in any face.
+    draw("UI-04", (1500, 700), r#"
 import './the-queue.js';
+import { thePagesAreMarked } from './panes.js';
 host.style.display='none';
-const view=document.createElement('div');view.style.cssText='width:800px;height:660px;display:flex;flex-direction:column';document.body.prepend(view);
+const view=document.createElement('div');view.style.cssText='width:1460px;height:660px;display:flex;flex-direction:column';document.body.prepend(view);
 screen('queue').itIsDrawn(view);
 const parts=(estimate)=>{const p={progNow0Lead:'Frame',progNow0Value:'148/240',progNow1Value:'12/16',progNow1Trail:'samples in this tile'};
  if(estimate){p.progNow2Value='~1m 40s';p.progNow2Trail='left';p.progNow3Lead='·';p.progNow4Lead='Blender’s estimate';p.progNowEstimateFrom='2';p.progNowCount='5';}else p.progNowCount='2';return p;};
@@ -1378,15 +1449,70 @@ const line=()=>view.querySelector('.pline'), bar=()=>view.querySelector('.bar.bi
 check(line()&&bar(),'no Rendering now line was drawn');
 if(line()&&bar()){
  const est=[...line().children].pop();
+ check(box(est).top<box(line().firstElementChild).bottom,'the wide case must fit on one line');
  check(Math.abs(box(est).right-box(line()).right)<1,'the estimate ends '+Math.round(box(line()).right-box(est).right)+' pixels short of the line\'s end');
  const barAt=box(bar()).top, estAt=box(est).left;
  tell('queue:the-queue',said(true,'120/1024'));
  const est2=[...line().children].pop();
  check(Math.abs(box(est2).left-estAt)<1,'the estimate slid '+Math.round(box(est2).left-estAt)+' pixels when the sample count grew');
+ view.style.width='800px';
+ thePagesAreMarked();
+ check(box(est2).top>=box(est2.previousElementSibling).bottom,'the narrow case must wrap the estimate');
+ check(Math.abs(box(est2).left-box(line()).left)<1,'a wrapped estimate must start at the left edge');
+ const wrappedBarAt=box(bar()).top;
  tell('queue:the-queue',said(false,'120/1024'));
+ check(Math.abs(box(bar()).top-wrappedBarAt)<0.5,'the wrapped estimate lost its space');
+ view.style.width='1460px';
+ thePagesAreMarked();
  check(Math.abs(box(bar()).top-barAt)<0.5,'the bar moved '+Math.round(box(bar()).top-barAt)+' pixels when Blender\'s newest line carried no estimate');
+ tell('queue:the-queue',said(true,'120/1024'));
+ check(Math.abs(box(line().querySelector('.pest')).right-box(line()).right)<1,'the estimate did not return to the right');
 }
 "#);
+}
+
+#[test]
+fn queue_progress_wraps_long_layers_and_holds_room_for_sample_counts() {
+    for (width, height) in [(781, 560), (1366, 720)] {
+        draw("queue-progress", (width, height), r#"
+import './the-queue.js';
+host.style.display='none';
+const shell=app(innerWidth===781 ? 's1 s2 s3' : '');
+shell.style.cssText='height:100%;grid-template-rows:minmax(0,1fr)';
+shell.innerHTML='<div class="body"><nav class="rail"></nav><main class="main"></main></div>';
+const view=shell.querySelector('main');
+screen('queue').itIsDrawn(view);
+const job={theHeading:'Queue',lineCount:'1',line0Server:'s1',line0Name:'Studio',rowCount:'1',
+ row0Job:'j1',row0Line:'0',row0Name:'cloth',row0State:'Rendering',row0StateIs:'run',
+ entryJob:'j1',entryName:'cloth',renderingNow:'Rendering now',wholeJob:'Whole job',
+ progNowAt:'25',progWhole:'20',progNow0Lead:'Frame',progNow0Value:'148'};
+const layer='Master_Beauty_Environment_Reflections_ShadowCatcher_v03';
+tell('queue:the-queue',{...job,progNowCount:'3',progNow1Value:layer,
+ progNow2Value:'1024/4096',progNow2Trail:'samples',progNow2Binds:'yes'});
+const body=view.querySelector('.qdbody');
+const name=[...body.querySelectorAll('.pline .mono')].find(el=>el.textContent===layer);
+check(name && [...name.getClientRects()].every(r=>r.right<=box(body).left+body.clientWidth+1),
+ 'the complete layer name must fit inside the job');
+check(body.scrollWidth<=body.clientWidth+1,'the layer adds horizontal scrolling');
+const positions=(sample)=>{
+ tell('queue:the-queue',{...job,progNowCount:'5',progNow1Value:sample+'/4096',progNow1Trail:'samples',
+  progNow1Binds:'yes',progNow2Value:'00:01.40',progNow2Trail:'left',progNow2Binds:'yes',
+  progNow3Lead:'·',progNow4Lead:'Blender’s estimate',progNowEstimateFrom:'2'});
+ const estimate=view.querySelector('.pline .pest'), line=estimate.parentElement;
+ const alone=box(estimate).top>=box(estimate.previousElementSibling).bottom;
+ const edge=alone?'left':'right';
+ check(Math.abs(box(estimate)[edge]-box(line)[edge])<1,'estimate should align '+edge+' at '+sample+' samples');
+ return [...view.querySelectorAll('.qdmain .prog .bar')].map(el=>box(el).top);
+};
+const start=positions(1);
+check(start.length===2,'both progress bars must be visible');
+for (const sample of [10,100,1024,4096]) {
+ const now=positions(sample);
+ check(now.length===2 && now.every((top,i)=>Math.abs(top-start[i])<0.5),
+  'at '+sample+' samples the bars moved from '+start+' to '+now);
+}
+"#);
+    }
 }
 
 #[test]
@@ -1483,8 +1609,9 @@ for (const [kind, expected] of [['up',upload],['dep',upload],['dn',download],['a
 /// of its own progress bar** — blue for uploads, green for downloads, in a
 /// light and a dark system and under both theme overrides. The lights pulse,
 /// and under reduced motion they keep the colour and stop.
+
 #[test]
-fn mac_note_7_the_server_lights_match_their_progress_bars() {
+fn mac_note_7_the_transfer_progress_bars_keep_their_colours() {
     const FOUR_THEMES_AND_STILL: &[(&str, &str, &[&str])] = &[
         ("light", "light", &[]), ("dark", "dark", &[]),
         ("system light", "system", &[]), ("system dark", "system", &["--force-dark-mode"]),
@@ -1495,8 +1622,6 @@ import * as transfers from './transfers.js';
 host.style.display='none';
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const paint=(colour)=>{const p=document.createElement('span');p.style.backgroundColor=colour;document.body.append(p);const v=getComputedStyle(p).backgroundColor;p.remove();return v;};
-const rail=document.createElement('nav');rail.className='rail';document.body.prepend(rail);
-const light=(kind)=>{const d=document.createElement('span');d.className='rdot '+kind;rail.append(d);return d;};
 const view=document.createElement('div');view.style.width='1000px';document.body.prepend(view);
 const filesBar=(kind)=>{const b=document.createElement('progress');b.className='underway-bar '+kind;b.max=10;b.value=4;view.append(b);return paint(getComputedStyle(b).getPropertyValue('--progress-fill').trim());};
 const requestBars=(kind)=>{const r=transfers.aRequest(aRequestOf(kind,{tag_class:kind,bar:{value:4,max:10},files:[aFileOf('frame_0001.exr')]}));view.append(r);
@@ -1505,14 +1630,12 @@ const drawnBar=(kind)=>{const t=document.createElement('div');t.className=kind;t
 const root=getComputedStyle(document.documentElement);
 check(document.documentElement.dataset.theme!=='system'||matchMedia('(prefers-color-scheme: dark)').matches===(root.getPropertyValue('--bg').trim()==='#1c1d1c'),'the system theme was not the one asked for');
 for (const [kind, files, kinds, drawn] of [['upload','fup',['up','dep'],'transfer-upload'],['download','fdown',['dn','auto'],'transfer-download']]) {
- const dot=light(kind), seen=getComputedStyle(dot);
+ const colour=paint(root.getPropertyValue(kind==='upload'?'--upload-fill':'--download-fill').trim());
  const bars=[filesBar(files),...kinds.flatMap(requestBars),drawnBar(drawn)];
- check(bars.length>=4&&bars.every(b=>b===seen.backgroundColor),'the '+kind+' light is '+seen.backgroundColor+' and its bars are '+bars.join(', '));
- check(seen.backgroundColor!=='rgba(0, 0, 0, 0)','the '+kind+' light has no colour');
- if(still) check(seen.animationName==='none','the '+kind+' light pulses under reduced motion');
- else check(seen.animationName==='working','the '+kind+' light lost its pulse: '+seen.animationName);
+ check(bars.length>=4&&bars.every(b=>b===colour),'the '+kind+' bars differ: '+bars.join(', '));
+ check(colour!=='rgba(0, 0, 0, 0)','the '+kind+' bars have no colour');
 }
-check(getComputedStyle(light('upload')).backgroundColor!==getComputedStyle(light('download')).backgroundColor,'the upload and download lights are one colour');
+
 "#), FOUR_THEMES_AND_STILL);
 }
 
@@ -1634,27 +1757,29 @@ check(Math.abs(box(p).left-box(row.querySelector('.sws')).left)<0.5,'a failed sa
 }
 
 #[test]
-fn ui21_the_connect_controls_dot_holds_and_labels_set_the_width() {
+fn ui21_the_connect_control_centres_the_ring_and_words_at_one_width() {
     draw("UI-21", (1180, 400), r#"
+import * as servers from './servers.js';
 host.style.display='none';
 const sec=document.createElement('section');sec.className='as-sec sv-sec';sec.style.width='900px';document.body.prepend(sec);
-const row=(label,hover)=>{const r=document.createElement('div');r.className='svrow';
-  const words=hover?'<span class="cwords"><span class="cghost">'+label+'</span><span class="cghost">'+hover+'</span><span class="cnow">'+label+'</span></span>':'<span class="cnow">'+label+'</span>';
-  r.innerHTML='<span class="svmain"></span><span class="svwork"></span><span class="svhw"></span><span class="svacts"><button type="button" class="cbtn"><span class="cdot"></span>'+words+'</button><button type="button" class="more">⋯</button></span>';
-  sec.append(r);return r;};
-for (const [label,hover] of [['Connect',null],['Connected','Disconnect'],['Reconnecting…','Disconnect'],['Connect and set up',null]]) {
-  const r=row(label,hover);
-  const btn=r.querySelector('.cbtn'), dot=r.querySelector('.cdot'), txt=r.querySelector('.cwords')||r.querySelector('.cnow');
-  const br=box(btn), dr=box(dot), tr=box(txt);
-  const leftGap=dr.left-br.left, rightGap=br.right-tr.right;
-  check(Math.abs(leftGap-rightGap)<1.5,label+' is not horizontally centred: left='+Math.round(leftGap)+' right='+Math.round(rightGap));
-  const dotMid=(dr.top+dr.bottom)/2, btnMid=(br.top+br.bottom)/2, txtMid=(tr.top+tr.bottom)/2;
-  check(Math.abs(dotMid-btnMid)<1.5&&Math.abs(dotMid-txtMid)<1.5,label+' dot is not vertically aligned with text');
+const r=document.createElement('div');r.className='svrow';
+r.innerHTML='<span class="svmain"></span><span class="svwork"></span><span class="svhw"></span><span class="svacts"></span>';
+sec.append(r);
+const acts=r.querySelector('.svacts');
+const head=document.createElement('div');head.className='mtop';head.style.width='800px';head.innerHTML='<h1>Night box</h1><span class="addr mono">root@203.0.113.62</span><span></span>';sec.append(head);
+for (const holder of [acts,head.lastElementChild]) {
+  const mount=row=>{
+    const button=servers.theConnectControl(row);
+    holder.replaceChildren(button);
+    return button;
+  };
+  checkConnectionStates(mount,(btn,label)=>{
+    const dot=box(btn.querySelector('.cdot')), text=box(btn.querySelector('.cnow')), border=box(btn);
+    const middleY=rect=>(rect.top+rect.bottom)/2;
+    check(Math.abs(middleY(dot)-middleY(border))<1.5&&Math.abs(middleY(dot)-middleY(text))<1.5,label+' dot is not vertically aligned with text');
+    check(border.width===150,label+' button does not keep the list\'s 150 pixels');
+  },'s1');
 }
-const head=document.createElement('div');head.className='mtop';head.style.width='800px';head.innerHTML='<h1>Night box</h1><span class="addr mono">root@203.0.113.62</span>';sec.append(head);
-const control=(label)=>{const c=document.createElement('button');c.type='button';c.className='cbtn';c.innerHTML='<span class="cdot"></span>'+label;head.append(c);const w=box(c).width;c.remove();return Math.round(w);};
-const widths=['Connect','Connected','Reconnecting…'].map(control);
-check(widths[0]<widths[1]&&widths[1]<widths[2],'the labels do not set their own widths: '+widths.join(', '));
 "#);
 }
 
@@ -2016,11 +2141,12 @@ import './the-tab-key.js';
 const heading=document.createElement('div');heading.className='mtop';host.append(heading);
 const button=serverPage.theConnectControl({the_connection:{label:'Connected',on_hover:'Disconnect',act:'disconnect'}},{});heading.append(button);
 const width=box(button).width; button.dispatchEvent(new Event('mouseenter'));check(Math.abs(box(button).width-width)<.1,'hover changed the width');
-const expected=button.cloneNode(true); expected.style.width='max-content'; heading.append(expected);
-check(Math.abs(box(expected).width-width)<.1,'Connected has excess fixed width');
+// From 2026-12-17 (UI review M-1) the server's own heading holds the list's
+// button width in every state, so nothing beside it moves on a connect; until
+// then it kept the control's own width.
+check(Math.abs(width-150)<1,'the heading control is '+width+', not the list\'s 150');
 // From the All servers redesign (2026-12-06) the list's control fills the
-// button column, one width on every row and in every state; the server's own
-// heading keeps the control's own width (above).
+// button column, one width on every row and in every state.
 const section=document.createElement('section');section.className='as-sec';host.append(section);
 const serverRow=document.createElement('div');serverRow.className='svrow';section.append(serverRow);
 const serverActions=document.createElement('span');serverActions.className='svacts';serverRow.append(serverActions);
@@ -2110,7 +2236,7 @@ if (nav) {
  for (const row of rows) {
   const r=box(row), badge=box(row.querySelector('.badge'));
   check(Math.abs((badge.left+badge.right)/2-(r.left+r.right)/2)<1,row.title+'\'s badge is off centre');
-  for (const dot of row.querySelectorAll('.rdot')) { const d=box(dot); check(d.top>=r.top&&d.left>=r.left&&d.right<=r.right&&d.bottom<=r.bottom,row.title+'\'s dot leaves its row'); }
+  for (const dot of row.querySelectorAll('.rstatus')) { const d=box(dot); check(d.top>=r.top&&d.left>=r.left&&d.right<=r.right&&d.bottom<=r.bottom,row.title+'\'s dot leaves its row'); }
  }
  check(box(rows[0]).top>=p.bottom,'the first server overlaps the +');
  rows[1].setAttribute('aria-current','true');
@@ -2426,12 +2552,12 @@ const outside=answer({shown:'/ephemeral/projects',bytes:enc('/ephemeral/projects
 files.arrange(browser,rows,outside,null);files.roughTools(toolbar);files.theToolbarIsDrawn(outside);
 const slot=()=>toolbar.querySelector('.goslot'), go=()=>slot().querySelector('button'), note=()=>toolbar.querySelector('.selnote'), refresh=()=>toolbar.lastElementChild;
 const last=[...toolbar.children].slice(-3).map(one=>one.className);
-check(last.join('|')==='selnote|goslot|ib','the last three read '+last.join('|'));
+check(last.join('|')==='selslot|goslot|ib','the last three read '+last.join('|'));
 check(getComputedStyle(go()).visibility==='visible','outside projects it does not show');
 check(go().textContent.replace(/ /g,' ')==='Go to projects','it reads '+go().textContent);
 check(box(go()).width>0&&go().scrollWidth<=go().clientWidth+1,'its word is cut');
 check(box(go()).left>=box(browser).left&&box(go()).right<=box(browser).right+1&&box(go()).right<=innerWidth,'it leaves the toolbar: '+JSON.stringify(box(go()))+' in '+JSON.stringify(box(browser)));
-check(box(note()).right<=box(go()).left+0.5||box(note()).top>=box(go()).bottom-0.5||box(go()).top>=box(note()).bottom-0.5,'it sits on 1 selected');
+check(box(note()).right<=box(go()).left+0.5||box(go()).right<=box(note()).left+0.5||box(note()).top>=box(go()).bottom-0.5||box(go()).top>=box(note()).bottom-0.5,'it sits on 1 selected');
 check(box(go()).right<=box(refresh()).left+0.5||box(refresh()).top>=box(go()).bottom-0.5,'it sits on Refresh');
 const ink=getComputedStyle(go()).color, ground=getComputedStyle(go()).backgroundColor;
 check(ink!==ground,'its word is drawn in its own ground: '+ink);
@@ -2753,7 +2879,7 @@ check(asked.some(([c,a])=>c==='the_quit_box_is_answered'&&a&&a.quit===true),'Qui
 
 /// **Want 9 of the product review (revised 2026-11-30): the Queue heading's
 /// Pause / Play icon button (`.qpause`), inline *Paused* label (`.qpaused`),
-/// tooltips, and the left rail's pulsing pause icon (`.rpause`) fit cleanly at
+/// tooltips fit cleanly at
 /// narrow and wide sizes, light and dark**, keep *Paused* and the button
 /// visible when folded, omit the button when disconnected/stale, and fit the
 /// rail pause icon beside the status dot in both wide and collapsed (`s4`)
@@ -2860,19 +2986,6 @@ const foot=qlist.querySelector('.qfoot');
 check(foot && !foot.textContent.includes('Pause queue'), 'foot line still mentions Pause queue');
 check(foot && foot.scrollWidth<=foot.clientWidth+1, 'foot line overflows horizontally');
 
-// Left rail pause icon fits beside the status dot in wide and collapsed (s4) rails.
-for (const [marks, width, rlabel] of [['', 210, 'rail-wide'], ['s4', 52, 'rail-narrow']]) {
-  const shell=app(marks);
-  shell.style.cssText='position:fixed;top:0;left:0;width:'+width+'px;height:200px';
-  const nav=document.createElement('nav');nav.className='rail';nav.style.width=width+'px';shell.append(nav);
-  const item=document.createElement('button');item.type='button';item.className='item server-item';nav.append(item);
-  item.innerHTML='<span class="badge b2"></span><span class="lbl">Vast 5060</span><span class="rdotlist"><span class="rdot run" role="img" aria-label="Rendering"></span><svg class="rpause" viewBox="0 0 10 10" fill="currentColor" role="img" aria-label="Queue paused"><rect x="1.5" y="1.2" width="2.6" height="7.6" rx="0.7"></rect><rect x="5.9" y="1.2" width="2.6" height="7.6" rx="0.7"></rect></svg></span>';
-  const ir=box(item), pr=box(item.querySelector('.rpause')), dr=box(item.querySelector('.rdot'));
-  check(pr.width>6 && pr.height>6, rlabel+': rail pause icon collapsed');
-  check(pr.left>=dr.right-1, rlabel+': rail pause icon overlaps dot');
-  check(pr.left>=ir.left-1 && pr.right<=ir.right+1, rlabel+': rail pause icon leaves row');
-  shell.remove();
-}
 "#);
     }
 }
@@ -3195,4 +3308,1743 @@ for(const [caseLabel, colsHeight] of [['natural', null], ['tight-non-scrolling',
 "#);
         draw_with_scrollbars(finding, window, &["render-settings.js"], &script);
     }
+}
+
+// Creator's sidebar choice A, 2026-12-16: real row builder at all three widths.
+#[test]
+fn the_sidebar_has_one_fixed_status_slot() {
+    for (window, name) in [((1280,800),"sidebar-1280"),((900,600),"sidebar-900"),((740,560),"sidebar-740")] {
+        let script = r#"
+import { aServerRow } from './the-rail.js';
+host.style.display='none';
+const shell=app(innerWidth<=780?'s1 s2 s3 s4':innerWidth<=900?'s1 s2 s3':'');shell.style.cssText='height:100%;width:100%;grid-template-rows:minmax(0,1fr)';
+const body=document.createElement('div');body.className='body';shell.append(body);
+const nav=document.createElement('nav');nav.className='rail';body.append(nav);
+const main=document.createElement('main');main.className='main';body.append(main);
+const section=document.createElement('div');section.className='rsec';nav.append(section);
+const states=[
+ {name:'Idle',badge:'b1'},
+ {name:'Rendering',badge:'b2',dot:{rendering:true,said:'Rendering'},render_progress:31},
+ {name:'Paused with jobs waiting',badge:'b3',paused:'Queue paused',dot:{rendering:true,said:'Rendering'},render_progress:31},
+ {name:'Transfers',badge:'b4',activities:[{kind:'upload',said:'Uploading'},{kind:'download',said:'Downloading'}]},
+ {name:'Setting up',badge:'b5',activities:[{kind:'setup',said:'Setting up'}]},
+ {name:'Reconnecting',badge:'b6',dot:{reconnecting:true,said:'Reconnecting…'}},
+ {name:'Away',badge:'b7',away:true},
+ {name:'No colour'},
+ {name:'A long server name with enough words to fill the whole sidebar',badge:'b8'},
+ {name:'Needs your answer',badge:'b1',needs_answer:'Needs your answer',paused:'Queue paused'},
+ {name:'Unknown progress',badge:'b2',dot:{rendering:true,said:'Rendering'}},
+];
+const rows=states.map((s,i)=>{const r=aServerRow({...s,server:'s'+i});section.append(r);return r;});
+rows[1].setAttribute('aria-current','true');
+for(const [i,row] of rows.entries()) {
+ const slots=row.querySelectorAll('.rstatus'),slot=slots[0];
+ check(slots.length===1,'row '+i+' has '+slots.length+' slots');
+ check(row.querySelectorAll('.badge').length===1,'missing identity square');
+ const r=box(row),b=box(slot);
+ check(b.left>=r.left+2&&b.right<=r.right-2&&b.top>=r.top+2&&b.bottom<=r.bottom-2,'slot leaves row or covers focus outline '+i);
+ if(innerWidth>780) check(b.width===16,'slot is not 16 pixels');
+ if(innerWidth<=780) {const square=box(row.querySelector('.badge'));check(b.left>square.left&&b.top>square.top,'badge is not bottom-right');}
+ if(i<rows.length-1) check(b.bottom<box(rows[i+1]).top,'badge overlaps next row');
+ if(slot.querySelector('svg')&&!slot.classList.contains('unknown')) check(getComputedStyle(slot.querySelector('svg')).animationName==='none','a known status moves');
+}
+check(rows[2].querySelector('.rstatus').classList.contains('paused'),'paused loses priority');
+check(rows[9].querySelector('.rstatus').classList.contains('ask'),'answer loses priority');
+check(rows[7].querySelector('.badge').classList.contains('neutral'),'no neutral square');
+check(getComputedStyle(rows[6].querySelector('.badge')).opacity>=.6,'away square too dim');
+check(rows[1].title.includes('31%'),'progress missing from hover');
+check(rows[2].querySelector('.rstatus').getAttribute('aria-label').includes('Queue paused'),'pause absent from name');
+const target=rows[8], beforeName=box(target.querySelector('.lbl')), beforeSlot=box(target.querySelector('.rstatus'));
+const replacement=aServerRow({...states[8],server:'new',activities:states[3].activities,paused:'Queue paused'});target.replaceWith(replacement);
+for (const [before,after] of [[beforeName,box(replacement.querySelector('.lbl'))],[beforeSlot,box(replacement.querySelector('.rstatus'))]]) {
+ check(Math.abs(before.left-after.left)<.01&&Math.abs(before.width-after.width)<.01,'name or slot changes size with state');
+}
+const unknown=rows[10].querySelector('.rstatus svg');
+check(getComputedStyle(unknown).animationName===(matchMedia('(prefers-reduced-motion: reduce)').matches?'none':'rail-turn'),'unknown progress motion wrong');
+"#;
+        draw_in(name,window,&["the-rail.js"],script,&[("light","light",&[]),("dark","dark",&[]),("reduced","light",&["--force-prefers-reduced-motion"])]);
+    }
+}
+
+const STEADY_WINDOWS: [((u32, u32), &str); 3] = [
+    ((1280, 800), ""),
+    ((900, 600), "s1 s2 s3"),
+    ((740, 560), "s1 s2 s3 s4"),
+];
+
+const STEADY_SHELL: &str = r#"
+host.hidden=true;
+const shell=app('MARKS');
+shell.style.cssText='width:100%;height:100%;grid-template-rows:minmax(0,1fr)';
+shell.innerHTML='<div class="body"><nav class="rail"></nav><main class="main"></main></div>';
+const main=shell.querySelector('main');
+const still=(after,before,label)=>{
+  for (const axis of ['left','top','width','height']) {
+    check(Math.abs(after[axis]-before[axis])<0.5,label+' '+axis+': '+before[axis]+' → '+after[axis]);
+  }
+};
+const whole=(el)=>el.scrollWidth<=el.clientWidth+1;
+"#;
+
+#[test]
+fn december_16_files_keeps_the_toolbar_still_and_has_one_row_tab_stop() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+const browser=document.createElement('div'); browser.className='files'; main.append(browser);
+const encode=text=>Array.from(new TextEncoder().encode(text));
+const path='/'+Array.from({length:9},(_,i)=>'sequence_'+i+'_with_a_long_name').join('/')+'/lighting';
+const pathParts=path.slice(1).split('/');
+const rowOf=(name,extra={})=>({...row(name),path:{shown:path+'/'+name,bytes:encode(path+'/'+name)},...extra});
+const rows=[
+  rowOf('shots',{icon:'folder',kind:'Folder',size:null}),
+  rowOf('restricted',{icon:'folder',kind:'Folder',size:null,refusal:{said:words('Permission denied.'),dismiss:'Dismiss',the_row_is_dimmed:true}}),
+  rowOf('wide_'+ 'lighting_pass_'.repeat(20)+'.blend',{saved_with:'5.0',is_a_blend:true}),
+  rowOf('short.blend',{saved_with:'4.5',is_a_blend:true}),
+  ...Array.from({length:76},(_,i)=>rowOf('frame_'+i+'.exr')),
+];
+const answer={folder:{shown:path,bytes:encode(path)}, listing:{is:'rows',rows}, headers, unavailable:[],
+ path:pathParts.map((shown,i)=>({shown,here:i===pathParts.length-1,folder:{bytes:encode('/'+pathParts.slice(0,i+1).join('/'))}})),
+ toolbar:{upload:'Upload…',download:'Download',new_folder:'New folder',rename:'Rename',cut:'Cut',copy:'Copy',
+          delete:'Delete',refresh:'Refresh',render_settings:'Render settings…',check_dependencies:'Check dependencies…',
+          go_to_projects:'Go to projects',projects:{shown:'/projects',bytes:encode('/projects')},one_chosen:words('1 selected')},
+ bottom:{uploads_go_to:{pieces:[{said:'Uploads go to'},value(path)]},uploads_go_to_whole:path,
+         what_is_in_the_folder:words('80 items'),free_space:words('1.2 TB free'),filter:'Filter this folder',
+         show_hidden_files:{label:'Show hidden files',ticked:false}}};
+window.__TAURI__.core.invoke=command=>Promise.resolve(command==='the_files_tab'?answer:command==='the_words_for_how_many_are_chosen'?words('80 selected'):null);
+const tab=window.__tabs.find(one=>one.tab==='files');
+tab.itIsDrawn(browser);
+tab.itIsShowing('synthetic');
+await Promise.resolve();
+const get=selector=>browser.querySelector(selector);
+const entries=()=>[...get('.flist').querySelectorAll('.frow:not(.fhead)')];
+const sizes=()=>['.ftools','.flist','.selslot','.goslot','.ftools > .ib:last-child','.ffilter'].map(s=>box(get(s)||get('.ftools')));
+const before=sizes();
+const same=(label)=>sizes().forEach((size,i)=>still(size,before[i],label+' neighbour '+i));
+check(entries().length===80&&entries().filter(r=>r.tabIndex===0).length===1,'file rows do not share one Tab stop');
+check(getComputedStyle(get('.blendonly .mini')).visibility==='hidden','the blend action is visible with no selection');
+entries()[2].click();
+same('selecting a blend');
+const picked=entries()[2], tag=picked.querySelector('.ver'), name=picked.querySelector('.fname-text');
+check(getComputedStyle(get('.blendonly .mini')).visibility==='visible','the blend action is hidden for a blend');
+check(getComputedStyle(tag).backgroundColor!==getComputedStyle(picked).backgroundColor,'the selected tag has no distinct chip');
+check(box(tag).top<box(name).bottom&&box(tag).right<=box(name.parentElement).right+0.5,'the tag left its name line');
+check(!whole(name)&&getComputedStyle(name).textOverflow==='ellipsis','the long name has no ellipsis');
+check(Math.abs(box(picked).height-box(entries()[3]).height)<0.5,'a long blend row is taller');
+entries()[0].click();
+same('selecting a folder');
+entries()[3].dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));
+await Promise.resolve();
+same('selecting several rows');
+const chosen=entries()[0];
+chosen.focus();
+chosen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+check(document.activeElement===entries()[1]&&entries()[1].getAttribute('aria-label').includes('restricted, Folder'),'the refused row is skipped or has no spoken name');
+check(entries()[1].tabIndex===0&&entries()[1].querySelector('.fx').tabIndex===0,'the refused row or its action cannot be reached');
+document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+check(document.activeElement===entries()[2]&&entries()[2].getAttribute('aria-label').includes('File, 2 MB'),'arrow focus or the spoken size was lost');
+const crumbs=get('.crumbs'), here=get('.crumbs .here');
+check(crumbs.scrollLeft>0&&get('.crumbstrip')?.hasAttribute('data-clipped'),'the cropped path has no leading fade');
+check(box(here).right<=box(crumbs).right+0.5&&box(here).left>=box(crumbs).left&&whole(here),'the current folder is cropped');
+const bar=get('.fbar'), counts=get('.fcounts')||bar.children[2];
+check(counts.textContent.includes('80 items · 1.2 TB free')&&whole(counts)&&box(counts).right<box(get('.ffilter')).left,'the items and free space are cut');
+check(!whole(bar.firstElementChild)&&getComputedStyle(bar.firstElementChild).textOverflow==='ellipsis','the upload path did not give way');
+entries()[2].click();
+"#).replace("MARKS", marks);
+        draw("Dec-16-Files", window, &page);
+    }
+}
+
+#[test]
+fn december_16_transfers_keeps_the_speeds_stop_and_retry_link_still() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{A_TRANSFER}{}", r#"
+import * as transfers from './transfers.js';
+const view=document.createElement('div'); view.id='transfersview'; main.append(view);
+screen('transfers').itIsDrawn(view);
+const base={heading:'Transfers',caps:words('No speed limit'),settings:'Settings',show:'Show',
+  every_server:'Every server',servers:[],showing:'',foot:words(''),the_rails_figure:''};
+const longName='lighting_pass_'.repeat(24)+'.blend';
+const clock=Date.now, startClock=clock(), every=window.setInterval;
+let tick;
+window.setInterval=callback=>{tick=callback;return 1;};
+Date.now=()=>startClock;
+const retry={tone:'amber2',words:words('Reconnecting…'),due_at:(startClock/1000+10).toString(),
+  trying_again_in:'retrying in',trying_again_now:'retrying now',seconds:'s',link:{label:'Show in Finder',act:'files-on-your-computer'}};
+const requests=(count)=>[
+  aRequestOf('first',{count:words(count),files_toggle:{show:'Show files',hide:'Hide files',initially_open:true},
+    files:[aFileOf('/renders/'+longName+'/frame_0012.exr')],lines:[retry]}),
+  aRequestOf('second',{count:words('8 / 12'),files:[]}),
+  aRequestOf('auto',{tag_class:'auto',tag:'Auto-download',arrow:'↓',job:'job1',job_link_label:'Open the job',
+    name:{pieces:view.querySelector('.transfer-speeds')?[value(longName)]:[value(longName),{said:'·'},{said:'downloading as it renders'}]},
+    live_status:'downloading as it renders',
+    control:{act:'turn-off',label:'Turn off'},files:[]}),
+];
+const show=(upload,count,download='↓ 48.1 MB/s')=>transfers.theScreenIsDrawn({...base,
+  upload_speed:upload,download_speed:download,speeds:words(upload,'·',download),requests:requests(count)});
+show('↑ 9.9 MB/s','999 of 3,880 files');
+const get=selector=>view.querySelector(selector);
+const speedNodes=()=>[...view.querySelectorAll('.qhead .qsub.mono > span')].filter(el=>el.textContent!=='·');
+const stops=()=>[...view.querySelectorAll('.rqh .mini')].filter(el=>el.textContent==='Stop');
+const retryLink=()=>get('button[data-act="files-on-your-computer"]');
+const beforeSpeeds=speedNodes().map(box);
+const dot=()=>[...get('.transfer-speeds').children].find(node=>node.textContent==='·');
+const beforeDot=box(dot());
+const speedsReadTogether=()=>{
+  const textBox=(node)=>{
+    const range=document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect();
+  };
+  const [upload,download]=speedNodes().map(textBox);
+  const mark=textBox(dot());
+  const before=mark.left-upload.right, after=download.left-mark.right;
+  check(before>=-0.5&&before<=6,'upload text and dot are '+before+' pixels apart');
+  check(after>=-0.5&&after<=6,'dot and download text are '+after+' pixels apart');
+};
+speedsReadTogether();
+const beforeButtons=stops().map(box);
+const beforeFilter=box(get('#tfilter'));
+const beforeList=box(get('#tscroll'));
+const beforeLink=box(retryLink());
+check(beforeSpeeds.length===2&&beforeSpeeds.every(b=>b.width>0),'speeds do not have individual slots');
+check(beforeButtons.length===2&&Math.abs(beforeButtons[0].left-beforeButtons[1].left)<0.5,'Stop buttons do not line up across rows');
+get('.transfer-files-toggle').click();
+still(box(stops()[0]),beforeButtons[0],'Stop after hiding files');
+get('.transfer-files-toggle').click();
+show('↑ 102.4 MB/s','1,204 of 3,880 files');
+speedNodes().forEach((node,i)=>still(box(node),beforeSpeeds[i],'speed '+i));
+still(box(dot()),beforeDot,'speed separator');
+speedsReadTogether();
+stops().forEach((node,i)=>still(box(node),beforeButtons[i],'Stop '+i));
+still(box(get('#tfilter')),beforeFilter,'server filter');
+still(box(get('#tscroll')),beforeList,'request list');
+const countdown=get('.req .rqs .tnum');
+check(countdown.textContent.includes('10s'),'the retry test did not start at ten seconds');
+Date.now=()=>startClock+1000;
+tick();
+check(countdown.textContent.includes('9s'),'the retry ticker did not reach nine seconds');
+still(box(retryLink()),beforeLink,'Show in Finder at nine seconds');
+Date.now=()=>startClock+10000;
+tick();
+check(countdown.textContent==='retrying now','the retry ticker did not reach its due time');
+still(box(retryLink()),beforeLink,'Show in Finder when due');
+Date.now=clock;
+window.setInterval=every;
+const linked=get('[data-request="auto"] .golink'), file=get('.tf .tn-text')||get('.tf .tn');
+for(const [el,label] of [[linked,'job'],[file,'file']]) {
+  check(box(el).width>0&&!whole(el)&&getComputedStyle(el).textOverflow==='ellipsis',label+' does not shorten with an ellipsis');
+  el.dispatchEvent(new Event('mouseenter'));
+  check(el.closest('[title]').title.includes(longName),label+' has no full label on hover');
+}
+const status=get('.rqlive');
+check(status?.textContent==='downloading as it renders'&&whole(status),'the live download state is truncated');
+const start=get('time.rqstarted');
+const local=new Date(start.dateTime).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+check(start.textContent==='Started '+local,'unexpected start label: '+start.textContent);
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Transfers", window, &["transfers.js"], &page);
+    }
+}
+
+#[test]
+fn december_16_history_keeps_frames_and_elapsed_time_whole() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+import './the-history.js';
+screen('history').itIsDrawn(main);
+tell('history:the-history',{
+  theHeading:'History',theJobsFigure:'2',theJobsWord:'jobs',theFilter:'Filter',hrowCount:'2',hrowChosen:'a',
+  hrow0Job:'a',hrow0Name:'lighting_pass_'.repeat(20),hrow0Server:'Render box',hrow0Scene:'Scene',
+  hrow0Frames:'240',hrow0Of:'240',hrow0HowLong:'2h 14m',hrow0Ending:'Done',hrow0When:'1792592528',
+  hrow1Job:'b',hrow1Name:'test.blend',hrow1Server:'Render box',hrow1Frames:'18',hrow1Of:'540',
+  hrow1HowLong:'12m',hrow1Ending:'Unknown if started',hrow1When:'1792592528',
+});
+const numbers=[...main.querySelectorAll('.hnum')];
+check(numbers.length===4&&numbers[0].textContent==='240/240'&&numbers[1].textContent==='2h 14m','the history fixture did not draw');
+const right=box(numbers[0]).right;
+for (const value of numbers) {
+  check(whole(value)&&Math.abs(box(value).right-right)<0.5,value.textContent+' is clipped or misaligned');
+}
+const scroll=main.querySelector('.qscroll');
+check(whole(scroll),'History scrolls sideways');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-History", window, &["the-history.js"], &page);
+    }
+}
+
+// ── UI audit, 2026-12-16: Render settings, the dependency check, Set up and a
+// server's page ─────────────────────────────────────────────────────────────
+//
+// `Audits/Build/Brief — Render settings, Dependency check and Set up steady
+// and roomy, 2026-12-16.md`. Each check names its item in the brief. Every
+// one failed on the page as it stood before (`SMOOZY_UI_SIZE_WEB` pointed at
+// a copy of `web/` from before), as the report records. Names are made up.
+
+/// Render settings' panel inside the server's view, as `web/a-server.js`
+/// frames it, with the real header, foot and the panel mark.
+const DEC_16_SETTINGS: &str = r#"
+main.innerHTML='<div id="machineview"><div class="sheetwrap" data-panel="set"><div class="sheet"><div class="shead"><div class="htitle"></div><span class="grow"></span></div><div class="suscroll"></div></div></div></div>';
+const sheet=main.querySelector('.sheet'), body=sheet.querySelector('.suscroll');
+rs.theHeaderIsDrawn('s1',{title:{lead:'Render settings —',values:['kitchen_final.blend']},blender:'Blender',the_version_control_is_drawn:false,
+ no_blender:[],read_at:[{lead:'checked at',values:['18:42'],rest:''}],a_reading_stands:true,read_the_file:'Read the file',read_again:'Read again',reset_all:'Reset all to file values',
+ the_read_is_offered:true,the_read_is_underway:false,the_mismatch:null,the_pick_line:null,the_version_line_held:[],the_search_marks:[]},sheet.querySelector('.htitle'));
+const band=document.createElement('p');band.className='noread';band.textContent='This file\'s scripts will run on the server.';body.append(band);
+const cols=document.createElement('div');cols.className='cols';body.append(cols);
+const longFolder='kitchen_interior_final_lighting_pass_v12_approved_by_client_and_director_final_final';
+cols.innerHTML='<div class="col"><div class="grp"><h3>Scene</h3><div class="boxes"><span class="box plain on"><i>✓</i><bdi>Interior — main camera move with the long dolly shot</bdi></span><span class="box plain on"><i>✓</i><bdi>Exterior night with volumetric fog and rain</bdi></span><span class="box plain"><i></i><bdi>Turntable</bdi></span>'
+ +'<span class="box plain allsc"><i></i><bdi>All scenes</bdi><span class="tag">2 scenes ticked: 2 jobs. Each uses its own settings; only the frame range is shared.</span></span></div></div>'
+ +'<div class="grp"><h3>Frames</h3><div class="set"><span class="k">Range</span><input class="fld w-list" value="1–240"><span class="after"><b>240</b> frames</span></div></div></div>'
+ +'<div class="col">'+'<div class="grp"><h3>Render</h3><div class="set"><span class="k">Samples</span><input class="fld w-num" value="4096"></div></div>'.repeat(5)+'</div>'
+ +'<div class="col"><div class="grp"><h3>Output files</h3><p class="bar-note" data-box="the-jobs-folder">In <b><bdi dir="ltr"><bdi dir="ltr">/workspace</bdi>/<bdi dir="ltr">smoozy</bdi>/<bdi dir="ltr">jobs</bdi>/<bdi dir="ltr">'+longFolder+'</bdi></bdi></b>, in a folder for this job.</p></div></div>';
+const theFootSays={name_this_job:'Name this job',the_job_name:'kitchen_final',where_the_name_shows:'Shows in the queue and names its folder',download_as_they_render:'Download frames as they render',the_download_is_on:true,
+ the_format_summary:[{lead:'',values:['480 files, EXR and 240 files, PNG'],rest:''}],submitting_is_offered:true,
+ render_one_frame_first:'Render one frame first',the_first_frame_is_asked_for:false,the_telegram_line_is_drawn:true,telegram:'Telegram',
+ the_reporting_choices:[{value:'minutes',said:'A picture every'}],the_reporting_choice:'minutes',the_reporting_control_reads:'A picture every',the_minutes_between_pictures:'10',minutes_between_pictures:'Minutes',minutes:'minutes'};
+const theFootReads=(control,busy)=>{const old=body.querySelector('.sfoot');const foot=rs.theFoot('s1',{...theFootSays,the_render_control:control,the_submission_is_underway:busy});if(old)old.replaceWith(foot);else body.append(foot);return foot;};
+theFootReads([{lead:'Render',values:['360'],rest:'frames'}],false);
+panes.thePagesAreMarked();
+"#;
+
+#[test]
+fn december_16_render_settings_keeps_its_words_whole_and_render_still() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{DEC_16_SETTINGS}{}", r#"
+// Item 1: All scenes never breaks inside a word; the tag wraps beside it.
+const all=cols.querySelector('.allsc'), name=all.querySelector('bdi'), tag=all.querySelector('.tag');
+check(box(name).height<1.5*parseFloat(getComputedStyle(name).lineHeight),'All scenes takes '+Math.round(box(name).height/parseFloat(getComputedStyle(name).lineHeight))+' lines');
+check(box(tag).left>=box(name).right,'the tag is not beside All scenes');
+// Item 2: a long job folder wraps inside its column; nothing scrolls sideways.
+const folder=cols.querySelector('[data-box="the-jobs-folder"]');
+check(whole(cols),'the settings scroll sideways by '+(cols.scrollWidth-cols.clientWidth)+' pixels');
+check(box(folder).right<=box(folder.closest('.col')).right+0.5,'the job folder runs past its column');
+// Items 3 and 4: Render keeps one place and one size, whatever it says and while it sends.
+let first=null;
+for (const control of [[{lead:'Render',values:[],rest:''}],[{lead:'Render',values:['1'],rest:'frame'}],[{lead:'Render',values:['360'],rest:'frames'}],[{lead:'Render',values:['12,000'],rest:'frames'}],
+  [{lead:'Render',values:['3'],rest:'jobs,'},{lead:'',values:['12,000'],rest:'frames'}],[{lead:'Waiting for upload',values:[],rest:''}],[{lead:'Submit one frame first',values:[],rest:''}]]) {
+  for (const busy of [false,true]) {
+    const render=theFootReads(control,busy).querySelector('[data-box="render"]');
+    const label=render.textContent+(busy?' (sending)':'');
+    if (!first) first=box(render); else still(box(render),first,'Render reading '+label);
+    check(render.scrollWidth<=render.clientWidth+1,'Render is too narrow for '+label);
+  }
+}
+// Item 5: the frame count's digits are even-width, so frames does not move.
+const after=cols.querySelector('.set .after'), figure=after.querySelector('b');
+const wordAt=()=>{const r=document.createRange();r.selectNodeContents(after.lastChild);return r.getBoundingClientRect().left;};
+const was=wordAt();figure.textContent='120';
+check(Math.abs(wordAt()-was)<0.5,'frames moved '+(wordAt()-was).toFixed(1)+' pixels as 240 became 120');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Render settings", window, &["render-settings.js"], &format!("import * as rs from './render-settings.js';\nimport * as panes from './panes.js';\n{page}"));
+    }
+}
+
+#[test]
+fn december_16_a_short_panel_scrolls_as_one() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{DEC_16_SETTINGS}{}", r#"
+// Item 9: where the room between the header and the foot is under 220
+// pixels, the panel scrolls as one; above it, the middle scrolls between a
+// pinned header and foot.
+const head=sheet.querySelector('.shead'), foot=body.querySelector('.sfoot');
+const room=sheet.clientHeight-box(head).height-box(band).height-box(foot).height;
+const short=(sheet.dataset.narrow||'').split(' ').includes('short');
+check(short===(room<220),'the panel is '+(short?'':'not ')+'marked short with '+Math.round(room)+' pixels between its header and foot');
+if (short) {
+  check(cols.scrollHeight<=cols.clientHeight+1,'the settings still scroll inside the panel');
+  check(sheet.scrollHeight>sheet.clientHeight,'the panel does not scroll');
+  sheet.scrollTop=sheet.scrollHeight;
+  check(box(head).bottom<=box(sheet).top+0.5,'the header did not scroll away');
+  check(Math.abs(box(foot).bottom-box(sheet).bottom)<1,'the foot is not at the end of the panel');
+} else {
+  check(sheet.scrollHeight<=sheet.clientHeight+1,'the panel scrolls as a whole with room to spare');
+  check(Math.abs(box(foot).bottom-box(sheet).bottom)<1.5&&Math.abs(box(head).top-box(sheet).top)<1.5,'the header or the foot is not pinned: '+[box(head).top,box(sheet).top,box(foot).bottom,box(sheet).bottom].join(', '));
+}
+// The dependency check: its list keeps its own scroll, the panel's height
+// less its foot, so at the panel's end the list and the foot fill it.
+const chk=document.createElement('div');chk.className='sheetwrap';chk.dataset.panel='chk';sheet.parentNode.after(chk);sheet.parentNode.hidden=true;
+chk.innerHTML='<div class="sheet"><div class="cktabs"></div><div class="shead"><div class="htitle"><h2>Dependencies — kitchen_final.blend</h2><p class="sub">Checked at 18:40 with Blender 5.3.0</p></div></div><div class="suscroll"><div class="cstate"><p><b>Connection lost.</b> Check incomplete.</p><p>2 search folders could not be read; is a drive disconnected?</p></div><div class="ctools"><span class="cfold">Searched ~/Projects ~/Textures and 2 more.</span><span class="grow"></span><button class="lnk">Search folders…</button></div><div class="rows">'
+ +'<div class="row"><span class="what"><span class="nm">wood_floor_diffuse_8k.png</span><span class="loc">//textures/wood_floor_diffuse_8k.png</span></span><span class="sz">12 MB</span><span class="acts"></span></div>'.repeat(30)
+ +'</div><div class="cfoot"><span class="grow"></span><button class="btn">Upload 3 files</button></div></div></div>';
+panes.thePagesAreMarked();
+const csheet=chk.querySelector('.sheet'), rows=chk.querySelector('.rows'), cfoot=chk.querySelector('.cfoot');
+if ((csheet.dataset.narrow||'').split(' ').includes('short')) {
+  check(rows.scrollHeight>rows.clientHeight,'the dependency list stopped scrolling by itself');
+  check(Math.abs(box(rows).height-(csheet.clientHeight-box(cfoot).height))<1,'the list is '+box(rows).height+' high in a panel of '+csheet.clientHeight+' with a foot of '+box(cfoot).height);
+  csheet.scrollTop=csheet.scrollHeight;
+  check(Math.abs(box(cfoot).bottom-box(csheet).bottom)<1.5&&Math.abs(box(rows).top-box(csheet).top)<1.5,'at the panel\'s end the list and the foot do not fill it: '+[box(rows).top,box(csheet).top,box(cfoot).bottom,box(csheet).bottom].join(', '));
+} else {
+  check(Math.abs(box(cfoot).bottom-box(csheet).bottom)<1,'the dependency check\'s foot is not pinned');
+}
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Short panel", window, &["render-settings.js"], &format!("import * as rs from './render-settings.js';\nimport * as panes from './panes.js';\n{page}"));
+    }
+}
+
+#[test]
+fn december_16_the_dependency_check_names_tabs_whole_and_holds_its_rows_still() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+main.innerHTML='<div id="machineview"><div class="sheetwrap" data-panel="chk"><div class="sheet"><div class="cktabs" role="tablist"></div><div class="shead"><div class="htitle"></div></div><div class="suscroll"></div></div></div></div>';
+const sheet=main.querySelector('.sheet'), body=sheet.querySelector('.suscroll'), tabs=sheet.querySelector('.cktabs');
+// Item 6: a short name reads whole where the panel has room; a tab is at
+// most 320 pixels, and a name is cut in the middle only where needed, keeping
+// its end and the grey folder that tells it apart.
+const view=(n)=>({file:[n],said:{the_tabs_mark:''}});
+const named=(name,start,end)=>({name,the_names_start:start,the_names_end:end,folder:'/workspace/projects',hover:'/workspace/projects/'+name});
+const one=view(1);
+const panel={tabs,words:{more:'more',close:'Close'},views:[one],shown:one,names:new Map([['1',named('kitchen_final.blend','kitchen_fi','nal.blend')]])};
+ck.theTabRowIsDrawn(panel);
+const start=tabs.querySelector('.kth');
+check(start&&start.scrollWidth<=start.clientWidth+1,'kitchen_final.blend is cut with room to spare');
+const many=[1,2,3,4,5,6].map(view);
+panel.views=many;panel.shown=many[0];panel.names=new Map(many.map((v,i)=>[String(i+1),named('environment_set_dressing_kitchen_props_shelf_variant_'+i+'_v0034.blend','environment_set_dressing_kitchen_props_shelf_variant_'+i+'_','v0034.blend')]));
+ck.theTabRowIsDrawn(panel);
+for (const tab of tabs.querySelectorAll('.cktab')) {
+  const end=tab.querySelector('.ktt'), folder=tab.querySelector('.ktf');
+  check(end.scrollWidth<=end.clientWidth+1,'a long name lost its end');
+  check(folder&&box(folder).width>0,'the folder that tells the names apart is gone');
+  check(box(tab).width<=320.5,'a tab is '+box(tab).width+' wide');
+}
+// Item 7: while searching, the count holds the width of its whole, so the
+// words after it, Stop and Search folders… stay still.
+const bar=(n)=>{const b=ck.theTools('s1',{the_tools:{how_far:{pieces:[{said:'Searching your folders —'},{value:n},{said:'of'},{value:'3880'},{said:'done'}]},stop:'Stop',unreadable:[],search_folders:'Search folders…',searched:null}},{});body.replaceChildren(b);return b;};
+const parts=(b)=>[...b.querySelectorAll('button,a')].map(box);
+const was=parts(bar('1204'));
+for (const n of ['12','3880','1']) parts(bar(n)).forEach((now,i)=>still(now,was[i],'with '+n+' searched, control '+i));
+// Item 8: a row keeps its height when its upload starts and ends; its bar
+// sits on the row's last line, beside the words, under the size.
+const list=document.createElement('div');list.className='rows';body.replaceChildren(list);
+const aRowOf=(up)=>ck.aRow('made-up',{the_table:{adds_a_row_with:'meta'}},{at:'0',name:'wood_floor_diffuse_8k.png',the_file_says:'//textures/wood_floor_diffuse_8k.png',kind:words('Image'),location:{pieces:[{value:'//textures/wood_floor_diffuse_8k.png'}]},notes:[],size:'12 MB',more:'More',more_items:[],upload_progress:up?{value:4,max:10}:null});
+const before=aRowOf(false);list.append(before);const tall=box(before).height;
+const going=aRowOf(true);before.replaceWith(going);
+check(Math.abs(box(going).height-tall)<0.5,'a row grew '+(box(going).height-tall).toFixed(1)+' pixels when its upload started');
+const bars=going.querySelector('.cprogress'), what=going.querySelector('.what');
+check(bars&&box(bars).left>=box(what).right-0.5&&box(bars).bottom<=box(going).bottom+0.5&&box(bars).top>=box(going.querySelector('.sz')).bottom-0.5,'the upload bar is not on the row\'s last line beside its words');
+check(going.textContent.includes('40%'),'the upload bar lost its share');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Dependency check", window, &["the-dependency-check.js"], &format!("import * as ck from './the-dependency-check.js';\n{page}"));
+    }
+}
+
+#[test]
+fn december_16_set_up_keeps_its_card_inside_and_its_marks_still() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+const into=document.createElement('div');into.className='setup';main.append(into);
+(window.__tabs||[]).find(t=>t.tab==='set-up').itIsDrawn(into);
+const long='Unpacking nvidia-kernel-source-550 (550.127.05-0ubuntu0.22.04.1) over (535.183.01-0ubuntu0.22.04.1) and a lot more words to make it long';
+const run=(soFar)=>su.theRunCardIsDrawn({this_server:'This server',dot:'busy',title:'Installing the GPU driver',the_state_is_underway:false,when_it_started:null,the_last_act_is_said_on_its_steps:true,
+ steps:[{name:'Check what is installed',mark:'done',said:'done',colour:'stm-ok'},{name:'Install the GPU driver',mark:'now',the_figure:{so_far:soFar,of:'of',whole:'418 MB'}},{name:'Restart the server',said:'not started'}],
+ server_output:'Server output',cancel:'Cancel setup',the_servers_newest_lines:['Preparing to unpack .../nvidia-driver-550_550.127.05-0ubuntu1_amd64.deb ...',long],which_lines_are_from_the_error_stream:[]},'s1');
+// Item 12: the step's turning mark stays still as its figure grows.
+run('9');const mark=box(into.querySelector('li.now .spin'));
+run('212');still(box(into.querySelector('li.now .spin')),mark,'the step\'s turning mark');
+// Item 10: one long line of server output never widens the tab; it is cut.
+const scroll=into.querySelector('.suscroll'), card=into.querySelector('.sucard'), steps=into.querySelector('.steps'), log=into.querySelector('.log');
+check(whole(scroll),'Set up scrolls sideways by '+(scroll.scrollWidth-scroll.clientWidth)+' pixels');
+check(box(steps).right<=box(card).right+0.5&&box(log).right<=box(card).right+0.5,'the steps or the window run past the card');
+const line=[...log.querySelectorAll('.qlines > span')].pop();
+check(line.scrollWidth>line.clientWidth,'the long line is not cut');
+if ('MARKS'.includes('s4')) check(Math.abs(box(log).width-box(steps).width)<0.5,'under the steps the window is not the card\'s width');
+// Item 11: Install stands at least 8 pixels from its words.
+const done=document.createElement('ul');done.className='sudid';card.append(done);
+done.innerHTML='<li class="sumiss">Telegram reporting not installed <button type="button" class="mini">Install</button> <span class="stm">no restart</span></li><li>Telegram reporting not installed <button type="button" class="mini">Install</button></li>';
+for (const li of done.children) {
+  const r=document.createRange();r.setStart(li.firstChild,0);r.setEnd(li.firstChild,li.firstChild.textContent.trimEnd().length);
+  const gap=box(li.querySelector('.mini')).left-r.getBoundingClientRect().right;
+  check(gap>=8,'Install sits '+gap.toFixed(1)+' pixels from its words');
+}
+// Item 13: one turning mark size everywhere.
+const sizes=[];
+const btn=document.createElement('button');btn.className='btn uway';btn.innerHTML='<span class="uwl">Install</span><i class="spin"></i>';card.append(btn);sizes.push(box(btn.querySelector('.spin')).width);
+const wk=document.createElement('button');wk.className='mini wk';wk.textContent='Check';card.append(wk);sizes.push(parseFloat(getComputedStyle(wk,'::after').width));
+const rd=document.createElement('div');rd.className='sub rdline';rd.innerHTML='<i class="spin"></i>Reading';card.append(rd);sizes.push(box(rd.querySelector('.spin')).width);
+sizes.push(box(into.querySelector('li.now .spin')).width);
+check(new Set(sizes).size===1,'turning marks of '+sizes.join(', ')+' pixels');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Set up", window, &["set-up.js"], &format!("import * as su from './set-up.js';\n{page}"));
+    }
+}
+
+#[test]
+fn december_16_a_servers_page_keeps_connected_on_its_first_line() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+// Item 14: a long name or address gives way with …, and Connected keeps the
+// first line; the head is as tall as with short ones.
+const head=(name,address)=>{const h=document.createElement('div');h.className='mhead';main.append(h);
+ h.innerHTML='<div class="mtop"><h1><span class="badge b1"></span><span></span></h1><span class="addr mono selectable"></span><span class="mconnection"><button class="cbtn" type="button"><span class="sdot"></span>Connected</button></span></div><p class="mconnectnote" hidden></p><div class="hw"><span><b>4×</b> NVIDIA GeForce RTX 4090</span></div><div class="tabs"><button class="tab">Files</button><button class="tab">Set up</button></div>';
+ h.querySelector('h1 span:last-child').textContent=name;h.querySelector('.addr').textContent=address;return h;};
+const short=head('Night box','root@10.0.0.4:22');
+const long=head('Render box A with a much longer name than anyone expects','root@ssh-4c8e1f0a9b2d.very-long-provider-hostname.example.com:22042');
+const c=long.querySelector('.cbtn'), h1=long.querySelector('h1'), addr=long.querySelector('.addr');
+check(box(c).top<box(h1).bottom&&box(c).bottom>box(h1).top,'Connected dropped under the name');
+check(Math.abs(box(long).height-box(short).height)<0.5,'a long name makes the head '+(box(long).height-box(short).height).toFixed(1)+' pixels taller');
+check(box(c).right<=box(long).right+0.5&&box(addr).right<=box(c).left,'the address runs under Connected');
+for (const cut of [h1,addr]) check(getComputedStyle(cut).textOverflow==='ellipsis'&&cut.scrollWidth>cut.clientWidth||cut.scrollWidth<=cut.clientWidth,'a cut name or address shows no …');
+"#).replace("MARKS", marks);
+        draw("Dec-16-Server page", window, &page);
+    }
+}
+
+#[test]
+fn december_16_queue_wraps_and_keeps_its_readings_and_menu_steady() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+import './the-queue.js';
+const view=document.createElement('div'); view.id='queueview'; main.append(view);
+screen('queue').itIsDrawn(view);
+const title='kitchen_lighting-preview.final-'.repeat(7)+'X'.repeat(150);
+const path='/renders/'+('long_job_folder_'.repeat(20))+'/frames/####.exr';
+const row=(at,line,name,state,grip=false)=>({
+  ['row'+at+'Job']:'j'+at,['row'+at+'Line']:String(line),['row'+at+'Name']:name,
+  ['row'+at+'State']:state,['row'+at+'Grip']:grip,
+});
+const said=(finishing,time,used)=>({
+  theHeading:'Queue',lineCount:'2',renderingWord:'rendering',waitingWord:'waiting',pausedWord:'Paused',
+  line0Server:'main',line0Name:'Render box A',line0Badge:'b1',line0Rendering:'1',line0Waiting:'38',line0PauseOffered:true,
+  line1Server:'spare',line1Name:'Spare server for long test jobs',line1Badge:'b2',line1Rendering:'0',line1Waiting:'2',
+  line1Paused:true,line1PauseOffered:true,
+  rowCount:'40',...row(0,0,'Kitchen lighting',finishing?'Finishing':'Rendering'),
+  row0StateIs:'run',row0StateHeld:finishing?'Rendering':'Finishing',
+  ...row(1,1,'First frame','Needs your answer — first frame'),row1StateIs:'held',
+  ...Object.assign({},...Array.from({length:38},(_,i)=>row(i+2,0,'Waiting job '+(i+1),'Waiting',true))),
+  moveToTheTop:'Move to the top of the queue',
+  entryJob:'j0',entryName:title,renderingNow:'Rendering now',progNowCount:'5',progNowAt:'40',
+  progNow0Lead:'Frame',progNow0Value:'75/240',progNow1Value:'412/1024',progNow1Trail:'samples',progNow1Binds:true,
+  progNow2Value:time,progNow2Trail:'left',progNow2Binds:true,progNow3Lead:'·',
+  progNow4Lead:'Blender’s estimate',progNowEstimateFrom:'2',
+  readingCount:'2',reading0Name:'VRAM',reading0Value:used+' / 24\u00a0GB',
+  reading1Name:'Free disk',reading1Value:'412\u00a0GB',
+  factCount:'1',fact0Name:'Writing to',fact0Value:path,fact0OpensFiles:true,fact0IsPath:true,
+});
+const get=selector=>view.querySelector(selector);
+const textBox=(node)=>{
+  const range=document.createRange(); range.selectNodeContents(node);
+  return range.getBoundingClientRect();
+};
+const countLines=(node)=>{
+  const range=document.createRange(); range.selectNodeContents(node);
+  return new Set([...range.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top))).size;
+};
+tell('queue:the-queue',said(false,'~14m 20s','18.2'));
+const name=get('.qmach > b'), paused=get('.qmgroup:nth-of-type(2) .qm2.open');
+check(textBox(name).width<=box(name).width+0.5,'short server name was cut');
+check(paused.textContent.includes('Paused')&&box(paused).height<=2*parseFloat(getComputedStyle(paused).lineHeight)+2,'paused summary wraps more than twice');
+const state=get('[data-job="j1"] .qst');
+check(state.textContent==='Needs your answer — first frame'&&whole(state),'the first-frame state overflows');
+check(textBox(state).right<=box(state).right+1,'the first-frame state is cut');
+const jobTitle=get('.qdh h2');
+check(jobTitle.textContent===title&&jobTitle.querySelectorAll('wbr').length>=21,'title has no preferred breaks');
+check(countLines(jobTitle)>1&&textBox(jobTitle).right<=box(jobTitle).right+1,'the title does not wrap in its column');
+const pathLink=get('.facts .jflink');
+check(pathLink.textContent===path&&countLines(pathLink)>1&&whole(get('.qdbody')),'Writing to scrolls sideways');
+const readings=()=>[
+  box(get('.pest').lastElementChild),box(get('.stat-line > span:nth-child(2)')),
+  textBox(get('.stat-used').nextSibling),box(get('[data-job="j0"] .qn')),box(get('.prog .bar')),
+];
+const before=readings();
+tell('queue:the-queue',said(true,'~1m','9.2'));
+readings().forEach((after,i)=>still(after,before[i],['Blender estimate label','Free disk','VRAM total','job name','progress bar'][i]));
+const scroll=get('.qscroll');
+scroll.scrollTop=scroll.scrollHeight-scroll.clientHeight;
+const at=scroll.scrollTop, length=scroll.scrollHeight;
+const rowAtEnd=get('[data-job="j39"]');
+const beforeRow=box(rowAtEnd);
+const pointer={clientX:Math.round(beforeRow.left+42),clientY:Math.round(beforeRow.top+8)};
+check(at>0&&beforeRow.top>=box(scroll).top&&beforeRow.bottom<=box(scroll).bottom+1,'the long list did not reach its last row');
+rowAtEnd.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,...pointer}));
+const menu=document.querySelector('.queue-ctx');
+const placed=box(menu);
+check(scroll.scrollTop===at&&scroll.scrollHeight===length,'the right-click moved the list');
+still(box(rowAtEnd),beforeRow,'right-clicked row');
+check(Math.abs(placed.left-pointer.clientX)<1,'menu opened away from the pointer horizontally');
+const wanted=pointer.clientY+placed.height<=innerHeight-8?pointer.clientY:Math.max(8,pointer.clientY-placed.height);
+check(Math.abs(placed.top-wanted)<1&&placed.bottom<=innerHeight-7.5,'menu did not open by the pointer inside the window');
+menu.querySelector('button').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+check(!menu.isConnected&&document.activeElement===rowAtEnd&&scroll.scrollTop===at,'closing the menu lost the row or moved the list');
+rowAtEnd.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,...pointer}));
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Queue and row menu", window, &[], &page);
+    }
+}
+
+#[test]
+fn december_16_server_rows_and_boxes_fit_the_window() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+import * as servers from './servers.js';
+import './the-tab-key.js';
+const name='Long server name for the lighting and compositing team';
+const cards='4 × RTX 4090 Laptop GPU 16 GB with a long name';
+const wordsOf=(lead,values=[])=>({lead,values});
+const add={heading:'Add a server',host:'Host',host_placeholder:'Host, or paste the SSH command',port:'Port',
+ username:'Username',username_placeholder:'root or ubuntu',key:'Key',name:'Name',optional:'optional',
+ new_key:'New key…',colour:'Colour',the_port_starts_at:'22',the_eight:['b1','b2'],already_used:['b1'],
+ picked_for_you:'b2',the_swatch_note:'Already used by another server.',choose_a_key:'Choose a key…',
+ get_ready:'Get the server ready to render',install_blender:'Install the latest stable Blender',
+ ticking_either:'Either option connects immediately.',cancel:'Cancel',add:'Add',add_and_set_up:'Add and set up',
+ validation_words:['Host is required.','Port must be 1–65535.','Username is required.','Key is required.','Choose a usable key.']};
+const none={rows:[],the_screens_own_name:'SSH keys'};
+const row=(label,act,hover)=>({server:'s1',name,badge:'b2',the_work:[wordsOf('Rendering',[name])],
+ the_hardware:{state:'last-seen',cards:true,in_the_list:wordsOf(cards),last_seen:wordsOf('last seen',['1765663200'])},
+ the_connection:{label,act,on_hover:hover},the_menu:'',more:'More'});
+let current=row('Connect','connect');
+const answer=()=>({rows:[current],the_screens_own_name:'All servers',the_subject_kind:'server row',menus:[]});
+window.__TAURI__.core.invoke=(command)=>Promise.resolve({
+ the_all_servers_screen:answer(),the_add_dialog:add,the_keys_a_dialog_offers:{keys:[]},the_ssh_keys_screen:none,
+}[command]??null);
+const view=document.createElement('div'); view.id='serversview'; main.append(view);
+window.__sizeTestPlace='servers';
+screen('servers').itIsDrawn(view);
+const tick=async()=>{await Promise.resolve(); await Promise.resolve(); await Promise.resolve();};
+await tick();
+const get=selector=>view.querySelector(selector);
+const r=get('.svrow'), label=get('.svrow-name'), gpu=get('.svcards'), last=get('.svhw .sub');
+check(label.title===name&&gpu.title===cards,'shortened names have no full title');
+// From 2026-12-17 (UI review O-1 and W-3) last seen may go under the GPUs, and
+// its moment under last seen, each piece kept whole; the name and GPUs keep
+// one line.
+for(const cell of [label,gpu,...last.children]) check(getComputedStyle(cell).whiteSpace==='nowrap','a cell can wrap');
+check(!last.querySelector('.mono'),'last seen uses the fixed-width font');
+const button=()=>get('.svacts .cbtn');
+const btnAt=box(button()),rowAt=box(r);
+checkConnectCentre(button(),'Connect');
+for (const [word,act,hover] of [['Connected','disconnect','Disconnect'],['Reconnecting…','disconnect','Disconnect'],['Connect and set up','connect-and-set-up']]) {
+  current=row(word,act,hover);
+  screen('servers').itIsCurrentNow();
+  await tick();
+  sameButtonBox(button(),btnAt,word);
+  still(box(get('.svrow')),rowAt,word+' row');
+  checkConnectCentre(button(),word);
+  if (hover) {
+    button().dispatchEvent(new Event('mouseenter'));
+    checkConnectCentre(button(),hover);
+    sameButtonBox(button(),btnAt,hover);
+    button().dispatchEvent(new Event('mouseleave'));
+  }
+}
+const rail=shell.querySelector('.rail');
+rail.innerHTML='<button>Queue</button>';
+let left=false;
+rail.firstElementChild.addEventListener('click',()=>{left=true;});
+const atRail=box(rail.firstElementChild);
+const point=[atRail.left+4,atRail.top+4];
+const form=()=>view.querySelector('.sv-form-overlay .svserver-form');
+const windowBox=()=>{
+  const overlay=form().closest('.modal'), bounds=box(overlay), panel=box(form());
+  check(bounds.left===0&&bounds.top===0&&bounds.right===innerWidth&&bounds.bottom===innerHeight,'box does not cover the window');
+  // Centred across the window; from 2026-12-17 (UI review M-2) it hangs from
+  // the boxes' fixed top rather than the window's middle, so a warning that
+  // comes grows only its bottom.
+  check(Math.abs(panel.left+panel.width/2-innerWidth/2)<1&&Math.abs(panel.top-parseFloat(getComputedStyle(overlay).paddingTop))<1,'box is not centred across the window at the boxes\' top');
+  check(document.elementFromPoint(...point)===overlay,'sidebar is reachable through the box');
+  overlay.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:point[0],clientY:point[1]}));
+  check(!left&&form()?.isConnected,'a sidebar press dismissed the box');
+};
+document.dispatchEvent(new CustomEvent('servers:add-requested'));
+await tick();
+const hostInput=form().querySelector('input');
+hostInput.value='render.example.test';
+windowBox();
+check(hostInput.value==='render.example.test','the typed Host was lost');
+const hint=getComputedStyle(hostInput,'::placeholder').fontFamily;
+check(hint===getComputedStyle(form()).fontFamily,'the hint uses a different font');
+const note=form().querySelector('.swnote'), addButton=form().querySelector('button[type="submit"]');
+check(getComputedStyle(note).visibility==='hidden','a free colour shows the used note');
+const beforeAdd=box(addButton);
+form().querySelector('.sw.b1').click();
+check(getComputedStyle(note).visibility==='visible'&&note.textContent==='Already used by another server.','the used colour has no note');
+still(box(addButton),beforeAdd,'Add after selecting a used colour');
+form().querySelector('.sw.b2').click();
+check(getComputedStyle(note).visibility==='hidden','selecting a free colour leaves the note up');
+still(box(addButton),beforeAdd,'Add after selecting a free colour');
+form().querySelector('.quiet').click();
+servers.theEditDialogIsDrawn('s1',{...add,heading:wordsOf('Edit',[name]),the_name:name,the_host:'render.example.test',
+ the_port:'22',the_standard_port:'22',the_username:'root',the_key_identifier:'',
+ the_key_shows_as:'Choose a key…',fallback_folder:'Fallback folder',the_fallback_folder:'',
+ fallback_picker:{choose:'Choose…',can_browse:false,unavailable:'Connect to browse'},
+ connect_on_launch:'Connect on launch',save:'Save'});
+windowBox();
+const heading=form().querySelector('h3');
+check(heading.textContent==='Edit '+name&&!heading.querySelector('.mono'),'the Edit name is not drawn in the normal font');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-All servers and forms", window, &[], &page);
+    }
+}
+
+#[test]
+fn december_16_settings_and_report_fit_without_cutting_the_text_field() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{APPEARANCE_SAID}{}", r#"
+import * as settings from './settings.js';
+import './the-return-key.js';
+import './reporting.js';
+const view=document.createElement('div'); view.id='stgview'; main.append(view);
+screen('settings').itIsDrawn(view);
+tell('settings:the-screen',said(location.hash.slice(1)));
+const label=view.querySelector('button[data-stg="s-no"]');
+const range=document.createRange(); range.selectNodeContents(label);
+// The UI review of 2026-12-17, UI_O6: the name is never cut, so it needs no
+// hover to be read in full (it ended in … with its whole name on hover).
+check(getComputedStyle(label).whiteSpace==='nowrap'&&range.getBoundingClientRect().width<=label.clientWidth-parseFloat(getComputedStyle(label).paddingLeft)-parseFloat(getComputedStyle(label).paddingRight)+0.5,'Settings label can wrap or is cut');
+check(new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size===1,'Settings label wraps');
+tell('telegram:the-walkthrough',{stage:'replied',theBotReplied:'The bot replied.',telegramIsSetUp:'Telegram is set up.',
+ connectedTo:'Connected to',theChat:'Alex',done:'Done'});
+const telegram=document.querySelector('#stgbotok');
+const chat=[...telegram.querySelectorAll('span')].find(el=>el.textContent==='Alex');
+check(chat&&getComputedStyle(chat).fontFamily===getComputedStyle(chat.parentElement).fontFamily,'the chat name uses a different font');
+telegram.hidden=true;
+const report={opening:'1',heading:'Report a problem',whatWentWrong:'What went wrong?',save:'Save report',cancel:'Cancel'};
+tell('reporting:the-report-box',report);
+const field=document.getElementById('rpsay'), panel=field.closest('.mbox'), initial=box(field);
+check(field.tagName==='TEXTAREA'&&field.rows===3,'the report does not start with three lines');
+const enter=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+field.focus();
+check(field.dispatchEvent(enter)&&document.activeElement===field,'Return does not stay in the report field');
+field.value='The render stopped.\n'+('A different frame is missing.\n'.repeat(18));
+field.dispatchEvent(new Event('input',{bubbles:true}));
+check(box(field).height>initial.height+100&&whole(field),'the report field did not grow within its width');
+// The first reading can fit in a tall window. Add enough lines to overflow every window.
+field.value+=('A different frame is missing.\n'.repeat(48));
+field.dispatchEvent(new Event('input',{bubbles:true}));
+check(box(panel).bottom<=innerHeight,'the long report box runs below the window');
+panel.scrollTop=panel.scrollHeight;
+check(panel.scrollHeight>panel.clientHeight,'the long report cannot scroll within its box');
+check(panel.scrollTop>0&&box(panel.querySelector('#rpsave')).bottom<=box(panel).bottom,'scrolling does not reach Save report');
+tell('reporting:the-report-box',report);
+check(field.value.includes('\n')&&box(field).height>initial.height,'redrawing the report lost the text or its room');
+tell('reporting:the-report-box',{...report,opening:'2'});
+check(!field.value&&Math.abs(box(field).height-initial.height)<0.5,'a new report did not reset the field');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-Settings Telegram and report", window, &["settings.js"], &page);
+    }
+}
+
+#[test]
+fn december_16_about_and_update_links_start_with_the_text() {
+    for (window, marks) in STEADY_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+import './menus.js';
+const leftOfText=(node)=>{
+  const range=document.createRange(); range.selectNodeContents(node);
+  return range.getBoundingClientRect().left;
+};
+tell('menus:abouts-reading',{openAfterInstallFailure:true,heading:'About Smoozy',copyright:'Smoozy',
+ freeSoftware:'Free and open source.',licence:'Licence',thirdParty:'Third-party licences',sourceCode:'Source code',close:'Close'});
+const about=document.querySelector('.about .mbox');
+const link=about.querySelector('.ab-links button');
+check(Math.abs(leftOfText(link)-leftOfText(about.querySelector('.ab-notice')))<1,'About link text is inset');
+tell('menus:update-box',{beforeVersion:'Install',version:'0.4.5',afterVersion:'?',whatsNew:'What’s new',
+ restarts:'Smoozy restarts.',skip:'Skip',install:'Install'});
+const update=document.querySelector('.update-box .mbox');
+check(Math.abs(leftOfText(update.querySelector('.upd-new'))-leftOfText(update.querySelector('h3')))<1,'update link text is inset');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-16-About and update", window, &[], &page);
+    }
+}
+
+// ── All servers, keys and server boxes consistent, 2026-12-17 ─────────────
+//
+// The UI review of 2026-12-17 (`Audits/Build/UI review, 2026-12-17 — Astra/`).
+// Each fix is checked against what is on screen with it: the Connect controls
+// against Add server and Locate…, a server's ⋯ menu against a key's, Add a
+// server against New key and key Details, the server page's control against
+// the list's.
+
+const DEC_17_WINDOWS: [((u32, u32), &str); 6] = [
+    ((1920, 1080), ""),
+    ((1280, 800), ""),
+    ((901, 600), "s1 s2"),
+    ((900, 600), "s1 s2 s3"),
+    ((781, 600), "s1 s2 s3"),
+    ((740, 560), "s1 s2 s3 s4"),
+];
+
+/// **All servers as `web/servers.js` and `web/keys.js` draw it**, from stand-in
+/// answers shaped as `src/surface/servers.rs` and `src/surface/keys.rs` send
+/// them: a live server, two offline ones with *last seen*, a usable key and two
+/// unusable ones. The lists fold where they are 806 pixels or narrower, as
+/// `web/panes.js` marks them.
+const ALL_SERVERS_17: &str = r#"
+import * as servers from './servers.js';
+import './the-tab-key.js';
+const wordsOf=(lead,values=[])=>({lead,values});
+const NOW=Math.floor(Date.now()/1000);
+const details=[{label:'Rename…',act:'rename'},{label:'Edit…',act:'edit'},{label:'Copy address',act:'copy-address'}];
+const menus=[
+ {which:'connected',the_connection:{label:'Disconnect',act:'disconnect'},going_in:[{label:'Browse files',act:'browse'},{label:'Set up',act:'set-up'}],about_itself:[],the_details:details,removing:{label:'Remove',act:'remove'}},
+ {which:'disconnected',the_connection:{label:'Connect',act:'connect'},going_in:[{label:'Browse files',act:'browse',unavailable:true},{label:'Set up',act:'set-up',unavailable:true}],about_itself:[],the_details:details,removing:{label:'Remove',act:'remove'}},
+];
+const aServer=(id,name,badge,conn,hardware,work)=>({server:id,name,badge,the_work:[work||wordsOf('Idle')],the_hardware:hardware,the_connection:conn,the_menu:conn.act==='disconnect'?'connected':'disconnected',more:'More'});
+const seen=(cards,at)=>({state:'last-seen',cards:true,in_the_list:wordsOf(cards),last_seen:wordsOf('last seen',[String(at)])});
+const serverRows=[
+ aServer('s1','Night box','b1',{label:'Connected',act:'disconnect',on_hover:'Disconnect'},{state:'live',cards:true,in_the_list:wordsOf('8 × RTX PRO 6000')},wordsOf('Rendering',['kitchen_final'])),
+ aServer('s2','Overnight box','b2',{label:'Connect',act:'connect'},seen('2 × RTX 4090',NOW-86400*30)),
+ aServer('s3','Old 4080','b4',{label:'Connect and set up',act:'connect-and-set-up'},seen('1 × RTX 4080 Super',NOW-86400*40)),
+];
+const addWords={heading:'Add a server',host:'Host',host_placeholder:'Host, or paste the SSH command',port:'Port',
+ username:'Username',username_placeholder:'root or ubuntu',key:'Key',name:'Name',optional:'optional',
+ new_key:'New key…',colour:'Colour',the_port_starts_at:'22',the_eight:['b1','b2','b3','b4','b5','b6','b7','b8'],already_used:['b1','b2','b4'],
+ picked_for_you:'b3',the_swatch_note:'Already used by another server.',choose_a_key:'Choose a key…',
+ get_ready:'Get the server ready to render',install_blender:'Install the latest stable Blender',
+ ticking_either:'Either option connects immediately.',cancel:'Cancel',add:'Add',add_and_set_up:'Add and set up',
+ validation_words:['Host is required.','Port must be 1–65535.','Username is required.','Key is required.','Choose a usable key.']};
+const keyOffers={keys:Array.from({length:16},(_,i)=>({key:'p'+i,shows_as:'Provider key '+(i+1),fingerprint_start:'SHA256:ab'+i})),checking:'Checking…',open_keys:'Open SSH keys…',the_fingerprint_runs_on:'…'};
+let keysAsk=null;
+window.__TAURI__.core.invoke=(command,args)=>{
+ if(command==='the_keys_screen'){keysAsk=args.ask;return Promise.resolve(null);}
+ return Promise.resolve({the_all_servers_screen:{rows:serverRows,the_screens_own_name:'All servers',the_subject_kind:'server row',menus},the_add_dialog:addWords,the_keys_a_dialog_offers:keyOffers}[command]??null);
+};
+const view=document.createElement('div'); view.id='serversview'; main.append(view);
+window.__sizeTestPlace='servers';
+screen('servers').itIsDrawn(view);
+const catalogue=view.querySelector('.sv-catalogue');
+if (box(catalogue).width<=806) catalogue.dataset.narrow='folded';
+const tick=async()=>{for(let i=0;i<6;i++) await Promise.resolve();};
+await tick();
+screen('servers').itIsCurrentNow();
+await tick();
+const keyRows=[
+ {Identity:'k0',Name:'Studio',Fingerprint:'SHA256:o1P3H2DkqYt4',Path:'/Users/me/.ssh/studio',Kind:'managed',UsedByCount:'1',UsedByCountSaid:'1 server',verdict:'usable'},
+ {Identity:'k1',Name:'Backup key',Fingerprint:'SHA256:pfr5Zgxb1111',Path:'/Users/me/.ssh/backup',Kind:'managed',UsedByCount:'0',verdict:'unusable',whatIsWrong:'File not found.'},
+ {Identity:'k2',Name:'Spare key',Fingerprint:'SHA256:XBQQtJA92222',Path:'/Users/me/.ssh/spare',Kind:'managed',UsedByCount:'0',verdict:'unusable',whatIsWrong:'Permissions too open.',andWhatToDo:'Make the file readable only by you.'},
+];
+const keysSaid={ask:keysAsk,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',
+ whatGoesToAProvider:'Copy a public key and paste it at your provider.',notUsedYet:'Not used yet',addServerWithKey:'Add server',
+ chooseItsNewLocation:'Locate…',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details',closeKeyDetails:'Close',
+ chooseAReplacement:'Choose a replacement…',whatAReplacementCosts:'A replacement is a different key: the saved passphrase is cleared, and every server using this key needs a new key.',
+ delete:'Delete',remove:'Remove',rowCount:String(keyRows.length)};
+keyRows.forEach((one,at)=>{for(const [field,said] of Object.entries(one)) if(!['verdict','whatIsWrong','andWhatToDo'].includes(field)) keysSaid['row'+at+field]=said;});
+tell('keys:the-screen',keysSaid);
+for (const one of keyRows) tell('keys:a-verdict',{ask:keysAsk,row:one.Identity,verdict:one.verdict,thePublicHalfIsBesideIt:one.verdict==='usable'?'yes':'no',...(one.whatIsWrong?{whatIsWrong:one.whatIsWrong}:{}),...(one.andWhatToDo?{andWhatToDo:one.andWhatToDo}:{})});
+await tick();
+const style=(e)=>getComputedStyle(e);
+const textBox=(e)=>{const range=document.createRange();range.selectNodeContents(e);return range.getBoundingClientRect();};
+const shown=(e)=>e&&!e.hidden&&e.getClientRects().length>0;
+"#;
+
+#[test]
+fn december_17_all_servers_and_keys_read_as_one_screen() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{ALL_SERVERS_17}{}", r#"
+// C-1: Connect, Add server and Locate… are one button: one column, one size,
+// one type and colour, and their contents centred.
+const connects=[...view.querySelectorAll('.svacts .cbtn')], adds=[...view.querySelectorAll('.ky-addcell .ky-tile-add')].filter(shown);
+check(connects.length===3&&adds.length===3,'the button column holds '+connects.length+' and '+adds.length);
+const first=box(adds[0]);
+for (const b of [...connects,...adds]) {
+  const at=box(b);
+  check(Math.abs(at.left-first.left)<0.5&&Math.abs(at.width-first.width)<0.5&&Math.abs(at.height-first.height)<0.5,(b.textContent.trim())+' is not Add server\'s size: '+[at.left,at.width,at.height]+' vs '+[first.left,first.width,first.height]);
+  check(style(b).fontSize===style(adds[0]).fontSize&&style(b).fontWeight===style(adds[0]).fontWeight,b.textContent.trim()+' type differs from Add server: '+style(b).fontSize+'/'+style(b).fontWeight);
+  const centre=b.matches('.cbtn')?checkConnectCentre(b,b.querySelector('.cnow').textContent):middleX(textBox(b));
+  check(Math.abs(centre-middleX(at))<=1,b.textContent.trim()+' is off centre');
+}
+const addCentres=adds.map(b=>middleX(textBox(b)));
+for (const button of connects) {
+  const centre=checkConnectCentre(button,button.querySelector('.cnow').textContent);
+  for (const other of addCentres) check(Math.abs(centre-other)<=1,'Connect is out of line with Add server or Locate…');
+}
+const holder=connects[0].parentElement, original=connects[0], originalAt=box(original);
+checkConnectionStates(row=>{
+  const button=servers.theConnectControl(row);
+  holder.querySelector('.cbtn').replaceWith(button);
+  return button;
+},(button,label,centre)=>{
+  sameButtonBox(button,originalAt,label+' in the list');
+  for (const other of addCentres) check(Math.abs(centre-other)<=1,label+' is out of line with Add server or Locate…');
+},'s1');
+holder.querySelector('.cbtn').replaceWith(original);
+check(style(connects[1]).color===style(adds[0]).color,'an idle Connect is '+style(connects[1]).color+', Add server '+style(adds[0]).color);
+const liveOne=connects[0], liveAt=box(liveOne);
+liveOne.dispatchEvent(new Event('mouseenter'));
+checkConnectCentre(liveOne,'Disconnect');
+sameButtonBox(liveOne,liveAt,'Disconnect');
+liveOne.dispatchEvent(new Event('mouseleave'));
+// P-1: a focused Disconnect stays Disconnect after the pointer passes over it.
+liveOne.focus();
+liveOne.dispatchEvent(new Event('mouseenter')); liveOne.dispatchEvent(new Event('mouseleave'));
+check(liveOne.querySelector('.cnow').textContent==='Disconnect'&&liveOne.classList.contains('cstop'),'a focused control went back to '+liveOne.querySelector('.cnow').textContent);
+checkConnectCentre(liveOne,'Disconnect');
+sameButtonBox(liveOne,liveAt,'focused Disconnect');
+liveOne.blur();
+check(liveOne.querySelector('.cnow').textContent==='Connected'&&!liveOne.classList.contains('cstop'),'the control did not come back to Connected');
+// P-3: an unusable key's name reads as a usable one's; Not used yet is the
+// grey of the muted words beside it, at full strength.
+const names=[...view.querySelectorAll('.ky-line .ky-name')];
+for (const n of names) check(style(n).opacity==='1'&&style(n).color===style(names[0]).color,'the key name '+n.textContent+' is faded: '+style(n).opacity);
+const unused=[...view.querySelectorAll('.ky-line .ky-count')].filter(c=>c.textContent==='Not used yet');
+const grey=style(view.querySelector('.svhw.stale')).color;
+for (const c of unused) check(style(c).opacity==='1'&&style(c).color===grey,'Not used yet is '+style(c).color+' at '+style(c).opacity+', the muted words '+grey);
+// O-1 and W-3: an offline row's GPUs take the room first; last seen follows
+// after a spaced dot or goes under them, and is never cut.
+for (const r of [...view.querySelectorAll('.svrow')].slice(1)) {
+  const hw=r.querySelector('.svhw'), cards=hw.querySelector('.svcards'), sub=hw.querySelector('.sub');
+  const room=box(hw).width;
+  check(cards.scrollWidth<=cards.clientWidth+1||box(cards).width>=room-0.5,'the GPUs give way to last seen: '+box(cards).width+' of '+room);
+  const sameLine=Math.abs(box(sub).top-box(cards).top)<4;
+  if (sameLine) check(box(sub).left-box(cards).right>=8,'no room around the dot: '+(box(sub).left-box(cards).right).toFixed(1));
+  else check(box(sub).top>=box(cards).bottom-1,'last seen overlaps the GPUs');
+  for (const piece of sub.querySelectorAll('span')) check(box(piece).right<=box(hw).right+0.5&&piece.scrollWidth<=piece.clientWidth+1,'last seen is cut: '+piece.textContent);
+  check(hw.title.includes(' · '),'the row\'s hover text has no dot: '+hw.title);
+}
+// C-2 and B-3: a server's ⋯ and a key's ⋯ are one size and open one menu.
+const serverMore=view.querySelector('.svrow .svmore'), keyMore=view.querySelector('.ky-line .ky-more'), keySummary=keyMore.querySelector('summary');
+check(Math.abs(box(serverMore).width-box(keySummary).width)<0.5&&Math.abs(box(serverMore).height-box(keySummary).height)<0.5,'the two ⋯ differ: '+[box(serverMore).width,box(serverMore).height]+' vs '+[box(keySummary).width,box(keySummary).height]);
+serverMore.click(); await tick();
+const serverMenu=document.querySelector('.svctx:not(.ky-plusmenu)');
+const look=(menu,opener)=>{const items=[...menu.querySelectorAll('button')].filter(shown);const one=items[0];
+  return {width:Math.round(box(menu).width),padding:style(menu).padding,radius:style(menu).borderRadius,height:Math.round(box(one).height*10)/10,size:style(one).fontSize,weight:style(one).fontWeight,inset:style(one).padding,border:style(one).borderTopWidth,gap:Math.round((box(opener).left-box(menu).right)*2)/2,top:Math.round(box(menu).top-box(opener).top),rules:menu.querySelectorAll('hr').length>0,red:style(items[items.length-1]).color};};
+const serverLook=look(serverMenu,serverMore);
+check(document.activeElement===serverMenu.querySelector('button'),'the server menu does not start on its first item');
+// W-2: a resized window closes the menu and hands the focus back.
+window.dispatchEvent(new Event('resize'));
+check(!document.querySelector('.svctx')&&document.activeElement===serverMore,'the server menu stays open after a resize');
+keySummary.click(); await new Promise(done=>setTimeout(done,30));
+const keyMenu=keyMore.querySelector('.ky-tile-menu');
+check(keyMore.open&&document.activeElement===keyMenu.querySelector('button'),'the key menu does not start on its first item');
+const keyLook=look(keyMenu,keySummary);
+check(JSON.stringify(serverLook)===JSON.stringify(keyLook),'the two menus differ: '+JSON.stringify(serverLook)+' vs '+JSON.stringify(keyLook));
+check(keyLook.gap>=3&&keyLook.gap<=4.5,'the menu stands '+keyLook.gap+' from its ⋯');
+// F-1: Tab from the key menu closes it and goes back to its ⋯.
+const last=[...keyMenu.querySelectorAll('button')].filter(shown).pop();
+last.focus();
+const tabbed=new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});
+last.dispatchEvent(tabbed);
+if (!tabbed.defaultPrevented) window.dispatchEvent(tabbed);
+check(!keyMore.open&&document.activeElement===keySummary,'Tab left the key menu open or went to '+(document.activeElement.textContent||document.activeElement.className));
+keySummary.click(); await new Promise(done=>setTimeout(done,30));
+window.dispatchEvent(new Event('resize'));
+check(!keyMore.open&&document.activeElement===keySummary,'the key menu stays open after a resize');
+// An unusable key's menu, with its replacement and the sentence before it,
+// holds only its rows: no row is taller than its words.
+const goneMore=[...view.querySelectorAll('.ky-line .ky-more')].pop();
+goneMore.querySelector('summary').click(); await new Promise(done=>setTimeout(done,30));
+for (const piece of [...goneMore.querySelector('.ky-tile-menu').children].filter(shown)) {
+  if (piece.tagName==='HR') continue;
+  check(box(piece).height<=textBox(piece).height+16.5,'a key menu row is '+box(piece).height+' high for '+textBox(piece).height+' of words: '+piece.textContent.slice(0,30));
+}
+goneMore.open=false;
+// D-1: the SSH keys + near the window's foot opens its menu over itself,
+// never on it.
+const plus=view.querySelector('.ky-section .as-plus');
+const room=document.createElement('div'); room.style.height='2000px'; catalogue.prepend(room);
+let scroller=plus.parentElement; while (scroller&&!(['auto','scroll'].includes(style(scroller).overflowY)&&scroller.scrollHeight>scroller.clientHeight)) scroller=scroller.parentElement;
+check(!!scroller,'nothing scrolls the SSH keys heading');
+if (scroller) scroller.scrollTop+=box(plus).bottom-(innerHeight-30);
+await tick();
+const plusAt=box(plus);
+plus.click(); await tick();
+const plusMenu=document.querySelector('.ky-plusmenu');
+check(!!plusMenu,'the + opened no menu');
+if (plusMenu) {
+  const menuAt=box(plusMenu);
+  check(menuAt.bottom<=plusAt.top-3||menuAt.top>=plusAt.bottom+3,'the + menu covers its +: '+[menuAt.top,menuAt.bottom]+' vs '+[plusAt.top,plusAt.bottom]);
+  check(document.elementFromPoint(plusAt.left+plusAt.width/2,plusAt.top+plusAt.height/2)===plus,'the + is under its menu');
+  check(menuAt.top>=8&&menuAt.bottom<=innerHeight-8,'the + menu leaves the window');
+}
+room.remove();
+if (takingPictures) {
+  scroller.scrollTop=0;
+  plus.click(); await tick();
+  liveOne.replaceWith(servers.theConnectControl({server:'s1',the_connection:connectionStates[0]}));
+}
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-18-All servers and keys", window, &[], &page);
+    }
+}
+
+#[test]
+fn december_17_server_and_key_boxes_are_one_kind() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{APPEARANCE_SAID}{ALL_SERVERS_17}{}", r#"
+import './settings.js';
+import './the-return-key.js';
+import './reporting.js';
+const open=()=>[...document.querySelectorAll('.modal')].filter(m=>!m.hidden&&box(m).width>0).pop();
+const coversAll=(m,what)=>{const at=box(m);check(at.left===0&&at.top===0&&at.right===innerWidth&&at.bottom===innerHeight,what+' does not shade the whole window: '+[at.left,at.top,at.right,at.bottom]);};
+// Add a server.
+document.dispatchEvent(new CustomEvent('servers:add-requested'));
+await tick();
+let modal=open(); const form=modal.querySelector('.svserver-form');
+coversAll(modal,'Add a server');
+const addAt=box(form);
+const hostField=form.querySelector('input'), addButton=form.querySelector('button[type="submit"]');
+// A-1: Colour sits level with its swatches.
+const colour=[...form.querySelectorAll('.frm > label')].find(l=>l.textContent==='Colour'), swatches=form.querySelector('.swatches');
+check(Math.abs((box(colour).top+box(colour).bottom)/2-(box(swatches).top+box(swatches).bottom)/2)<1,'Colour sits '+((box(colour).top+box(colour).bottom)/2-(box(swatches).top+box(swatches).bottom)/2).toFixed(1)+' off its swatches');
+// M-2 and O-2: the duplicate warning moves nothing above it, and Add stays in view.
+const hostAt=box(hostField), formTop=box(form).top;
+tell('servers:the-answer',{what:'the-add-was-checked',mayAlreadyHave:'You may already have this server.',mayAlreadyHaveNamed:'Night box',mayAlreadyHaveRest:'has the same host and port. It may be a different server.'});
+tell('servers:the-answer',{what:'the-add-was-checked',mayAlreadyHave:'You may already have this server.',mayAlreadyHaveNamed:'Night box',mayAlreadyHaveRest:'has the same host and port. It may be a different server.',alreadyCalled:'Another server is already called',alreadyCalledNamed:'Night box',alreadyCalledRest:'In the sidebar, only the badge tells them apart.'});
+await tick();
+check(form.querySelectorAll('.mwarn:not([hidden])').length===2,'the warnings did not come');
+still(box(hostField),hostAt,'Host under the warnings');
+check(Math.abs(box(form).top-formTop)<0.5,'the box moved up as it grew');
+const addNow=box(addButton);
+check(addNow.bottom<=box(form).bottom-8&&addNow.top>=box(form).top,'Add is outside its box: '+[addNow.top,addNow.bottom]+' in '+[box(form).top,box(form).bottom]);
+check(document.elementFromPoint(addNow.left+addNow.width/2,addNow.top+addNow.height/2)===addButton,'Add is covered');
+check(box(form).bottom<=innerHeight,'the box runs out of the window');
+// B-1: the key list stops 8 pixels above the box's foot.
+form.scrollTop=0; await tick();
+const face=form.querySelector('.pick > button');
+face.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+await tick();
+const keyList=form.querySelector('.pick .ddl');
+check(shown(keyList),'the key list did not open');
+if (shown(keyList)) check(box(form).bottom-box(keyList).bottom>=7.5&&box(keyList).top-box(face).bottom>=3.5,'the key list stands '+(box(form).bottom-box(keyList).bottom).toFixed(1)+' from the box\'s foot');
+const addRight=box(addButton).right;
+form.querySelector('.btn.quiet').click(); await tick();
+// C-3: New key and key Details sit and close as Add a server does.
+const plus=view.querySelector('.ky-section .as-plus'); plus.click(); await tick();
+document.querySelector('.ky-plusmenu button').click(); await tick();
+modal=open(); let panel=modal.querySelector('.mbox');
+coversAll(modal,'New key');
+check(Math.abs(box(panel).left-addAt.left)<0.5&&Math.abs(box(panel).top-addAt.top)<0.5&&Math.abs(box(panel).width-addAt.width)<0.5,'New key sits apart from Add a server: '+[box(panel).left,box(panel).top]+' vs '+[addAt.left,addAt.top]);
+modal.hidden=true;
+const more=view.querySelector('.ky-line .ky-more'); more.querySelector('summary').click(); await new Promise(done=>setTimeout(done,30));
+more.querySelector('.ky-tile-menu button').click(); await tick();
+modal=open(); panel=modal.querySelector('.mbox');
+coversAll(modal,'Details');
+check(Math.abs(box(panel).left-addAt.left)<0.5&&Math.abs(box(panel).top-addAt.top)<0.5,'Details sits apart from Add a server');
+const close=[...panel.querySelectorAll('button')].filter(shown).pop();
+check(close.textContent==='Close'&&Math.abs(box(close).right-addRight)<0.5,'Close is not at the right where Add ends: '+box(close).right+' vs '+addRight);
+modal.hidden=true;
+// C-6: the Edit box's Choose… is the small button the other folder fields use.
+servers.theEditDialogIsDrawn('s1',{...addWords,heading:wordsOf('Edit',['Night box']),the_name:'Night box',the_host:'render.example.test',
+ the_port:'22',the_standard_port:'22',the_username:'root',the_key_identifier:'',the_key_shows_as:'Choose a key…',
+ fallback_folder:'Fallback folder',the_fallback_folder:'',the_fallback_placeholder:'Smoozy’s folder',the_fallback_note:'Where jobs go when their output folder can’t be used here.',
+ fallback_picker:{choose:'Choose…',can_browse:false,unavailable:'Connect to browse folders.',changed:'Save connection changes to browse folders.'},
+ connect_on_launch:'Connect on launch',save:'Save'});
+await tick();
+modal=open();
+coversAll(modal,'Edit');
+const choose=modal.querySelector('.svfallback-field button');
+// Settings' download folder and Report a problem's Save in, as their own
+// modules draw them.
+const settingsView=document.createElement('div'); settingsView.id='stgview'; main.append(settingsView);
+screen('settings').itIsDrawn(settingsView);
+tell('settings:the-screen',{...said('light'),choose:'Choose…',downloadFolder:'/Users/me/Renders'});
+tell('reporting:the-report-box',{opening:'1',heading:'Report a problem',whatWentWrong:'What went wrong?',choose:'Choose…',save:'Save report',cancel:'Cancel'});
+const settingsChoose=settingsView.querySelector('.stgrow .mini'), reportChoose=document.getElementById('rpchoose');
+check(shown(settingsChoose)&&shown(reportChoose)&&settingsChoose.textContent==='Choose…'&&reportChoose.textContent==='Choose…','the other folder fields\' Choose… are not drawn');
+for (const other of [settingsChoose,reportChoose]) {
+  check(Math.abs(box(choose).width-box(other).width)<0.5&&Math.abs(box(choose).height-box(other).height)<0.5&&style(choose).fontSize===style(other).fontSize&&style(choose).fontWeight===style(other).fontWeight,'the Edit box\'s Choose… is '+[box(choose).width,box(choose).height,style(choose).fontSize]+', the other folder fields\' '+[box(other).width,box(other).height,style(other).fontSize]);
+}
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Server and key boxes", window, &["settings.js"], &page);
+    }
+}
+
+#[test]
+fn december_17_a_servers_page_control_is_the_lists_button() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{ALL_SERVERS_17}{}", r#"
+// M-1: the server page's control keeps the list's width and look in every
+// state, so the name and address beside it never move.
+const listButton=view.querySelector('.svacts .cbtn');
+const listAt=box(listButton), listStyle=style(listButton);
+view.style.display='none';
+const head=document.createElement('div'); head.className='mhead'; main.append(head);
+head.innerHTML='<div class="mtop"><h1><span class="badge b1"></span><span>Render box A with a much longer name than anyone expects</span></h1><span class="addr mono selectable">root@ssh-4c8e1f0a9b2d.very-long-provider-hostname.example.com:22042</span><span class="mconnection"></span></div><div class="hw"><span>4 × RTX 4090</span></div>';
+const holder=head.querySelector('.mconnection'), name=head.querySelector('h1'), address=head.querySelector('.addr');
+const mount=row=>{
+  const b=servers.theConnectControl(row);
+  holder.replaceChildren(b);
+  return b;
+};
+const idle=mount({server:'s9',the_connection:connectionStates[0]});
+const nameAt=box(name), addressAt=box(address), buttonAt=box(idle);
+checkConnectionStates(mount,(b,label)=>{
+  const at=box(b);
+  check(Math.abs(at.width-listAt.width)<0.5&&Math.abs(at.height-listAt.height)<0.5,label+' on the page is '+[at.width,at.height]+', the list is '+[listAt.width,listAt.height]);
+  check(style(b).fontSize===listStyle.fontSize&&style(b).fontWeight===listStyle.fontWeight&&style(b).justifyContent===listStyle.justifyContent,label+' on the page is drawn differently from the list');
+  still(box(name),nameAt,label+' name'); still(box(address),addressAt,label+' address');
+  sameButtonBox(b,buttonAt,label+' on the page');
+},'s9');
+holder.replaceChildren(idle);
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-18-Server page control", window, &[], &page);
+    }
+}
+
+#[test]
+fn december_17_queue_and_history_keep_list_focus_and_room() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+import './the-queue.js';
+import './the-history.js';
+import './the-tab-key.js';
+const queue=document.createElement('div'), history=document.createElement('div');
+queue.id='queueview'; history.id='historyview';
+main.append(queue,history);
+screen('queue').itIsDrawn(queue);
+screen('history').itIsDrawn(history);
+const queueHead={theHeading:'Queue',theJobsFigure:'0',theJobsWord:'jobs',theServersFigure:'0',theServersWord:'servers'};
+const historyHead={theHeading:'History',theJobsFigure:'0',theJobsWord:'jobs',keptUntilYouClearThem:'kept until you clear them'};
+history.hidden=true;
+tell('queue:the-queue',queueHead);
+const emptyQueue=box(queue.querySelector('.qhead'));
+queue.hidden=true; history.hidden=false;
+tell('history:the-history',historyHead);
+const emptyHistory=box(history.querySelector('.qhead'));
+const historyCount=history.querySelector('.qhead .qsub');
+// In a wide face the note has no room beside the title in a narrow list and
+// takes the next line, so the two headers are one height only where it has.
+const noteIsBeside=()=>box(historyCount).top<box(history.querySelector('h1')).bottom;
+if (noteIsBeside()) {
+  still(emptyHistory,emptyQueue,'empty History and Queue header');
+  check(emptyHistory.height===emptyQueue.height,'the empty headers must be exactly the same height');
+}
+check(whole(historyCount)&&historyCount.textContent.includes(historyHead.keptUntilYouClearThem),'the empty History note was lost');
+check(!history.querySelector('.hclear'),'empty History still reserves space for its clear buttons');
+// The list can also be dragged down to 280 pixels in a wide window.
+const bodyStyle=main.parentElement.style;
+bodyStyle.setProperty('--list-w','280px');
+const narrowHistory=box(history.querySelector('.qhead'));
+history.hidden=true; queue.hidden=false;
+const narrowQueue=box(queue.querySelector('.qhead'));
+queue.hidden=true; history.hidden=false;
+check(noteIsBeside()?narrowHistory.height===narrowQueue.height:whole(historyCount),'the empty headers differ at the minimum list width: '+narrowQueue.height+' → '+narrowHistory.height);
+bodyStyle.removeProperty('--list-w');
+const historyReading=(frames='12000')=>({...historyHead,theJobsFigure:'2',theFilter:'Filter',clearAllHistory:'Clear all history',hrowCount:'2',hrowChosen:'done',
+ hrow0Job:'done',hrow0Name:'Kitchen A',hrow0Frames:frames,hrow0Of:frames,hrow0HowLong:'6h 42m',hrow0Ending:'Done',hrow0When:'1792592528',
+ hrow1Job:'other',hrow1Name:'Kitchen B — long lighting setup '.repeat(5),hrow1Server:'Render box with a long name',
+ hrow1Frames:'240',hrow1Of:'240',hrow1HowLong:'2h 14m',hrow1Ending:'Interrupted',hrow1When:'1792592528'});
+tell('history:the-history',historyReading());
+const finished=()=>history.querySelector('[data-job="done"]'), other=()=>history.querySelector('[data-job="other"]');
+const name=finished().querySelector('.hn'), frames=finished().querySelector('.hnum'), status=finished().querySelector('.qst');
+check(whole(name)&&whole(frames)&&whole(status),'History clipped a short job name, the status, or a large frame count');
+check(Math.abs(box(frames).right-box(other().querySelector('.hnum')).right)<0.5,'frame counts differ in alignment across History rows');
+const otherName=other().querySelector('.hn');
+check(other().title.includes('Kitchen B — long lighting setup')&&getComputedStyle(otherName).textOverflow==='ellipsis','the long name is not readable on hover');
+other().focus();
+const otherWas=box(other()), finishedWas=box(finished());
+tell('history:the-history',historyReading());
+check(document.activeElement===other()&&finished().getAttribute('aria-current')==='true','a History refresh changed focus or selection');
+still(box(other()),otherWas,'focused History job'); still(box(finished()),finishedWas,'selected History neighbour');
+check(history.querySelector('.hclear button').textContent==='Clear all history','History with jobs has lost its clear button');
+history.hidden=true; queue.hidden=false;
+const queueReading=(state='Waiting',paused=false)=>({...queueHead,theJobsFigure:'2',theServersFigure:'2',lineCount:'2',rowCount:'2',
+ line0Server:'first',line0Name:'Render box with a long name',line0Rendering:'1',line0Waiting:'0',line0PauseOffered:true,
+ line1Server:'second',line1Name:'Backup box with another long name',line1Rendering:'0',line1Waiting:'1',line1PauseOffered:true,line1Paused:paused,
+ pauseQueueTip:'Pause queue',resumeQueueWord:'Resume queue',pausedWord:'Paused',renderingWord:'rendering',waitingWord:'waiting',
+ row0Job:'rendering',row0Line:'0',row0Name:'Kitchen lighting',row0State:'Rendering',entryJob:'rendering',entryName:'Kitchen lighting',
+ row1Job:'waiting',row1Line:'1',row1Name:'Waiting job with a long name',row1State:state,row1Grip:true,moveToTheTop:'Move to the top of the queue'});
+tell('queue:the-queue',queueReading());
+const waiting=()=>queue.querySelector('[data-job="waiting"]'), selected=()=>queue.querySelector('[data-job="rendering"]');
+const pause=(id)=>queue.querySelector('.qpause[data-server="'+id+'"]');
+const waitingWas=box(waiting()), selectedWas=box(selected()), neighbourPause=box(pause('first'));
+waiting().focus();
+tell('queue:the-queue',queueReading());
+check(document.activeElement===waiting()&&selected().getAttribute('aria-current')==='true','a Queue refresh changed focus or selection');
+still(box(waiting()),waitingWas,'focused Queue job'); still(box(selected()),selectedWas,'selected Queue neighbour');
+pause('second').focus();
+const pauseWas=box(pause('second'));
+tell('queue:the-queue',queueReading());
+check(document.activeElement===pause('second'),'a refresh lost the second server’s Pause button');
+still(box(pause('second')),pauseWas,'second server’s Pause'); still(box(pause('first')),neighbourPause,'first server’s Pause');
+tell('queue:the-queue',queueReading('Waiting',true));
+check(document.activeElement===pause('second')&&pause('second').getAttribute('aria-label')==='Resume queue','Pause did not retain focus when it became Resume');
+const menuOn=()=>waiting().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-5,clientY:innerHeight-5}));
+menuOn();
+const menu=document.querySelector('.queue-ctx');
+check(box(menu).right<=innerWidth-7.5&&box(menu).bottom<=innerHeight-7.5,'Queue menu crossed the window gutter');
+tell('queue:the-queue',queueReading('Waiting',true));
+menu.querySelector('button').dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+check(!menu.isConnected&&document.activeElement===waiting(),'Tab lost the Queue row after the waiting refresh');
+menuOn();
+window.dispatchEvent(new Event('resize'));
+check(!document.querySelector('.queue-ctx')&&document.activeElement===waiting(),'resizing lost focus or left a Queue menu open');
+// Capture the open Queue menu, both empty headings and populated History at
+// different widths after the same checks have run at every width.
+if (takingPictures && innerWidth===900) {
+  keepMenuForPicture();
+  menuOn();
+} else if (innerWidth===901) {
+  tell('queue:the-queue',queueHead);
+} else {
+  queue.hidden=true; history.hidden=false;
+  if (innerWidth===781) tell('history:the-history',historyHead);
+}
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Queue and History", window, &["the-history.js"], &page);
+    }
+}
+
+#[test]
+fn december_17_menus_share_their_size_keys_and_window_gutter() {
+    // Exercise the real commands even on macOS, where this button is normally absent.
+    let mut bar = smoozy_desktop::surface::menus::the_menu_bar();
+    bar.drawn_by_the_application = true;
+    let bar = serde_json::to_string(&bar).unwrap();
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{ALL_SERVERS_17}{}", r#"
+import * as ck from './the-dependency-check.js';
+import * as appMenus from './menus.js';
+import './the-queue.js';
+const key=(what,shiftKey=false)=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:what,shiftKey,bubbles:true,cancelable:true}));
+const openAtEdge=el=>el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-5,clientY:innerHeight-5}));
+const inside=menu=>box(menu).left>=7.5&&box(menu).top>=7.5&&box(menu).right<=innerWidth-7.5&&box(menu).bottom<=innerHeight-7.5;
+const metrics=menu=>{
+  const button=menu.querySelector('button:not(:disabled)');
+  return [box(menu).width,box(button).width,box(button).height,style(button).fontSize,style(button).fontWeight,
+    style(button).textAlign,style(button).color,style(menu).padding,style(menu).borderRadius];
+};
+const more=view.querySelector('.svmore');
+more.click();
+const serverMenu=view.querySelector('.svctx'), reference=metrics(serverMenu);
+key('Tab');
+check(!serverMenu.isConnected&&document.activeElement===more,'server menu failed to return focus to its dots');
+openAtEdge(more.closest('.svrow'));
+const serverContext=view.querySelector('.svctx');
+check(inside(serverContext),'All servers right-click menu crossed the window gutter');
+key('Escape');
+view.hidden=true;
+const checkMenu=(menu,label)=>{
+  check(menu&&inside(menu),label+' menu crossed the window gutter');
+  const actual=metrics(menu);
+  check(actual.every((value,i)=>typeof value==='number'?Math.abs(value-reference[i])<0.5:value===reference[i]),
+    label+' menu differs from All servers: '+actual+' vs '+reference);
+};
+const queue=document.createElement('div');queue.id='queueview';main.append(queue);
+screen('queue').itIsDrawn(queue);
+tell('queue:the-queue',{theHeading:'Queue',lineCount:'1',line0Server:'a',line0Name:'Render box with a long name',
+ rowCount:'1',row0Job:'a',row0Line:'0',row0Name:'Waiting job with a long name',row0Grip:true,row0State:'Waiting',moveToTheTop:'Move to the top of the queue'});
+const waiting=queue.querySelector('.qrow');
+openAtEdge(waiting);
+checkMenu(document.querySelector('.queue-ctx'),'Queue');
+key('Tab',true);
+check(!document.querySelector('.queue-ctx')&&document.activeElement===waiting,'Shift+Tab did not return to the Queue job');
+queue.hidden=true;
+const browser=document.createElement('div');browser.className='files';main.append(browser);
+const folder={...row('lighting_assets_with_a_long_name'),icon:'folder',kind:'Folder',size:null};
+const encode=text=>Array.from(new TextEncoder().encode(text));
+const path={shown:'/work',bytes:encode('/work')};
+const toolbar={upload:'Upload…',download:'Download',new_folder:'New folder',rename:'Rename',cut:'Cut',copy:'Copy',
+ paste:'Paste',delete:'Delete',refresh:'Refresh',render_settings:'Render settings…',check_dependencies:'Check dependencies…',
+ go_to_projects:'Go to projects',projects:{shown:'/projects',bytes:encode('/projects')},one_chosen:words('1 selected')};
+const answer={folder:path,listing:{is:'rows',rows:[folder]},headers,unavailable:[],path:[{shown:'work',here:true,folder:path}],toolbar,
+ bottom:{uploads_go_to:words('Uploads go to /work'),what_is_in_the_folder:words('1 folder'),show_hidden_files:{label:'Show hidden files',ticked:false}},
+ menus:[{which:'folder',items:[{act:'download',label:words('Download')},{act:'download-to',label:words('Download to…')},{act:'delete',label:words('Delete'),after_a_divider:true,in_red:true}]}]};
+const previous=window.__TAURI__.core.invoke;
+window.__TAURI__.core.invoke=(command,args)=>command==='the_files_tab'?Promise.resolve(answer):previous(command,args);
+const tab=window.__tabs.find(one=>one.tab==='files');
+tab.itIsDrawn(browser);tab.itIsShowing('s1');
+await tick();
+const file=()=>browser.querySelector('.frow:not(.fhead)');
+const tools=browser.querySelector('.ftools');
+const neighbours=()=>[tools,browser.querySelector('.flist'),tools.querySelector('.goslot'),tools.querySelector('[data-file-act="refresh"]')].map(box);
+const empty=neighbours();
+const go=tools.querySelector('.goslot');
+const inset=box(tools).left+parseFloat(style(tools).paddingLeft);
+const onLine=[...tools.children].filter(el=>el.matches('button,.blendonly,.goslot')&&Math.abs(box(el).top-box(go).top)<1);
+if (shell.dataset.narrow.includes('s2') && box(go).top>box(tools.firstElementChild).top+1) {
+  check(Math.abs(Math.min(...onLine.map(el=>box(el).left))-inset)<0.5,'a reserved slot left a hole on the wrapped toolbar line');
+}
+file().click();
+neighbours().forEach((at,i)=>still(at,empty[i],'selecting a folder, neighbour '+i));
+check(box(browser.querySelector('.goslot')).width>0&&box(browser.querySelector('[data-file-act="refresh"]')).left>=inset,'the Files controls are outside the toolbar');
+openAtEdge(file());
+checkMenu(browser.querySelector('.fctx'),'Files');
+key('ArrowDown');
+check(document.activeElement.textContent==='Download to…','the Files arrow did not move to the next action');
+key('Tab');
+check(!browser.querySelector('.fctx')&&document.activeElement===file(),'Tab did not close Files menu and return to the row');
+openAtEdge(file());
+window.dispatchEvent(new Event('resize'));
+check(!browser.querySelector('.fctx')&&document.activeElement===file(),'resizing lost focus or left a Files menu open');
+browser.hidden=true;
+const sheet=document.createElement('div');sheet.className='sheet';sheet.style.cssText='position:relative;width:100%;height:280px';main.append(sheet);
+const body=sheet.appendChild(document.createElement('div'));
+const dot=sheet.appendChild(document.createElement('button'));
+dot.textContent='⋯';dot.style.cssText='position:absolute;right:12px;top:24px;width:23px;height:20px';
+ck.thePanelFor('s1').shown={body};
+const openDependencyMenu=()=>ck.theRowsMenuIsOpened('s1',{}, {at:0,more:'More',more_items:[{label:'Locate…',act:'locate'},{label:'Show in Files',act:'show'}]},dot);
+openDependencyMenu();
+const depMenu=sheet.querySelector('.ck-row-menu');
+checkMenu(depMenu,'Dependency check');
+check(Math.abs(box(dot).left-box(depMenu).right-4)<1,'dependency menu is not four pixels from its dots');
+key('Tab');
+check(!depMenu.isConnected&&document.activeElement===dot,'dependency menu did not return focus to the dots');
+sheet.hidden=true;
+const title=document.createElement('div');title.className='titlebar';shell.prepend(title);
+shell.style.gridTemplateRows='38px minmax(0,1fr)';
+title.innerHTML='<span id="app-name">Smoozy</span>';
+const from=main.appendChild(document.createElement('input'));from.setAttribute('aria-label','Filter');
+window.__TAURI__.core.invoke=command=>Promise.resolve(command==='the_menu_bar'?APP_MENU_COMMANDS:null);
+await appMenus.theMenusAreDrawn();
+const appOpener=title.querySelector('.mnu-btn');
+from.focus();
+appOpener.focus();
+appOpener.click();
+const appMenu=title.querySelector('.mb .ctx');
+checkMenu(appMenu,'App');
+const menuItems=list=>Array.from(list.querySelectorAll('button'),button=>button.dataset.item).join(',');
+check(menuItems(appMenu)==='edit,window.full-screen,smoozy.check-for-updates,smoozy.help,smoozy.report-a-problem,smoozy.about,smoozy.quit','unexpected top-level commands');
+const editButton=appMenu.querySelector('[data-item="edit"]');
+const editMenu=title.querySelector('#mnu-edit');
+check(editMenu.hidden&&document.activeElement===editButton,'Edit should start closed and focused');
+key('ArrowRight');
+checkMenu(editMenu,'Edit');
+check(menuItems(editMenu)==='edit.undo,edit.redo,edit.cut,edit.copy,edit.paste,edit.select-all','unexpected Edit commands');
+check(editButton.getAttribute('aria-expanded')==='true'&&document.activeElement.dataset.item==='edit.undo','Right did not enter Edit');
+key('Escape');
+check(editMenu.hidden&&document.activeElement===editButton&&!title.querySelector('.mb').hidden,'Escape did not return to Edit');
+editButton.click();
+key('ArrowLeft');
+check(editMenu.hidden&&document.activeElement===editButton,'Left did not close the submenu');
+from.value='Select this';
+from.setSelectionRange(0,0);
+editButton.click();
+key('End');
+key('Enter');
+check(title.querySelector('.mb').hidden&&document.activeElement===from&&from.selectionStart===0&&from.selectionEnd===from.value.length,
+  'Select all failed to edit the original field');
+appOpener.click();
+check(editMenu.hidden&&document.activeElement===editButton,'reopening the menu left Edit open');
+const titleAt=box(title), mainAt=box(main);
+key('End');
+const last=document.activeElement;
+const height=Object.getOwnPropertyDescriptor(window,'innerHeight');
+Object.defineProperty(window,'innerHeight',{configurable:true,value:Math.min(165,innerHeight-80)});
+window.dispatchEvent(new Event('resize'));
+check(inside(appMenu)&&appMenu.scrollHeight>appMenu.clientHeight&&appMenu.scrollTop>0,'the resized app menu does not scroll within its gutter');
+check(appMenu.contains(last)&&box(last).bottom<=box(appMenu).bottom+1,'the focused menu action is outside the scroll area');
+still(box(title),titleAt,'title bar after resize');still(box(main),mainAt,'main area after resize');
+key('Tab',true);
+check(title.querySelector('.mb').hidden&&document.activeElement===from,'the app menu did not return to the preceding field');
+if (height) Object.defineProperty(window,'innerHeight',height); else delete window.innerHeight;
+if (takingPictures) {
+  keepMenuForPicture();
+  if (innerWidth===1280) {
+    from.hidden=true;
+    view.hidden=false;
+    more.click();
+  } else if (innerWidth===901) {
+    from.hidden=true;
+    browser.hidden=false;
+    openAtEdge(file());
+  } else if (innerWidth===900) {
+    from.hidden=true;
+    sheet.hidden=false;
+    openDependencyMenu();
+  } else {
+    appOpener.click();
+  }
+}
+"#).replace("MARKS", marks).replace("APP_MENU_COMMANDS", &bar);
+        draw_keeping("Dec-17-Shared menus", window, &["the-dependency-check.js"], &page);
+    }
+}
+
+/// **The UI review of 2026-12-17, batch C: Transfers' header and its rows
+/// against what is on screen with them** (`Audits/Build/Transfers, Dependency
+/// check, Settings and boxes consistent, 2026-12-17 — what landed.md`). The
+/// real `transfers.js` beside the real All servers (`ALL_SERVERS_17`), with
+/// answers shaped as `src/surface/transfers.rs` sends them.
+/// - **C7**: *Show* is Smoozy's own dropdown, the Add box's key control to
+///   the pixel — height, type, padding, border, corner, colour and chevron —
+///   and its list is that control's list.
+/// - **M3**: a long server name, added or renamed, moves neither the filter
+///   nor the list; the header stays one line.
+/// - **F6**: Tab meets the header's controls left to right.
+/// - **W4**: the header ends where the rows end, and where All servers' rows
+///   end, at every size.
+/// The list stays open through the redraws, Escape and a pick close it.
+/// Fails before (the old pages, through `SMOOZY_UI_SIZE_WEB`).
+#[test]
+fn december_17_transfers_filter_order_and_width_match_the_app() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{A_TRANSFER}{ALL_SERVERS_17}{}", r#"
+import * as transfers from './transfers.js';
+// All servers' row and its Add box's key control, as `servers.js` draws them.
+const serverRow=view.querySelector('.svrow');
+const serverRowRight=box(serverRow).right;
+document.dispatchEvent(new CustomEvent('servers:add-requested'));
+await tick();
+const keyFace=document.querySelector('.svserver-form .pick > .pkb');
+keyFace.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+await tick();
+const keyList=document.querySelector('.svserver-form .pick .ddl');
+const keyRow=keyList&&keyList.querySelector('button');
+const keyLook={face:style(keyFace),box:box(keyFace),chevron:getComputedStyle(keyFace.parentElement,'::after'),row:keyRow&&box(keyRow).height,rowStyle:keyRow&&style(keyRow)};
+const keyFaceLook=['fontSize','fontWeight','fontFamily','paddingLeft','paddingRight','paddingTop','paddingBottom','borderTopWidth','borderTopColor','borderTopLeftRadius','backgroundColor','color','textAlign'].map(k=>[k,keyLook.face[k]]);
+const chevronLook=['content','fontSize','color','right'].map(k=>[k,keyLook.chevron[k]]);
+const keyRowLook=keyRow?['fontSize','fontWeight','paddingLeft','paddingTop'].map(k=>[k,keyLook.rowStyle[k]]):[];
+document.querySelector('.svserver-form .btn.quiet').click(); await tick();
+view.hidden=true;
+// Transfers.
+const tv=document.createElement('div'); tv.id='transfersview'; main.append(tv);
+let lastSaid=null;
+const serversInvoke=window.__TAURI__.core.invoke;
+const asked=[];
+window.__TAURI__.core.invoke=(command,args)=>{
+  if(command==='the_transfers_screen'){asked.push(args.showing);return Promise.resolve({...lastSaid,showing:args.showing||''});}
+  return serversInvoke(command,args);
+};
+screen('transfers').itIsDrawn(tv);
+const base={heading:'Transfers',caps:words('No speed limit'),settings:'Settings',show:'Show',every_server:'Every server',
+  upload_speed:'↑ 9.9 MB/s',download_speed:'↓ 48.1 MB/s',speeds:words('↑ 9.9 MB/s','·','↓ 48.1 MB/s'),showing:'',foot:words(''),the_rails_figure:''};
+const requests=[
+  aRequestOf('first',{count:words('999 of 3,880 files'),files_toggle:{show:'Show files',hide:'Hide files',initially_open:true},files:[aFileOf('frame_0012.exr')]}),
+  aRequestOf('second',{count:words('8 / 12'),files:[]}),
+];
+const show=(servers)=>{lastSaid={...base,servers,requests};transfers.theScreenIsDrawn(lastSaid);};
+const short=[{row:'s1',name:'Night box'},{row:'s2',name:'Overnight box'},{row:'s3',name:'Old 4080'}];
+show(short);
+const get=s=>tv.querySelector(s);
+const head=get('.qhead'), face=get('#tfilter'), pick=face.parentElement;
+const stops=()=>[...tv.querySelectorAll('.rqh .mini')].filter(el=>el.textContent==='Stop');
+// C7: the filter is the app's own closed control, drawn as the key control.
+check(face.tagName==='BUTTON'&&pick.classList.contains('pick')&&face.classList.contains('pkb'),'Show is not Smoozy\'s own dropdown: '+face.tagName);
+check(Math.abs(box(face).height-keyLook.box.height)<0.5,'Show is '+box(face).height+' high, the key control '+keyLook.box.height);
+for (const [k,v] of keyFaceLook) check(style(face)[k]===v,'Show\'s '+k+' is '+style(face)[k]+', the key control\'s '+v);
+for (const [k,v] of chevronLook) check(getComputedStyle(pick,'::after')[k]===v,'Show\'s chevron '+k+' is '+getComputedStyle(pick,'::after')[k]+', the key control\'s '+v);
+// M3: one width and one line whatever the servers are called.
+const one=s=>new Set([...s.children].filter(c=>box(c).width>0).map(c=>Math.round(box(c).top+box(c).height/2))).size;
+const before={face:box(face),list:box(get('#tscroll')),stop:box(stops()[0]),head:box(head)};
+// Where the window leaves the header too short for one line, Show starts its
+// second line at the title's left, as History's filter line does.
+const onTheTitlesLine=Math.abs(box(face).top+box(face).height/2-(box(get('h1')).top+box(get('h1')).height/2))<4;
+if (!onTheTitlesLine) check(Math.abs(box(get('.grouper')).left-box(get('h1')).left)<0.5,'Show\'s own line does not start at the title\'s left');
+check(box(face).right<=box(head).right-parseFloat(style(head).paddingRight)+0.5,'Show runs into the header\'s edge');
+show([...short,{row:'s4',name:'lighting_and_lookdev_render_node_with_a_very_long_name_04'}]);
+still(box(face),before.face,'Show with a long name added');
+still(box(get('#tscroll')),before.list,'the list with a long name added');
+still(box(stops()[0]),before.stop,'the first Stop with a long name added');
+still(box(head),before.head,'the header with a long name added');
+// The long name picked reads cut short and whole on hover.
+show([...short,{row:'s4',name:'lighting_and_lookdev_render_node_with_a_very_long_name_04'}]);
+face.click(); await tick();
+const list=pick.querySelector('.ddl');
+check(shown(list),'Show\'s list did not open');
+const rows=[...list.querySelectorAll('button')];
+check(rows.length===5&&rows[0].textContent==='Every server'&&rows[0].classList.contains('hd'),'Show\'s list does not start with Every server picked');
+check(box(list).right<=innerWidth-7.5&&box(list).left>=7.5&&box(list).bottom<=innerHeight,'Show\'s list leaves the window: '+[box(list).left,box(list).right,box(list).bottom]);
+if (keyRow) {
+  check(Math.abs(box(rows[1]).height-keyLook.row)<0.5,'a row in Show\'s list is '+box(rows[1]).height+' high, in the key list '+keyLook.row);
+  for (const [k,v] of keyRowLook) check(style(rows[1])[k]===v,'a row in Show\'s list has '+k+' '+style(rows[1])[k]+', the key list '+v);
+}
+// Redraws four times a second leave it open.
+show([...short,{row:'s4',name:'lighting_and_lookdev_render_node_with_a_very_long_name_04'}]);
+check(shown(list),'a redraw closed Show\'s list');
+rows[4].click(); await tick();
+check(!shown(list),'a pick did not close the list');
+check(asked.pop()==='s4','the pick did not ask for that server: '+asked);
+check(face.textContent.startsWith('lighting_and')&&face.title===face.textContent&&face.scrollWidth>face.clientWidth&&style(face).textOverflow==='ellipsis','a long name picked is not cut short with … and whole on hover');
+still(box(face),before.face,'Show with a long name picked');
+still(box(get('#tscroll')),before.list,'the list with a long name picked');
+// The keyboard: Down opens on the shown server, Escape closes on the control.
+face.focus(); face.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+check(shown(list)&&document.activeElement===list.querySelector('.hd'),'Down did not open the list on the shown server');
+document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+check(!shown(list)&&document.activeElement===face,'Escape did not close the list onto Show');
+// F6: Tab meets the header's controls left to right.
+const controls=[...tv.querySelector('.req .rqh').querySelectorAll('button')].filter(b=>box(b).width>0);
+const lefts=controls.map(b=>box(b).left);
+check(controls.length>=2&&lefts.every((x,i)=>i===0||x>lefts[i-1]),'the header\'s controls in page order are at '+lefts.join(', ')+' ('+controls.map(b=>b.textContent).join(', ')+')');
+const toggleAt=controls.findIndex(b=>b.classList.contains('transfer-files-toggle')), stopAt=controls.findIndex(b=>b.textContent==='Stop');
+check(toggleAt>=0&&stopAt===toggleAt+1,'Tab does not reach Hide files and then Stop: '+controls.map(b=>b.textContent).join(' | '));
+const toggle=controls[toggleAt], toggleBox=box(toggle);
+for (const expanded of ['true','false']) {
+  if (toggle.getAttribute('aria-expanded')!==expanded) toggle.click();
+  const face=toggle.querySelector(expanded==='true'?'.transfer-hide-files':'.transfer-show-files');
+  check(style(face).visibility==='visible'&&Math.abs(middleX(textBounds(face))-middleX(box(toggle)))<=1,face.textContent+' is off centre');
+  sameButtonBox(toggle,toggleBox,face.textContent);
+}
+toggle.click();
+
+check(Math.abs(box(stops()[0]).left-box(stops()[1]).left)<0.5,'the Stop buttons do not line up across rows');
+// W4: the header ends where the rows end, and where All servers' rows end.
+const reqs=[...tv.querySelectorAll('#tscroll > .req')];
+check(reqs.every(r=>Math.abs(box(r).right-box(head).right)<0.5),'the header ends at '+box(head).right+', the rows at '+reqs.map(r=>box(r).right).join(', '));
+check(Math.abs(box(head).right-serverRowRight)<0.5,'Transfers\' header ends at '+box(head).right+', All servers\' rows at '+serverRowRight);
+const lastInRow=box(reqs[1].querySelector('.rqh .rqm'));
+if (onTheTitlesLine) check(Math.abs(box(pick).right-lastInRow.right)<0.5,'Show ends at '+box(pick).right+', the row\'s count at '+lastInRow.right);
+check(style(head).maxWidth===style(serverRow).maxWidth&&style(reqs[0]).maxWidth===style(serverRow).maxWidth,'the widest line differs: '+[style(head).maxWidth,style(reqs[0]).maxWidth,style(serverRow).maxWidth]);
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Transfers", window, &["transfers.js"], &page);
+    }
+}
+
+/// **The UI review of 2026-12-17, batch C: the dependency check's tabs.** The
+/// real `the-dependency-check.js`, with tab names shaped as
+/// `the_dependency_check_tabs` sends them.
+/// - **UI_O3**: two files of one name in folders that differ only at their end
+///   (*lighting_sequence_001*, *…_002*) read apart in the strip and in the list
+///   behind *N more*: the part that differs is whole in each, and the folder
+///   keeps its share of the tab.
+/// - **UI_D2**: with many tabs the list behind *N more* stays inside the sheet
+///   and scrolls in itself; arrowing to its last item moves neither the tabs
+///   nor the sheet.
+/// Fails before (the old pages, through `SMOOZY_UI_SIZE_WEB`).
+#[test]
+fn december_17_dependency_tabs_read_apart_and_their_list_stays_in_the_sheet() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{}", r#"
+main.innerHTML='<div id="machineview"><div class="sheetwrap" data-panel="chk"><div class="sheet"><div class="cktabs" role="tablist"></div><div class="shead"><div class="htitle"></div></div><div class="suscroll"></div></div></div></div>';
+const sheet=main.querySelector('.sheet'), tabs=sheet.querySelector('.cktabs');
+const view=(n)=>({file:[n],said:{the_tabs_mark:''}});
+// A name past fourteen letters comes in two parts, as `the_name_cut_in_the_middle` sends it.
+const cutName=(name)=>{if(name.length<=14)return ['',''];let at=name.length-10;while('_-. '.includes(name[at])&&at<name.length-7)at+=1;return [name.slice(0,at),name.slice(at)];};
+const plain=(name)=>({name,the_names_start:cutName(name)[0],the_names_end:cutName(name)[1],folder:null,the_folders_cut:null,hover:'/w/'+name});
+const shot=(n)=>({name:'shot.blend',the_names_start:'',the_names_end:'',folder:'lighting_sequence_00'+n,
+  the_folders_cut:{before:'lighting_sequence_',the_part_that_differs:'00'+n,after:''},hover:'/w/lighting_sequence_00'+n+'/shot.blend'});
+const a=view(1), b=view(2);
+const panel={tabs,words:{more:'more',close:'Close'},views:[a,b],shown:a,names:new Map([['1',shot(1)],['2',shot(2)]])};
+ck.theTabRowIsDrawn(panel);
+const visible=(el)=>{const r=box(el),t=box(el.closest('.cktab,button'));return r.width>0&&r.left>=t.left-0.5&&r.right<=t.right+0.5&&el.scrollWidth<=el.clientWidth+1;};
+const parts=[...tabs.querySelectorAll('.cktab .ktf-differs')];
+check(parts.length===2&&parts.every(visible),'the part of the folder that tells the tabs apart is cut: '+parts.map(p=>p.textContent+' '+p.scrollWidth+'/'+p.clientWidth).join(', '));
+check(parts.length===2&&parts[0].textContent!==parts[1].textContent,'the two tabs read alike');
+// The file's name stays whole: the rest of the folder gives way first.
+const namesWhole=()=>[...tabs.querySelectorAll('.cktab')].filter(t=>t.querySelector('.ktf')).every(t=>{const n=t.querySelector('.kth');return n.scrollWidth<=n.clientWidth;});
+check(namesWhole(),'shot.blend is cut in its tab');
+for (const folder of tabs.querySelectorAll('.cktab .ktf')) check(box(folder).width<=80.5,'a folder takes '+box(folder).width+' of its tab');
+const [first,second]=[...tabs.querySelectorAll('.cktab')];
+check(Math.abs(box(first).width-box(second).width)<0.5,'the two tabs differ in width');
+// Many tabs: the two of one name wait behind N more with the rest.
+const many=Array.from({length:25},(_,i)=>view(i+1));
+panel.views=many; panel.shown=many[0];
+// The first two and the last are of one name: two in the strip, one in the list.
+panel.names=new Map(many.map((v,i)=>[String(i+1),i<2?shot(i+1):i===24?shot(3):plain('environment_prop_'+String(i).padStart(2,'0')+'.blend')]));
+ck.theTabRowIsDrawn(panel);
+const more=tabs.querySelector('.tmore');
+check(more&&!more.hidden,'N more is not drawn with 25 tabs');
+const tabsAt=box(tabs);
+more.click();
+const list=tabs.querySelector('.tablist-menu');
+check(list&&box(list).height>0,'the list behind N more did not open');
+const foot=Math.min(innerHeight,box(sheet).bottom);
+check(box(list).bottom<=foot+0.5,'the list runs to '+box(list).bottom+', past the sheet\'s foot at '+foot);
+check(box(list).top>=box(tabs).bottom-4,'the list does not start under the tabs');
+const listParts=[...list.querySelectorAll('.ktf-differs')];
+check(listParts.length===1&&listParts.every(p=>box(p).width>0&&p.scrollWidth<=p.clientWidth+1&&box(p).right<=box(list).right),'the part that differs is cut in the list: '+listParts.map(p=>p.textContent).join(', '));
+// The list has the room for the whole folder, so it is not cut there.
+const listFolder=list.querySelector('.ktf');
+check(listFolder&&listFolder.scrollWidth<=listFolder.clientWidth+1&&[...listFolder.children].every(p=>p.scrollWidth<=p.clientWidth+1),'the folder is cut in the list, which has room for it');
+const stripParts=[...tabs.querySelectorAll('.cktab .ktf-differs')];
+check(stripParts.length===2&&stripParts.every(visible)&&stripParts[0].textContent!==stripParts[1].textContent,'the two tabs of one name read alike in a full strip');
+check(namesWhole(),'shot.blend is cut in a full strip');
+const items=[...list.querySelectorAll('button')];
+for (let i=0;i<items.length+2;i+=1) document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+const last=items[items.length-1];
+check(document.activeElement===last,'arrowing down did not reach the last item');
+still(box(tabs),tabsAt,'the tabs after arrowing to the last item');
+check(sheet.scrollTop===0&&main.querySelector('#machineview').scrollTop===0,'the sheet scrolled: '+sheet.scrollTop);
+check(box(last).bottom<=box(list).bottom+0.5&&box(last).top>=box(list).top-0.5,'the last item is outside its list\'s view');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Dependency tabs", window, &["the-dependency-check.js"], &format!("import * as ck from './the-dependency-check.js';\n{page}"));
+    }
+}
+
+
+/// **The UI review of 2026-12-17, batch C: Settings and Telegram.** The real
+/// `settings.js` and `telegram.js`, with words as `src/surface/settings.rs`
+/// and `src/surface/telegram.rs` send them.
+/// - **UI_O6**: no section name is cut, at the chosen section's bold either, and
+///   choosing one moves neither the list nor the section beside it.
+/// - **P2**: a switch that is off is three to one against the page in both
+///   themes, and every switch on the screen, and Render Settings', is one
+///   colour off.
+/// - **UI_B4**: *A picture every [10] minutes* keeps the field the inline-field
+///   gap from its words on both sides, Render Settings' foot's gap.
+/// - **F4**: back on Settings with the walkthrough still open, the focus is in
+///   the walkthrough, where it was; `web/the-rail.js` asks this of every
+///   screen it shows.
+/// Fails before (the old pages, through `SMOOZY_UI_SIZE_WEB`).
+#[test]
+fn december_17_settings_names_switches_and_fields_keep_one_rule() {
+    let rail = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("web/the-rail.js")).unwrap();
+    let shown_now = rail.find("if (screen.itIsCurrentNow) screen.itIsCurrentNow(which);").expect("the rail shows a screen");
+    assert!(rail[shown_now..].find("theBoxLeftOpenTakesTheFocus(screen.host);").is_some_and(|at| at < 200), "the rail does not give an open box the focus back");
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{APPEARANCE_SAID}{}", r#"
+import './settings.js';
+import { theBoxLeftOpenTakesTheFocus } from './the-focus-moves.js';
+const view=document.createElement('div'); view.id='stgview'; main.append(view);
+const stg=screen('settings');
+stg.itIsDrawn(view);
+const words4={notifications:'Notifications',aJobFinishes:'A job finishes',withTheFrame:'with the last frame, if there is one',aJobFails:'A job fails',
+ aConnectionCouldNotBeRestored:'A connection could not be restored',aServerHasHadNothingToDo:'A server has had nothing to do',
+ sleep:'Sleep',keepComputerAwake:'Keep computer awake',aJobFailsIsOn:'yes'};
+tell('settings:the-screen',{...said(location.hash.slice(1)),...words4});
+const nav=view.querySelector('.stgnav'), body=view.querySelector('.stgbody');
+const buttons=[...nav.querySelectorAll('button')];
+const lines=(el)=>{const r=document.createRange();r.selectNodeContents(el);return new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size;};
+const textWidth=(el)=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().width;};
+const room=(b)=>box(b).width-parseFloat(style(b).paddingLeft)-parseFloat(style(b).paddingRight);
+const style=(e)=>getComputedStyle(e);
+// UI_O6: every name whole on one line, in the chosen bold too.
+const navAt=box(nav), bodyAt=box(body), at=buttons.map(box);
+for (const b of buttons) {
+  check(lines(b)===1&&textWidth(b)<=room(b)+0.5,b.textContent+' is cut or wraps: '+textWidth(b).toFixed(1)+' in '+room(b).toFixed(1));
+  check(Math.abs(box(b).height-at[0].height)<0.5&&Math.abs(box(b).left-at[0].left)<0.5,b.textContent+' is not the others\' height and left');
+}
+const warnings=buttons.find(b=>b.dataset.stg==='s-no');
+check(warnings.textContent==='Warnings and notifications','the warnings name is '+warnings.textContent);
+warnings.click();
+check(warnings.getAttribute('aria-current')==='true'&&style(warnings).fontWeight==='600','Warnings and notifications is not chosen in bold');
+check(lines(warnings)===1&&textWidth(warnings)<=room(warnings)+0.5,'chosen, Warnings and notifications is cut: '+textWidth(warnings).toFixed(1)+' in '+room(warnings).toFixed(1));
+still(box(nav),navAt,'the section list after choosing');
+still(box(body),bodyAt,'the section after choosing');
+buttons.forEach((b,i)=>still(box(b),at[i],b.textContent+' after choosing'));
+check(box(nav).width>=(innerWidth>900?214:156)-0.5,'the list is narrower than its step: '+box(nav).width);
+check(body.scrollWidth<=body.clientWidth+1,'the section beside the list runs sideways: '+body.scrollWidth+' in '+body.clientWidth);
+// P2: an off switch reads against the page, and every switch is one rule.
+const rgb=(c)=>{const n=c.match(/[\d.]+/g).map(Number);return c.startsWith('color(')?n.slice(0,3).map(v=>v*255):n.slice(0,3);};
+const hex=(h)=>{h=h.trim().replace('#','');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));};
+const lum=([r,g,b])=>[r,g,b].map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);}).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
+const contrast=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+0.05)/(y+0.05);};
+const page=hex(style(document.documentElement).getPropertyValue('--bg'));
+const offs=[...view.querySelectorAll('.sws:not(.on)')].filter(s=>box(s).width>0);
+check(offs.length>=3,'fewer than three switches are off: '+offs.length);
+for (const s of offs) check(contrast(rgb(style(s).backgroundColor),page)>=3,'an off switch is '+contrast(rgb(style(s).backgroundColor),page).toFixed(2)+' to 1 against the page');
+const elsewhere=document.createElement('div'); elsewhere.className='cols'; elsewhere.innerHTML='<div class="col"><div class="grp"><div class="set"><button class="sws" type="button"><i></i></button></div></div></div>'; main.append(elsewhere);
+const renderSwitch=elsewhere.querySelector('.sws');
+for (const s of [...offs,renderSwitch]) check(style(s).backgroundColor===style(offs[0]).backgroundColor&&Math.abs(box(s).width-box(offs[0]).width)<0.5,'switches that are off differ: '+style(s).backgroundColor+' and '+style(offs[0]).backgroundColor);
+const onSwitch=view.querySelector('.sws.on');
+check(onSwitch&&Math.abs(box(onSwitch).width-box(offs[0]).width)<0.5&&style(onSwitch).backgroundColor!==style(offs[0]).backgroundColor,'on and off are not one size in two colours');
+elsewhere.remove();
+// UI_B4: the minutes field sits one gap from its words, Render Settings' gap.
+buttons.find(b=>b.dataset.stg==='s-tg').click();
+tell('telegram:the-section',{heading:'Telegram',switchedOn:'yes',theSwitch:'Report to Telegram',bot:'Bot',theBotsUsername:'@render_bot',useAnotherBot:'Change bot or token…',token:'Token',theTokenIsHeld:'••••',whatAJobReports:'What a job reports',
+ choiceIs0:'everything',choiceName0:'Everything',choiceWhat0:'progress, frames, a short video and a contact sheet',choiceIs1:'pictures',choiceName1:'Pictures only',choiceWhat1:'the same, without server status',
+ choiceIs2:'minutes',choiceName2:'A picture every',choiceWhat2:'the same as Everything, with fewer pictures',choiceIs3:'alerts',choiceName3:'Alerts only',choiceWhat3:'endings and questions',choiceIs4:'off',choiceName4:'Off',choiceWhat4:'no automatic job messages',
+ theMinutesChoiceIs:'minutes',minutes:'minutes',theDefaultMinutes:'10',theDefaultIs:'everything'});
+const field=view.querySelector('.fmn > .fld');
+check(field,'the minutes field is not in its choice');
+if (field) {
+  const name=field.parentElement, before=field.previousElementSibling, after=field.nextElementSibling;
+  const gapBefore=box(field).left-textWidth(before)-box(before).left, gapAfter=box(after).left-box(field).right;
+  const foot=document.createElement('span'); foot.className='sftg'; foot.innerHTML='<span class="hintl">Telegram</span><input class="fld w-frame mono" value="10"><span class="hintl">minutes</span>'; main.append(foot);
+  const ff=foot.querySelector('input'), fa=ff.nextElementSibling, fb=ff.previousElementSibling;
+  const footBefore=box(ff).left-box(fb).right, footAfter=box(fa).left-box(ff).right;
+  check(Math.abs(gapBefore-footBefore)<0.6&&Math.abs(gapAfter-footAfter)<0.6&&Math.abs(gapBefore-gapAfter)<0.6,'the minutes field sits '+gapBefore.toFixed(1)+' and '+gapAfter.toFixed(1)+' from its words; Render Settings\' foot '+footBefore.toFixed(1)+' and '+footAfter.toFixed(1));
+  check(Math.abs(box(field).top+box(field).height/2-(box(after).top+box(after).height/2))<2,'the field is not on its words\' line');
+  foot.remove();
+}
+// F4: the walkthrough left open takes the focus back on return.
+tell('telegram:the-walkthrough',{stage:'paste',makeANewBot:'Make a new bot',useAnExistingBot:'Use an existing bot',cancel:'Cancel',checkBot:'Check bot'});
+const walkthrough=document.getElementById('stgbot');
+check(walkthrough&&!walkthrough.hidden&&view.contains(walkthrough),'the walkthrough did not open on Settings');
+const routes=[...walkthrough.querySelectorAll('.botroute .btn')];
+routes[1].focus();
+const sidebar=document.createElement('button'); sidebar.textContent='Queue'; document.body.append(sidebar);
+sidebar.focus();
+stg.itIsPutAway(); view.hidden=true;
+view.hidden=false; stg.itIsCurrentNow(); theBoxLeftOpenTakesTheFocus(view);
+check(document.activeElement===routes[1],'back on Settings the focus is on '+(document.activeElement.textContent||document.activeElement.tagName)+', not where it was in the walkthrough');
+sidebar.focus(); routes[1].disabled=true;
+stg.itIsPutAway(); view.hidden=true; view.hidden=false; stg.itIsCurrentNow(); theBoxLeftOpenTakesTheFocus(view);
+check(walkthrough.contains(document.activeElement)&&document.activeElement!==routes[1],'with its last control out of reach the focus is not in the walkthrough');
+sidebar.remove(); routes[1].disabled=false;
+// The picture: Warnings and notifications chosen, its switches off and on.
+walkthrough.hidden=true;
+warnings.click();
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Settings", window, &["settings.js"], &page);
+    }
+}
+
+/// **The UI review of 2026-12-17, batch C: Report a problem and the folder
+/// fields.** The real `reporting.js`, `settings.js` and `servers.js`.
+/// - **UI_O4**: a long paste grows the field, and the box shows the line the
+///   caret is on at once, at the end or back at the start.
+/// - **C6**: the three folder fields' *Choose…* — Edit's fallback folder,
+///   Settings' download folder and the report's *Save in* — are one button:
+///   size, type, colour, ground, border, corner and padding, each centred on
+///   its own line.
+/// Fails before (the old pages, through `SMOOZY_UI_SIZE_WEB`).
+#[test]
+fn december_17_report_keeps_its_caret_in_view_and_every_choose_is_one_button() {
+    for (window, marks) in DEC_17_WINDOWS {
+        let page = format!("{STEADY_SHELL}{APPEARANCE_SAID}{ALL_SERVERS_17}{}", r#"
+import './settings.js';
+import './the-return-key.js';
+import './reporting.js';
+// C6: the Edit box's Choose…, then Settings' and the report's.
+servers.theEditDialogIsDrawn('s1',{...addWords,heading:wordsOf('Edit',['Night box']),the_name:'Night box',the_host:'render.example.test',
+ the_port:'22',the_standard_port:'22',the_username:'root',the_key_identifier:'',the_key_shows_as:'Choose a key…',
+ fallback_folder:'Fallback folder',the_fallback_folder:'',the_fallback_placeholder:'Smoozy’s folder',the_fallback_note:'Where jobs go when their output folder can’t be used here.',
+ fallback_picker:{choose:'Choose…',can_browse:false,unavailable:'Connect to browse folders.',changed:'Save connection changes to browse folders.'},
+ connect_on_launch:'Connect on launch',save:'Save'});
+await tick();
+const editChoose=document.querySelector('.svfallback-field button');
+const look=['width','height','fontSize','fontWeight','fontFamily','color','backgroundColor','borderTopWidth','borderTopColor','borderTopLeftRadius','paddingLeft','paddingTop'];
+const editLook=editChoose&&{style:Object.fromEntries(look.map(k=>[k,style(editChoose)[k]]))};
+document.querySelectorAll('.modal').forEach(m=>{m.hidden=true;});
+view.hidden=true;
+const settingsView=document.createElement('div'); settingsView.id='stgview'; main.append(settingsView);
+screen('settings').itIsDrawn(settingsView);
+tell('settings:the-screen',{...said(location.hash.slice(1)),choose:'Choose…',downloadFolder:'/Users/me/Renders'});
+const report={opening:'1',heading:'Report a problem',whatWentWrong:'What went wrong?',choose:'Choose…',saveIn:'Save in',theFolder:'/Users/me/Downloads',save:'Save report',cancel:'Cancel'};
+tell('reporting:the-report-box',report);
+const settingsChoose=settingsView.querySelector('.stgrow .mini'), reportChoose=document.getElementById('rpchoose');
+check(editLook&&shown(settingsChoose)&&shown(reportChoose),'a folder field\'s Choose… is not drawn');
+if (editLook) for (const other of [settingsChoose,reportChoose]) {
+  for (const k of look) check(style(other)[k]===editLook.style[k],'Choose… differs in '+k+': '+style(other)[k]+' against Edit\'s '+editLook.style[k]);
+}
+const centred=(b)=>{const line=[...b.parentElement.children].filter(c=>c!==b&&shown(c)).map(box);return line.every(l=>Math.abs((l.top+l.bottom)/2-(box(b).top+box(b).bottom)/2)<1.5);};
+check(centred(settingsChoose)&&centred(reportChoose),'a Choose… is off its folder\'s line');
+// UI_O4: a long paste keeps the caret in view.
+const field=document.getElementById('rpsay'), panel=field.closest('.mbox');
+field.focus();
+const lines=Array.from({length:60},(_,i)=>(i+1)+'. The frame '+(i+1)+' came back black on the second server.').join('\n');
+field.value=lines; field.setSelectionRange(lines.length,lines.length);
+field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
+const inner=(b)=>({top:box(b).top+parseFloat(style(b).paddingTop),bottom:box(b).bottom-parseFloat(style(b).paddingBottom)});
+const lineHeight=parseFloat(style(field).lineHeight);
+const lastLine=box(field).bottom-parseFloat(style(field).paddingBottom)-parseFloat(style(field).borderBottomWidth);
+check(box(field).bottom>inner(panel).bottom||panel.scrollTop>0,'the paste did not outgrow the box at this size');
+check(lastLine<=inner(panel).bottom+0.5&&lastLine-lineHeight>=inner(panel).top-0.5,'the caret\'s line, '+(lastLine-lineHeight).toFixed(1)+' to '+lastLine.toFixed(1)+', is outside the box\'s view, '+inner(panel).top.toFixed(1)+' to '+inner(panel).bottom.toFixed(1));
+field.setSelectionRange(0,0);
+field.value='0. '+lines; field.setSelectionRange(3,3);
+field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+const firstLine=box(field).top+parseFloat(style(field).paddingTop)+parseFloat(style(field).borderTopWidth);
+check(firstLine>=inner(panel).top-0.5&&firstLine+lineHeight<=inner(panel).bottom+0.5,'typed at the start, the caret\'s line is outside the box\'s view');
+// The picture: the paste again, its last line in view.
+field.value=lines; field.setSelectionRange(lines.length,lines.length);
+field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
+check(box(field).bottom-parseFloat(style(field).paddingBottom)-parseFloat(style(field).borderBottomWidth)<=inner(panel).bottom+0.5,'pasted again, the caret\'s line is below the box\'s view');
+"#).replace("MARKS", marks);
+        draw_keeping("Dec-17-Report and Choose", window, &["settings.js"], &page);
+    }
+}
+
+/// **The render completion review's new lines at the smallest window**, with
+/// long names: nothing runs out of its place sideways.
+#[test]
+fn the_completion_reviews_lines_fit_the_smallest_window() {
+    draw("completion review, Queue", (740, 560), r#"
+import './the-queue.js';
+window.__TAURI__.core.invoke=(command)=>Promise.resolve(command==='what_a_reconnect_stops'?'Stops pending uploads and manual downloads.':command==='the_pane_layout'?{seams:[]}:null);
+host.style.display='none';
+const shell=app('s1 s2 s3');shell.style.cssText='height:100%;grid-template-rows:minmax(0,1fr)';
+shell.innerHTML='<div class="body"><nav class="rail"></nav><main class="main"></main></div>';
+const view=shell.querySelector('main');
+screen('queue').itIsDrawn(view);
+tell('queue:the-queue',{theHeading:'Queue',lineCount:'1',line0Server:'s1',line0Name:'Studio GPU',rowCount:'1',row0Job:'j',row0Line:'0',row0Name:'A very long project name for product spins',
+ entryJob:'j',entryName:'A very long project name for product spins',entryReconnectServer:'s1',reconnect:'Reconnect',
+ downloadingHeading:'Downloading',framesAsTheyRender:'Download frames as they render',downloadingOn:'yes',downloadingEverything:'All formats',downloadingDone:'1',downloadingOf:'2',ofWord:'of',downloadedWord:'files downloaded',alreadyPresent:'1',alreadyPresentWord:'already present',couldNotDownload:'1',couldNotDownloadWord:"file couldn't be downloaded",
+ thePartConfirmed:'1',thePartOf:'3',thePartSays:'scenes are confirmed submitted',thePartSecond:'Connection lost during submission.',thePartNotKnownName:'Unknown',thePartNotKnownWhy:'Not confirmed. Won’t be sent again while unknown.',partNotKnownCount:'1',partNotKnown0:'Hall',thePartControl:'Submit the remaining scenes',thePartWaitsFor:'Waiting for scene status.',hide:'Hide'});
+await new Promise(done=>setTimeout(done,50));
+const said=view.textContent;
+for(const words of ['Stops pending uploads and manual downloads.','1 of 2 files downloaded · 1 already present','Waiting for scene status.'])check(said.includes(words),'missing: '+words);
+for(const one of view.querySelectorAll('.ax-why,.bar-note,.qbacts,.qpn')){const edge=box(one);check(edge.right<=740.5&&edge.left>=-0.5,(one.className)+' runs past the window: '+edge.left+' to '+edge.right);}
+"#);
+    draw_keeping("completion review, Transfers", (740, 560), &["transfers.js"], &format!("{A_TRANSFER}{}", r#"
+import * as transfers from './transfers.js';
+host.style.display='none';
+const holder=document.createElement('div');holder.id='tscroll';holder.style.width='560px';document.body.prepend(holder);
+const words=(said)=>({pieces:[{said,value:null,joins:false,binds:false,moment:false}]});
+const line=(tone,said)=>({tone,words:words(said),link:null,due_at:null,cross:null});
+for(const [id,lines,more] of [
+ ['r1',[line('amber2','Download stalled.'),line('plain','Skips existing files. Auto-download stays unchanged.')],{also:{label:'Download all formats',act:'download-remaining'},control:{label:'Turn off',act:'turn-off'}}],
+ ['r2',[line('bad2','Download folder not found. Restore it to resume.'),line('plain','To use another folder, open the job and choose Download all to… It downloads all formats.')],{}],
+ ['r3',[line('plain','To finish, open the job and choose Download all to…, this folder, then Skip existing.')],{collapsed:true,files:[]}],
+])holder.append(transfers.aRequest(aRequestOf(id,{lines,...more})));
+for(const one of holder.querySelectorAll('.rqs,button')){const edge=box(one);check(edge.right<=box(holder).right+0.5,(one.textContent)+' runs past its request');}
+"#));
 }

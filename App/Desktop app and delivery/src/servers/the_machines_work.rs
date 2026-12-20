@@ -10078,6 +10078,7 @@ pub(crate) mod tests {
             let mut made = a_provisional_record(&server, "Product spins");
             made.standing = Standing::Confirmed;
             made.group = Some(group.clone());
+            made.scene_name = Some("Side view".to_string());
             write(&record, &made);
             members.push(made.job);
         }
@@ -10097,7 +10098,7 @@ pub(crate) mod tests {
             "a failure inside a group speaks for itself, and only it"
         );
         assert_eq!(posts[0].kind, Kind::AJobFailedOrWasGivenUp);
-        assert_eq!(posts[0].headline(), "Product spins failed");
+        assert_eq!(posts[0].headline(), "Product spins \u{00B7} Side view failed");
         assert_eq!(
             posts[0].the_second_line(),
             "at frame\u{00A0}61 \u{00B7} the big box"
@@ -10131,12 +10132,12 @@ pub(crate) mod tests {
                 group.clone()
             )
         );
-        assert_eq!(posts[0].headline(), "Product spins finished");
+        assert_eq!(posts[0].headline().replace('\u{00A0}', " "), "Product spins \u{00B7} 2 of 3 scenes finished");
         // All three started at one moment and ran ten minutes, so the batch's
         // first start to last end is ten minutes.
         assert_eq!(
             posts[0].the_second_line(),
-            "3\u{00A0}scenes in 10\u{00A0}minutes \u{00B7} the big box"
+            "1\u{00A0}failed \u{00B7} 10\u{00A0}minutes \u{00B7} the big box"
         );
 
         // **Two members ending in one read close the group once.**

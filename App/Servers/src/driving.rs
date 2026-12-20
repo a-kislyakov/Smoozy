@@ -615,7 +615,7 @@ impl APeriod {
     {
         half.publishes.raise_the_connection_condition(
             &row.local_server_identifier,
-            WhatTheRecordSays::raised(),
+            WhatTheRecordSays::raised_for_good(),
         );
         self.publish_the_observed_value(half, row, false);
         // **N8b publishes nothing**: there is no next attempt, so the reading is

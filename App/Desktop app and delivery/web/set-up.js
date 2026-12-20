@@ -1057,6 +1057,7 @@ function theFolderIsOpened(build) {
 /// panel under it. Piece 5's own account asks for exactly this.
 function aBox() {
   anOfferIsDeclined();
+  theBoxesTurn += 1;
   boxes.textContent = "";
   const modal = document.createElement("div");
   modal.className = "modal top";
@@ -1076,11 +1077,17 @@ function aBox() {
   return box;
 }
 
+// **Every box opened or closed moves this on**, so a box still on its way when
+// the user went elsewhere, or opened another, is never drawn late
+// (`Design/Server Setup § Removing a Blender`, 2026-12-19).
+let theBoxesTurn = 0;
+
 // **The server whose `Server Setup` B7a question box is up**, so it is drawn once.
 let theQuestionIsUp = null;
 
 function theBoxIsClosed() {
   anOfferIsDeclined();
+  theBoxesTurn += 1;
   theQuestionIsUp = null;
   if (boxes) boxes.textContent = "";
 }
@@ -1352,10 +1359,20 @@ function theInstallBoxIsDrawn(box, list, server) {
 
 /// **Where a live job needs it, both jobs are named and each is told the truth
 /// about itself.** The two outcomes are not alike.
+///
+/// **Only for the last *Remove* pressed, on the server showing**: another
+/// press, another box, or leaving the tab or the server drops this one's
+/// answer.
 function theRemovalBoxIsOpened(server, path) {
+  theBoxesTurn += 1;
+  const turn = theBoxesTurn;
   shell.core
     .invoke("what_removing_a_blender_costs", { server, path })
-    .then((warning) => theRemovalBoxIsDrawn(warning, server));
+    .then((warning) => {
+      if (turn !== theBoxesTurn || server !== current || !host || host.hidden) return;
+      theRemovalBoxIsDrawn(warning, server);
+    })
+    .catch(() => {});
 }
 
 /// The box, with the warning handed in.
@@ -1366,6 +1383,14 @@ function theRemovalBoxIsDrawn(warning, server) {
       const title = document.createElement("h3");
       saidInto(title, warning.title);
       box.appendChild(title);
+
+      // **Which one**, where the server has the same version twice.
+      if (warning.folder) {
+        const folder = document.createElement("p");
+        folder.className = "msub mono";
+        theValueIsDrawnInto(folder, warning.folder);
+        box.appendChild(folder);
+      }
 
       if (warning.how_many) {
         const many = document.createElement("p");
@@ -1696,6 +1721,13 @@ function theRunCardIsDrawn(panel, server) {
       const name = document.createElement("span");
       name.textContent = step.name;
       line.appendChild(name);
+      // **The step under way carries the shared underway shape, on the row** —
+      // a setup step is the *on the row* shape. Added 2026-09-27, fix piece 9.
+      // It sits straight after the step's name, never alone on a line under
+      // the note (the UI at every size, E-14), and before the step's words and
+      // figure, so a figure that grows never moves it (UI audit, 2026-12-16:
+      // after *212 of 418 MB* it drifted as the digits grew).
+      if (step.mark === "now") line.appendChild(theMarkOnARow(null));
       if (step.said) {
         line.appendChild(document.createTextNode(" "));
         const mark = document.createElement("span");
@@ -1714,11 +1746,6 @@ function theRunCardIsDrawn(panel, server) {
         figure.dataset.figure = "";
         line.appendChild(figure);
       }
-      // **The step under way carries the shared underway shape, on the row** —
-      // a setup step is the *on the row* shape. Added 2026-09-27, fix piece 9.
-      // It goes before the step's note, beside the step's name, never alone on
-      // a line under the note (the UI at every size, E-14).
-      if (step.mark === "now") line.appendChild(theMarkOnARow(null));
       if (step.note) {
         const note = document.createElement("span");
         note.className = "stnote";

@@ -154,3 +154,5 @@
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: A9j, the *may not fit* warning once the total is known and full-disk row wording.
 
 2026-12-01 — Claude Opus 5.5, the build runner, outside any round — A9h *The count*: the summary reference removed.
+
+2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.

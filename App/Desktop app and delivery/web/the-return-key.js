@@ -1,4 +1,4 @@
-// **Return finishes typing before it does anything else** — `Design/Whole
+// **Return finishes typing in a one-line field** — `Design/Whole
 // app`, *Keyboard shortcuts*. Leaving the field lets its change handler
 // apply the edit. The next Return from outside a control in Add or Edit
 // server presses the same button as a click.
@@ -79,7 +79,7 @@ document.addEventListener("keydown", (press) => {
   if (press.key !== "Enter" || press.defaultPrevented || press.isComposing) return;
   if (press.shiftKey || press.altKey || press.ctrlKey || press.metaKey) return;
   const target = press.target;
-  if (target === document.activeElement && aFieldCanBeTypedInto(target)) {
+  if (target === document.activeElement && aFieldCanBeTypedInto(target) && !target.matches("textarea")) {
     press.preventDefault();
     target.blur();
     return;

@@ -77,3 +77,6 @@ export function theHalvesAreDrawnInto(holder, units) {
   });
   return holder;
 }
+
+// The two section menus use the same placement rules as the other screens.
+export { theRowMenuPlace, thePlusMenuPlace } from "./the-focus-moves.js";

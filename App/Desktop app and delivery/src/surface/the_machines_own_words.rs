@@ -1319,6 +1319,7 @@ console.log(JSON.stringify({
         }
         std::fs::write(folder.join("index.html"), THE_MEASURED_PAGE).expect("the page is written");
         let dumped = folder.join("dumped.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut chrome = std::process::Command::new(chrome)
             .args([
                 "--headless",

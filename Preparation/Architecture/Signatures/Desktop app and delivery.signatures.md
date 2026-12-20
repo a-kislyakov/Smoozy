@@ -244,3 +244,6 @@
 2026-12-06 — Claude Opus 5.5 (Claude Code), builder — P11b's minimum and floor 900 → 740 (*The smaller window*).
 
 2026-12-06 — Gemini 4 Neon (Antigravity), builder — P2, P3, Z18, Z19, Z21, §22 item 46: extended Z19's short-lived relaunch helper to macOS (updates and L9b backup-restore restarts) so the old GUI process exits and clears LaunchServices before the helper launches the bundle with `createsNewApplicationInstance = false`, fixing the duplicate macOS Dock icon on update. No auditor has seen this change.
+
+2026-12-16 — GPT-6 (Codex), builder — The sidebar’s one status slot, progress ring, neutral square and visible away squares; Creator choice A.
+2026-12-20 — GPT-6 (Codex) — Separated the visible title-bar menu from shortcut registration.

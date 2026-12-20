@@ -213,6 +213,13 @@ pub const THE_RELEASE_ROOT_THIS_BUILD_CARRIES: Option<PublicKeyBytes> = Some([
 /// `smoozy-release check`. It verifies as a desktop that has accepted
 /// generation 1 and refuses as one that has accepted generation 2, so there was
 /// nothing to raise here.
+///
+/// **Checked again 2026-12-20, before 0.1.1, and still 1: the generation
+/// Smoozy 0.1.0 was published under, at release sequence 3535** (`v0.1.0`) —
+/// read off that published release, by its own address, with
+/// `smoozy-release check`. It verifies as a desktop that has accepted
+/// generation 1 and refuses as one that has accepted generation 2, so there was
+/// nothing to raise here.
 pub const THE_GREATEST_KEY_SET_GENERATION_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u64 = 1;
 
 /// **The greatest release sequence published when this build was made** — the
@@ -351,13 +358,21 @@ pub const THE_GREATEST_KEY_SET_GENERATION_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u6
 /// next release's green run.~~ *(Struck 2026-12-06: 3519 was the greatest
 /// published release until Smoozy 0.4.4 was published at 3527.)*
 ///
-/// **It is 3527, raised 2026-12-06, before 0.4.5: the release sequence Smoozy
+/// ~~**It is 3527, raised 2026-12-06, before 0.4.5: the release sequence Smoozy
 /// 0.4.4 was published at** (`v0.4.4`, from `b1433ca52`), read off that
 /// published release, by its own address, with `smoozy-release check` — it
 /// verifies as a desktop that has accepted sequence 3527 and refuses as one
 /// that has accepted 3528. Raised again, with the constant above, before the
+/// next release's green run.~~ *(Struck 2026-12-20: 3527 was the greatest
+/// published release until Smoozy 0.1.0 was published at 3535.)*
+///
+/// **It is 3535, raised 2026-12-20, before 0.1.1: the release sequence Smoozy
+/// 0.1.0 was published at** (`v0.1.0`, from `20a8ac0dd`), read off that
+/// published release, by its own address, with `smoozy-release check` — it
+/// verifies as a desktop that has accepted sequence 3535 and refuses as one
+/// that has accepted 3536. Raised again, with the constant above, before the
 /// next release's green run.
-pub const THE_GREATEST_RELEASE_SEQUENCE_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u64 = 3527;
+pub const THE_GREATEST_RELEASE_SEQUENCE_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u64 = 3535;
 
 /// **B9's built-in floor pair, as one value.**
 ///
@@ -716,7 +731,8 @@ pub fn admit_a_key_set_statement(
 /// own~~ — struck again 2026-12-01, before 0.4.3: ~~the pair is now 1 and 3396,
 /// Smoozy 0.4.2's own~~ — struck again 2026-12-05, before 0.4.4: ~~the pair is
 /// now 1 and 3519, Smoozy 0.4.3's own~~ — struck again 2026-12-06, before
-/// 0.4.5: the pair is now 1 and 3527, Smoozy 0.4.4's own.)*
+/// 0.4.5: ~~the pair is now 1 and 3527, Smoozy 0.4.4's own~~ — struck again
+/// 2026-12-20, before 0.1.1: the pair is now 1 and 3535, Smoozy 0.1.0's own.)*
 pub fn admit_a_key_set_statement_against(
     root: &PublicKeyBytes,
     remembered: Option<&TheTrustRecord>,

@@ -449,8 +449,7 @@ pub(crate) mod words {
     pub const COLOUR: &str = "Colour";
     pub const OPTIONAL: &str = "optional";
     pub const NEW_KEY: &str = "New key…";
-    pub const THE_SWATCH_NOTE: &str =
-        "The first unused colour.";
+    pub const THE_SWATCH_NOTE: &str = "Already used by another server.";
     pub const GET_READY: &str = "Get the server ready to render";
     pub const INSTALL_BLENDER: &str = "Install the latest stable Blender";
     /// **`Design/Servers` as added 2026-11-11: and that setup may restart the
@@ -1309,6 +1308,8 @@ pub struct TheAllServersScreen {
     /// `Design/Servers § A row`, and `Keys` U6a's rule underneath it.
     pub the_tools_statement: Option<TheToolsStatement>,
     pub rows: Vec<AServerRow>,
+    /// Design/Servers: labels held in the centred connection control on both pages.
+    pub the_connection_labels: [Prose; 6],
     pub footer: TheFooter,
     /// The guidance shown when the list is empty.
     pub guidance: TheGuidance,
@@ -4029,6 +4030,10 @@ pub fn the_screen_from(
         }),
         the_list_menu: the_list_menu(&drawn),
         rows: drawn,
+        the_connection_labels: [
+            words::CONNECT, words::CONNECTED, words::DISCONNECT,
+            WhatTheColumnSays::Reconnecting.the_word(), words::RESTARTING, words::CONNECT_AND_SET_UP,
+        ].map(Prose::new),
         footer: TheFooter {
             how_many: Words::after(
                 rows.len().to_string(),
@@ -11169,6 +11174,7 @@ try {{
 }} catch (error) {{ out.textContent = JSON.stringify({{ error: String(error.stack || error) }}); }}
 </script></body></html>"#)).expect("the page is written");
         let url = format!("file://{}", folder.join("index.html").to_string_lossy().replace('\\', "/").replace(' ', "%20"));
+        let _browser = crate::surface::one_browser_at_a_time();
         let ran = std::process::Command::new(&chrome)
             .args(["--headless", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files",
                 "--virtual-time-budget=5000", "--window-size=1245,780", "--dump-dom"])

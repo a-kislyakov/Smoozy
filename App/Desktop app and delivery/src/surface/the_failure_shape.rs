@@ -1646,6 +1646,7 @@ try {
 </script></body></html>"#).unwrap();
         let page = folder.join("index.html");
         let url = format!("file://{}", page.to_string_lossy().replace('\\', "/").replace(' ', "%20"));
+        let _browser = crate::surface::one_browser_at_a_time();
         let ran = std::process::Command::new(&chrome)
             .args(["--headless", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files",
                 "--virtual-time-budget=5000", "--window-size=1245,780", "--dump-dom"])

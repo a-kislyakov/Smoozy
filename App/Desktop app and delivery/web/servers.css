@@ -163,9 +163,8 @@ input.fld.mono.svfallback::placeholder { font-family: var(--face-ui); }
   min-width: 0;
 }
 .svfallback-field .svfallback { flex: 1; min-width: 0; }
-.svfallback-field .btn,
+.svfallback-field .mini,
 .svfolder-location .btn { flex: none; }
-.svfallback-field .btn:disabled,
 .svfolder-picker .btn:disabled { opacity: .45; cursor: default; }
 .svfolder-location .mono { min-width: 0; }
 

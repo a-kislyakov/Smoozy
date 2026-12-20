@@ -257,6 +257,7 @@ pub(crate) fn a_page_with_stand_ins_in_a_real_browser(
     fs::write(folder.join("index.html"), page).unwrap();
     let dumped = folder.join("dump.html");
     let errors = folder.join("errors.txt");
+    let _browser = crate::surface::one_browser_at_a_time();
     let mut command = std::process::Command::new(chrome);
     command.args([
         "--headless",
@@ -939,7 +940,15 @@ try {
   // ── The dependency check: a row's menu, the overwrite box, the search folder box ──
   {
     const held = theCheckForTheTest(aHolder());
-    await aBoxIsWalked('The check, a row\'s menu', () => { theRowsMenuIsOpened('s1', {}, {at: 0, more_items: [{act: 'locate', label: 'Locate…'}, {act: 'skip', label: 'Skip'}, {act: 'show', label: 'Show in Files'}]}, opener); return held.body.parentElement.querySelector('.ck-row-menu'); });
+    for (const key of ['Tab', 'Shift+Tab', 'Escape']) {
+      opener.focus();
+      theRowsMenuIsOpened('s1', {}, {at: 0, more_items: [{act: 'locate', label: 'Locate…'}, {act: 'skip', label: 'Skip'}, {act: 'show', label: 'Show in Files'}]}, opener);
+      const menu = held.body.parentElement.querySelector('.ck-row-menu');
+      check(menu.contains(document.activeElement), "The check's row menu did not take focus");
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: key === 'Escape' ? 'Escape' : 'Tab', shiftKey: key === 'Shift+Tab', bubbles: true, cancelable: true}));
+      check(!menu.isConnected && document.activeElement === opener, "The check's row menu did not close and return focus on " + key);
+    }
+    walked.push("The check's row menu");
     await aBoxIsWalked('The check, the overwrite box', () => { theOverwriteIsDrawn('s1', {the_overwrite: {title: 'Replace cloth.blend?', what_was_read: ['A file is already there.'], location: '/work/cloth.blend', stop: 'Stop', replace: 'Replace'}}, held); return held.boxes[held.boxes.length - 1]; }, {escapes: false});
     await aBoxIsWalked('The check, the search folder box', () => { theFolderBoxIsDrawn('s1', {the_folder_box: {title: 'Add a search folder', the_folders: ['/Volumes/Textures'], your_search_folders: 'Your search folders', change_them_in_settings: 'Change them in Settings', choose_a_folder: 'Choose…', chosen: '/Volumes/More', what_adding_does: [{lead: 'Adding it searches it now.'}], cancel: 'Cancel', add: 'Add'}}, held); return held.boxes[held.boxes.length - 1]; }, {gives: false});
   }

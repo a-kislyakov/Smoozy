@@ -275,7 +275,13 @@ whenTold(THE_SCREEN, (delivery) => {
     [TELEGRAM_SECTION]: said.telegramSection,
     [APPEARANCE_SECTION]: said.appearanceSection,
   };
-  for (const [id, control] of screen.buttons) control.textContent = names[id] || "";
+  // **The list is as wide as its longest name in the chosen section's bold**
+  // (UI review of 2026-12-17, UI_O6): the drawing's `.stgnav button::after`
+  // holds each name in that bold, so no name is cut and choosing one moves
+  // nothing.
+  for (const [id, control] of screen.buttons) {
+    control.textContent = control.dataset.label = names[id] || "";
+  }
   theTransfersSay(said);
   theNotificationsSay(said);
   theAppearanceSays(said);

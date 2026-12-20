@@ -373,25 +373,32 @@ pub(crate) mod words {
 
     // `§ Waiting for the connection to come back`.
     pub const RECONNECTING: &str = "Reconnecting…";
-    pub const WAITING_FOR_CONNECTION: &str = "Waiting for connection…";
+    pub const WAITING_FOR_CONNECTION: &str = "Waiting for transfer connection…";
     /// `Design/Transfers § An auto-download is not a request` and `Download` E2b.
     pub const NOT_DOWNLOADING: &str = "Download stalled.";
     pub const DOWNLOAD_REMAINING: &str = "Download remaining";
+    /// **The same control where only some formats were chosen**: it takes the
+    /// whole job, so it says so, and its line says what stays as it is
+    /// (`Design/Transfers § When a download meets trouble`, 2026-12-18).
+    pub const DOWNLOAD_ALL_FORMATS: &str = "Download all formats";
+    pub const IT_SKIPS_EXISTING: &str = "Skips existing files. Auto-download stays unchanged.";
     pub const TRYING_AGAIN_IN: &str = "retrying in";
     pub const TRYING_AGAIN_NOW: &str = "retrying now";
 
     // `Download` D2's four classes, each with its remedy where Smoozy knows one.
     pub const THE_SERVER_DISK_IS_FULL: &str = "Server disk is full. Free space on the server, then retry.";
-    pub const A_FILE_BLOCKS_THE_FOLDER: &str = "A file exists where this download needs a folder. Move it or choose another folder.";
+    pub const A_FILE_BLOCKS_THE_FOLDER: &str = "A file exists where this download needs a folder. Move it to resume.";
     pub const THE_FOLDER_IS_FULL: &str = "Download folder is full.";
     pub const FREE_SOME_SPACE: &str = "Free up space to resume.";
     pub const THE_FOLDER_REFUSES: &str = "Permission denied: can't write to the download folder.";
-    pub const ALLOW_WRITING: &str = "Allow write access to resume, or choose another folder.";
-    /// **Where the download folder is chosen** — the trouble line's link
-    /// (`Design/Transfers § When a download meets trouble`, 2026-11-11).
-    pub const THE_DOWNLOAD_FOLDER_SETTING: &str = "the-download-folder-setting";
+    pub const ALLOW_WRITING: &str = "Allow write access to resume.";
+    /// **How a job's own download gets another folder** (`Design/Transfers §
+    /// When a download meets trouble`, 2026-12-18). *Settings* stood here, and
+    /// it changes the folder of later jobs alone.
+    pub const CHANGE_IT_IN_QUEUE: &str = "To change the folder, turn auto-download off and on in Queue.";
+    pub const CHANGE_IT_ON_THE_JOB: &str = "To use another folder, open the job and choose Download all to… It downloads all formats.";
     pub const THE_FOLDER_IS_GONE: &str = "Download folder not found.";
-    pub const MAKE_IT_EXIST: &str = "Restore the folder to resume, or choose another folder.";
+    pub const MAKE_IT_EXIST: &str = "Restore it to resume.";
     /// **`Download` D2: no cause is known, so none is named** — *disk write
     /// error* says what failed and nothing behind it.
     pub const FILE_IS_OPEN: &str = crate::platform::files::FILE_IN_USE_MESSAGE;
@@ -399,6 +406,14 @@ pub(crate) mod words {
 
     // `§ What a past sitting left behind`.
     pub const STOPPED_WHEN_SMOOZY_CLOSED: &str = "stopped when Smoozy closed";
+    /// **How each kind is finished** — `Design/Transfers § What a past sitting
+    /// left behind`, 2026-12-18: *Remove* was the only way said on the rows
+    /// that have no *Resume*.
+    pub const RESUME_SKIPS_EXISTING: &str = "Resume skips existing files.";
+    pub const FINISH_IT_FROM_THE_JOB: &str =
+        "To finish, open the job and choose Download all to…, this folder, then Skip existing.";
+    pub const FINISH_IT_FROM_THE_CHECK: &str = "To finish, open Dependency check for this file.";
+    pub const FINISH_IT_IN_SET_UP: &str = "To finish, upload it again in Set up.";
     pub const STILL_USING_SPACE_ON_THE_SERVER: &str =
         "partial files still use space on the server";
     /// Named for the old words, *part-sent*; the words are *partial* since step
@@ -471,6 +486,10 @@ pub(crate) mod words {
     pub const WILL_NOT_BE_DOWNLOADED: &str = "will not be downloaded";
     pub const NOTHING_UPLOADED_YET: &str = "not started";
     pub const NOTHING_DOWNLOADED_YET: &str = "not started";
+    /// **While the request waits for its connection**: a file part-way across
+    /// is neither kept nor *not started* (2026-12-18).
+    pub const FILES_UNFINISHED: &str = "files unfinished";
+    pub const FILE_UNFINISHED: &str = "file unfinished";
     pub const UPLOADING_NOW_DISCARDED: &str = "uploading now — partial upload discarded";
     pub const DOWNLOADING_NOW_DISCARDED: &str =
         "downloading now — partial download discarded";
@@ -492,10 +511,11 @@ pub(crate) mod words {
     pub const FIXED_ONCE_SUBMITTED: &str = "The folder can't be changed after the job is submitted.";
     pub const FORMATS_CAN_CHANGE_LATER: &str = "Formats can be changed later from the queue.";
     pub const ONE_FORMAT: &str = "This job writes one format.";
-    pub const ALL: &str = "All";
-    pub const FILES_ARE_DOWNLOADED: &str = "files are downloaded.";
-    pub const THE_ONE: &str = "The";
-    pub const FILE_IS_DOWNLOADED: &str = "file is downloaded.";
+    /// **A choice, never a receipt** (2026-12-18): *files are downloaded* was
+    /// said of files nobody had read yet.
+    pub const FILES_SELECTED: &str = "files selected.";
+    pub const FILE_SELECTED: &str = "file selected.";
+    pub const FORMATS_SELECTED: &str = "selected.";
     pub const NOT_READ: &str = "File not checked yet. Formats unknown.";
     /// **The file was read, but not for the scene ticked** — another scene, or
     /// a read that could not name its scene (`Design/Render Settings § What it
@@ -505,14 +525,14 @@ pub(crate) mod words {
     /// The same, where several scenes are ticked.
     pub const READ_ANOTHER_SCENE_SEVERAL_TICKED: &str =
         "Only the active scene was checked. The selected scenes’ formats are unknown.";
-    pub const EVERYTHING_DOWNLOADS: &str = "All files are downloaded.";
+    pub const EVERYTHING_DOWNLOADS: &str = "All formats selected.";
     /// **A narrowing that stands, where the box has no list to show it in** —
     /// the formats in Smoozy's words, joined by [`AND`], then
-    /// [`FILES_ARE_DOWNLOADED`]: *EXR and PNG files are downloaded.* (the
+    /// [`FORMATS_SELECTED`]: *EXR and PNG selected.* (the
     /// runner's ruling of 2026-10-17 on the tenth notes). **This is its one new string**: a
     /// narrowing to no format, which the list says as *0 of 720 files.* and
     /// which nothing but a count could say in the list's words.
-    pub const NO_FORMAT_IS_DOWNLOADED: &str = "No format is downloaded.";
+    pub const NO_FORMAT_IS_DOWNLOADED: &str = "No format selected.";
     pub const READ_IT_NOW: &str = "Read it now";
     pub const TO_CHOOSE: &str = "to choose formats, or change them later from the queue.";
     pub const CANCEL: &str = "Cancel";
@@ -906,7 +926,8 @@ pub struct AServerToShow {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TheTransfersScreen {
     pub heading: Prose,
-    pub speeds: Option<Words>,
+    pub upload_speed: Option<Verbatim>,
+    pub download_speed: Option<Verbatim>,
     pub caps: Words,
     pub settings: Prose,
     pub show: Prose,
@@ -1032,6 +1053,7 @@ pub struct ARequestDrawn {
     /// cut short, so a request that did not finish never reads like one that
     /// did (the UI at every size, C-20).
     pub name_ends: bool,
+    pub live_status: Option<Prose>,
     pub count: Words,
     /// **How a finished request ended, as the ending word's class** — the
     /// Creator's seventh notes, note 9 (`Design/Transfers`, *the finished
@@ -1160,26 +1182,10 @@ pub fn the_screen_from(known: &WhatIsKnown, showing: Option<&str>) -> TheTransfe
         None => Words::plain(words::NOTHING_IS_MOVING),
     });
 
-    let speeds = match (&known.the_speed_up, &known.the_speed_down) {
-        (None, None) => None,
-        (up, down) => {
-            let mut said = Words::plain("");
-            if let Some(up) = up {
-                said = said.and(format!("↑ {up}"));
-            }
-            if up.is_some() && down.is_some() {
-                said = said.then(words::DOT);
-            }
-            if let Some(down) = down {
-                said = said.and(format!("↓ {down}"));
-            }
-            Some(said)
-        }
-    };
-
     TheTransfersScreen {
         heading: Prose::new(words::TRANSFERS),
-        speeds,
+        upload_speed: known.the_speed_up.as_ref().map(|up| Verbatim::new(format!("↑ {up}"))),
+        download_speed: known.the_speed_down.as_ref().map(|down| Verbatim::new(format!("↓ {down}"))),
         // `Desktop app and delivery` R8: where the user has set no cap the
         // budget is unlimited. **The caps are Settings' and the record holds
         // them** (since 2026-09-13), so each direction shows the cap saved for
@@ -1337,12 +1343,17 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
     let terminal_auto = request.kind == TheKind::AutoDownload
         && request.the_job_ended && request.the_arrangement_is_done;
     let terminal = finished || left_over || ended || terminal_auto;
+    // Design/Transfers § Transfer layout: the live status has room to wrap.
+    let live_status = (request.kind == TheKind::AutoDownload
+        && matches!(request.of, WhatItIsOf::AJob { .. })
+        && !request.the_job_ended).then(|| Prose::new(words::DOWNLOADING_AS_IT_RENDERS));
     let name = match (&request.of, request.kind) {
+        (WhatItIsOf::AJob { name, .. }, TheKind::AutoDownload) if live_status.is_some() => {
+            Words::plain("").and(name.clone())
+        }
         (WhatItIsOf::AJob { name, .. }, TheKind::AutoDownload) => {
             let tail = if waiting_its_turn {
                 words::QUEUED
-            } else if !request.the_job_ended {
-                words::DOWNLOADING_AS_IT_RENDERS
             } else if !terminal {
                 words::DOWNLOADING
             } else if finished && request.left_alone > 0 {
@@ -1458,7 +1469,10 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
     // `Download` E2b: recovery keeps Turn off and the arrangement unchanged.
     if request.kind == TheKind::AutoDownload && request.nothing_is_moving && !terminal
         && matches!(request.of, WhatItIsOf::AJob { .. }) {
-        also = Some(a_control(words::DOWNLOAD_REMAINING, "download-remaining"));
+        also = Some(a_control(
+            if request.narrowed_to.is_empty() { words::DOWNLOAD_REMAINING } else { words::DOWNLOAD_ALL_FORMATS },
+            "download-remaining",
+        ));
     }
 
     // **`Design/Transfers § The dependency check's own transfers`, 2026-11-09:
@@ -1504,6 +1518,21 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
         lines.push(ALine::plain("plain", Words::plain(crate::surface::the_dependency_check::LINKED_FILES_GO_FIRST)));
     }
 
+    if let (WhereTheRequestStands::LeftOver { by_an_earlier_run: true, .. }, false) =
+        (request.stands.clone(), matches!(request.of, WhatItIsOf::AFolderBeingCounted { .. }))
+    {
+        let how = match (&request.of, request.kind) {
+            _ if also.is_some() || it_continues.is_some() && control.is_some() => words::RESUME_SKIPS_EXISTING,
+            (WhatItIsOf::AJob { .. }, _) => words::FINISH_IT_FROM_THE_JOB,
+            (WhatItIsOf::ABuild { .. }, _) => words::FINISH_IT_IN_SET_UP,
+            (_, TheKind::Dependencies) => words::FINISH_IT_FROM_THE_CHECK,
+            _ => "",
+        };
+        if !how.is_empty() {
+            lines.push(ALine::plain("plain", Words::plain(how)));
+        }
+    }
+
     // `File Browser` U5 and `Download` M11: both directions state the wait.
     // The primary may still be connected while the extra connection is being
     // replaced (`Servers` S14 condition 6). Only a primary repair has the
@@ -1527,6 +1556,9 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
     // **`Download` E2b: a download that is not moving is never silent.**
     if request.nothing_is_moving && !terminal {
         lines.push(ALine::plain("amber2", Words::plain(words::NOT_DOWNLOADING)));
+        if !request.narrowed_to.is_empty() && matches!(request.of, WhatItIsOf::AJob { .. }) {
+            lines.push(ALine::plain("plain", Words::plain(words::IT_SKIPS_EXISTING)));
+        }
     }
 
     // `§ When a download meets trouble` — `Download` D2's words, the remedy
@@ -1560,17 +1592,19 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
             }
         };
         let mut line = ALine::plain("bad2", said);
-        // **The fix says where**: *or choose another folder*, with *Settings*
-        // (`Design/Transfers § When a download meets trouble`, 2026-11-11;
-        // the four questions, batch 2, scout 3.37).
-        if matches!(
-            trouble,
-            TheDestinationTrouble::WritingIsRefused | TheDestinationTrouble::TheDestinationIsNoLongerThere | TheDestinationTrouble::AFileBlocksTheFolder
-        ) {
-            line.link = Some(a_control(words::SETTINGS, words::THE_DOWNLOAD_FOLDER_SETTING));
-        }
         line.cross = Some(Prose::new(crate::presentation::the_failure_shape::CLEAR_THIS));
         lines.push(line);
+        // **The folder is the job's own**, so another is chosen on the job.
+        let the_folder_itself = matches!(
+            trouble,
+            TheDestinationTrouble::WritingIsRefused | TheDestinationTrouble::TheDestinationIsNoLongerThere | TheDestinationTrouble::AFileBlocksTheFolder
+        );
+        if the_folder_itself && request.kind == TheKind::AutoDownload {
+            lines.push(ALine::plain(
+                "plain",
+                Words::plain(if request.the_job_ended { words::CHANGE_IT_ON_THE_JOB } else { words::CHANGE_IT_IN_QUEUE }),
+            ));
+        }
     }
 
     if request.kind == TheKind::AutoDownload && request.the_job_ended && request.may_be_incomplete > 0 {
@@ -1676,6 +1710,7 @@ fn a_request_drawn(known: &WhatIsKnown, request: &ARequestKnown) -> ARequestDraw
         name_ends: (left_over || ended) && !request.counting_a_job
             && (request.kind == TheKind::Download && matches!(request.of, WhatItIsOf::AJob { .. })
                 || matches!(request.of, WhatItIsOf::AFolder { .. } | WhatItIsOf::ABuild { .. })),
+        live_status,
         count,
         ending_class,
         control,
@@ -2157,10 +2192,13 @@ pub fn the_stop_box_for(request: &ARequestKnown) -> TheStopAnswer {
         });
     }
     let leaves = what_a_stop_leaves(WhatAStopReaches::TheWholeRequest);
-    // **A request waiting for its connection has nothing in flight**, whether
-    // or not its server's row reads *Reconnecting…* at this moment — step 10c's
-    // transfer wave piece 6 fills the first from the run's own register.
+    // **A file waiting for its connection is not in flight**, and another of
+    // the same request may be (2026-12-18); a server reconnecting holds them
+    // all — step 10c's transfer wave piece 6 fills both from the run's own
+    // register.
     let waiting = request.reconnecting.is_some() || request.waits_for_the_connection;
+    let part_way = |file: &&AFileKnown| file.happened == WhatHappenedToTheFile::Moving;
+    let waits = |file: &AFileKnown| request.reconnecting.is_some() || file.record_ending == Some(Ending::Interrupted);
     let mut bullets = Vec::new();
     if leaves.finished_files_stay {
         bullets.push(ABullet {
@@ -2172,15 +2210,9 @@ pub fn the_stop_box_for(request: &ARequestKnown) -> TheStopAnswer {
             rest: Prose::new(words::THEY_STAY),
         });
     }
-    let in_flight: Vec<&AFileKnown> = if waiting {
-        Vec::new()
-    } else {
-        request
-            .files
-            .iter()
-            .filter(|file| file.happened == WhatHappenedToTheFile::Moving)
-            .collect()
-    };
+    let in_flight: Vec<&AFileKnown> =
+        request.files.iter().filter(part_way).filter(|file| !waits(file)).collect();
+    let a_partial_copy_waits = request.files.iter().filter(part_way).any(|file| waits(file));
     if leaves.unarranged_files_are_never_arranged {
         let never = request
             .files_in_the_whole
@@ -2189,12 +2221,22 @@ pub fn the_stop_box_for(request: &ARequestKnown) -> TheStopAnswer {
         bullets.push(ABullet {
             bold: Words::after(
                 never.to_string(),
-                if up { words::WILL_NOT_BE_UPLOADED } else { words::WILL_NOT_BE_DOWNLOADED },
+                match (waiting, up) {
+                    (true, _) => by_count(never, words::FILE_UNFINISHED, words::FILES_UNFINISHED),
+                    (false, true) => words::WILL_NOT_BE_UPLOADED,
+                    (false, false) => words::WILL_NOT_BE_DOWNLOADED,
+                },
             ),
             a_name: false,
-            rest: Prose::new(if up { words::NOTHING_UPLOADED_YET } else { words::NOTHING_DOWNLOADED_YET }),
+            rest: Prose::new(match (waiting, up) {
+                (true, true) => words::WILL_NOT_BE_UPLOADED,
+                (true, false) => words::WILL_NOT_BE_DOWNLOADED,
+                (false, true) => words::NOTHING_UPLOADED_YET,
+                (false, false) => words::NOTHING_DOWNLOADED_YET,
+            }),
         });
     }
+    let nothing_moves = in_flight.is_empty() && !a_partial_copy_waits;
     for file in in_flight {
         bullets.push(ABullet {
             bold: Words::plain("").and(file.path.clone()),
@@ -2210,7 +2252,7 @@ pub fn the_stop_box_for(request: &ARequestKnown) -> TheStopAnswer {
         request: Verbatim::new(request.id.clone()),
         heading: Prose::new(if up { words::STOP_THIS_UPLOAD } else { words::STOP_THIS_DOWNLOAD }),
         bullets,
-        nothing_is_thrown_away: waiting.then(|| {
+        nothing_is_thrown_away: (waiting && nothing_moves).then(|| {
             Prose::new(if up { words::NOTHING_IS_UPLOADING_NOW } else { words::NOTHING_IS_DOWNLOADING_NOW })
         }),
         keep: Prose::new(if up { words::KEEP_UPLOADING } else { words::KEEP_DOWNLOADING }),
@@ -2444,10 +2486,10 @@ impl TheFormatReading {
 
 /// **What downloads, said where the box has no list to show it** — the
 /// runner's ruling of 2026-10-17 on the tenth notes: *the box says what will actually go.*
-/// *All files are downloaded.* where no narrowing stands. Where one does, its
+/// *All formats selected.* where no narrowing stands. Where one does, its
 /// formats in Smoozy's words — each a value (X7), joined by *and*, as the
 /// strip's summary and the Transfers row name a narrowing — then the box's
-/// own *files are downloaded.*: *EXR and PNG files are downloaded.* A
+/// own word: *EXR and PNG selected.* A
 /// narrowing to no format says that.
 pub fn what_downloads_without_a_list(chosen: Option<&[Vec<u8>]>) -> Words {
     let Some(chosen) = chosen else {
@@ -2463,7 +2505,7 @@ pub fn what_downloads_without_a_list(chosen: Option<&[Vec<u8>]>) -> Words {
         }
         said = said.and(a_format_in_smoozys_words(format));
     }
-    said.then(words::FILES_ARE_DOWNLOADED)
+    said.then(words::FORMATS_SELECTED)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -2524,14 +2566,13 @@ pub fn the_format_box_from(knows: &WhatTheBoxKnows, proposal: &TheProposal) -> T
         // drawing's own comment on `fmtone`.
         Some(formats) if formats.len() == 1 => TheFormatReading::OneFormat {
             said: Words::plain(words::ONE_FORMAT)
-                .then(by_count(formats[0].files, words::THE_ONE, words::ALL))
                 // **The count and the format name are one value**, *240 EXR*,
                 // and they part no more than a figure and its unit do.
                 .and(crate::typography::a_figure_with_its_unit(
                     formats[0].files,
                     &a_format_in_smoozys_words(formats[0].name.as_bytes()),
                 ))
-                .then(by_count(formats[0].files, words::FILE_IS_DOWNLOADED, words::FILES_ARE_DOWNLOADED)),
+                .then(by_count(formats[0].files, words::FILE_SELECTED, words::FILES_SELECTED)),
         },
         Some(formats) => {
             let chosen = the_files_the_choice_brings(formats);
@@ -7856,11 +7897,11 @@ mod tests {
     /// **The box ruling of 2026-10-17, in the queue's box: with no list, it names the narrowing that
     /// goes on, and Done keeps it.** The queue's box has no list until the
     /// job's reading lands — before the render starts, or with the server not
-    /// connected — and it said *Everything downloads.* (now *All files are downloaded.*) while an arrangement
+    /// connected — and it said *Everything downloads.* (now *All formats selected.*) while an arrangement
     /// that is on went on downloading only what it was narrowed to; Done then
     /// widened it to everything, which nobody chose. **An arrangement that is
     /// off is reset by the switch-on Done makes** (`Download` R11), so there
-    /// *All files are downloaded.* is what Done does and it stays. **A box of one
+    /// *All formats selected.* is what Done does and it stays. **A box of one
     /// format narrows nothing** (`Design/Render Settings`): its Done made a
     /// narrowing to no format at all. **Each fails against the box as it
     /// stood.**
@@ -7888,7 +7929,7 @@ mod tests {
         let (drawn, said) = says(&unread(Some(on.clone())));
         assert_eq!(drawn, "not-read", "{said:?}");
         assert!(!said.iter().any(|one| one == words::EVERYTHING_DOWNLOADS), "{said:?}");
-        assert!(said.iter().any(|one| one == "EXR files are downloaded."), "{said:?}");
+        assert!(said.iter().any(|one| one == "EXR selected."), "{said:?}");
         assert_eq!(the_narrowing_chosen(&unread(Some(on.clone())), &[]), Some(exr.clone()), "Done widened it");
 
         // **Off, or none: everything, and Done makes it everything.**
@@ -8603,8 +8644,8 @@ bars:r.querySelectorAll("progress.transfers-bar").length, count:r.querySelector(
 "#;
         std::fs::write(folder.join("harness.js"), format!("{document}{harness}")).unwrap();
         std::fs::write(folder.join("answers.json"), serde_json::to_string(&screen).unwrap()).unwrap();
-        for (zone, date) in [("UTC", "21 Oct 2026, 14:22:08"), ("Asia/Nicosia", "21 Oct 2026, 17:22:08")] {
-            let result = std::process::Command::new("node").env("TZ", zone).arg("harness.js").current_dir(&folder).output().expect("Node is needed for the page check");
+        for (zone, date) in [("UTC", "Oct 21, 14:22"), ("Asia/Nicosia", "Oct 21, 17:22")] {
+            let result = std::process::Command::new("node").env("TZ", zone).env("LANG", "en_US.UTF-8").arg("harness.js").current_dir(&folder).output().expect("Node is needed for the page check");
             assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
             let got: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
             // **The finished request that asks nothing more is in the folded
@@ -9192,7 +9233,7 @@ bars:r.querySelectorAll("progress.transfers-bar").length, count:r.querySelector(
         let TheStopAnswer::TheBox(the_box) = the_stop_box_for(&waiting(false)[0]) else {
             panic!("a waiting request is stoppable");
         };
-        assert!(the_box.nothing_is_thrown_away.is_some(), "nothing is in flight while it waits");
+        assert!(the_box.nothing_is_thrown_away.is_none(), "118 MB of the file is across already");
 
         // **Its period ended**: it reads ended at once.
         let mut requests = waiting(true);
@@ -9211,7 +9252,7 @@ bars:r.querySelectorAll("progress.transfers-bar").length, count:r.querySelector(
             request.reconnecting = None;
             let drawn = the_screen_from(&known(vec![request]), None);
             let row = &drawn.requests[0];
-            assert!(row.lines.iter().any(|line| every_word(&line.words) == "Waiting for connection…"),
+            assert!(row.lines.iter().any(|line| every_word(&line.words) == "Waiting for transfer connection…"),
                 "a waiting transfer offered Stop but never said it was waiting");
             assert!(row.lines.iter().all(|line| every_word(&line.words) != words::RECONNECTING),
                 "the primary is connected, so the server is not reconnecting");
@@ -9411,7 +9452,7 @@ bars:r.querySelectorAll("progress.transfers-bar").length, count:r.querySelector(
 
         let page = the_page();
         assert!(page.contains("const underway = line.tone === \"underway\";"));
-        assert!(page.contains("if (underway) p.appendChild(el(\"span\", \"ckdot\"));"));
+        assert!(page.contains("if (underway) text.appendChild(el(\"span\", \"ckdot\"));"));
         let design = include_str!("../../../../Preparation/Design/Transfers.md");
         assert!(design.contains("*1 of 62 files so far · 20 MB*"));
         let drawing = the_mockup();
@@ -9955,7 +9996,14 @@ bars:r.querySelectorAll("progress.transfers-bar").length, count:r.querySelector(
         assert_eq!(recover.act.as_str(), "download-remaining");
         assert!(!serde_json::to_string(&drawn.lines).unwrap().contains("Use Download all"));
         row.nothing_is_moving = false;
-        assert!(the_screen_from(&known(vec![row]), None).requests[0].also.is_none());
+        assert!(the_screen_from(&known(vec![row.clone()]), None).requests[0].also.is_none());
+        // **With only some formats chosen it takes them all, and says so** (the
+        // completion review, item 3).
+        row.nothing_is_moving = true;
+        row.narrowed_to = vec!["PNG".into()];
+        let screen = the_screen_from(&known(vec![row]), None);
+        assert_eq!(screen.requests[0].also.as_ref().unwrap().label, Prose::new("Download all formats"));
+        assert!(screen.requests[0].lines.iter().any(|line| every_word(&line.words) == words::IT_SKIPS_EXISTING));
     }
     #[test]
     fn fourth_part_4_5_recovery_uses_the_arrangements_saved_destination() {
@@ -10352,9 +10400,8 @@ assert.equal(button.disabled,false); assert.equal(refreshes,1);
         crate::downloading::a_file_blocks_this_download(&blocked.id, true);
         let drawn = a_request_drawn(&known(vec![blocked.clone(), other.clone()]), &blocked);
         let line = drawn.lines.iter().find(|line| line.tone == "bad2").expect("the trouble line");
-        assert_eq!(every_word(&line.words), "A file exists where this download needs a folder. Move it or choose another folder.");
-        let link = line.link.as_ref().expect("a way to Settings");
-        assert_eq!((link.label.as_str(), link.act.as_str()), ("Settings", "the-download-folder-setting"));
+        assert_eq!(every_word(&line.words), "A file exists where this download needs a folder. Move it to resume.");
+        assert!(line.link.is_none(), "Settings changes later jobs alone");
         let drawn = a_request_drawn(&known(vec![blocked.clone(), other.clone()]), &other);
         assert!(drawn.lines.iter().all(|line| line.tone != "bad2"));
         crate::downloading::a_file_blocks_this_download(&blocked.id, false);
@@ -10393,9 +10440,12 @@ assert.equal(button.disabled,false); assert.equal(refreshes,1);
             stuck.trouble = Some(trouble);
             let drawn = a_request_drawn(&known(vec![stuck.clone()]), &stuck);
             let line = drawn.lines.iter().find(|line| line.tone == "bad2").expect("the trouble line");
-            assert!(every_word(&line.words).ends_with("or choose another folder."), "{}", every_word(&line.words));
-            let link = line.link.as_ref().expect("a way to Settings");
-            assert_eq!((link.label.as_str(), link.act.as_str()), ("Settings", "the-download-folder-setting"));
+            assert!(every_word(&line.words).ends_with("to resume."), "{}", every_word(&line.words));
+            assert!(line.link.is_none(), "Settings changes later jobs alone");
+            assert!(drawn.lines.iter().any(|line| every_word(&line.words) == words::CHANGE_IT_IN_QUEUE));
+            stuck.the_job_ended = true;
+            let drawn = a_request_drawn(&known(vec![stuck.clone()]), &stuck);
+            assert!(drawn.lines.iter().any(|line| every_word(&line.words) == words::CHANGE_IT_ON_THE_JOB));
         }
         assert!(words::FILES_WERE_NOT_DOWNLOADED_THEIR_NAMES.ends_with("Rename them in Files."));
         assert!(words::FILE_WAS_NOT_DOWNLOADED_ITS_NAME.ends_with("Rename it in Files."));
@@ -11053,8 +11103,31 @@ if (said) for (const told of globalThis.told['transfers:an-act'] || []) told({ s
         let TheStopAnswer::TheBox(waiting) = the_stop_box_for(&request) else {
             panic!("a box");
         };
+        // **Two part-way files are unfinished, never *not started*** (the
+        // completion review, item 9).
         assert_eq!(waiting.bullets.len(), 2);
-        assert!(waiting.nothing_is_thrown_away.is_some());
+        assert_eq!(waiting.bullets[1].bold.values(), vec!["208"]);
+        assert_eq!(every_word(&waiting.bullets[1].bold), words::FILES_UNFINISHED);
+        assert!(waiting.nothing_is_thrown_away.is_none(), "part of two files is across");
+
+        // **One waits while the other still moves**: the moving one is named.
+        request.reconnecting = None;
+        request.waits_for_the_connection = true;
+        request.files[0].record_ending = Some(Ending::Interrupted);
+        let TheStopAnswer::TheBox(mixed) = the_stop_box_for(&request) else {
+            panic!("a box");
+        };
+        assert_eq!(mixed.bullets[1].bold.values(), vec!["207"]);
+        assert_eq!(every_word(&mixed.bullets[1].bold), words::FILES_UNFINISHED);
+        assert_eq!(mixed.bullets[2].bold.values(), vec!["textures/bark_rough.png"]);
+        assert!(mixed.nothing_is_thrown_away.is_none());
+
+        // **Nothing part-way: nothing is discarded, and it says so.**
+        request.files.clear();
+        let TheStopAnswer::TheBox(between) = the_stop_box_for(&request) else {
+            panic!("a box");
+        };
+        assert!(between.nothing_is_thrown_away.is_some());
     }
 
     /// **The Creator's note 16 on their second notes: from a queue entry, a
@@ -12121,7 +12194,12 @@ console.log(JSON.stringify(out));
             settings::UPLOAD_CAP,
             settings::DOWNLOAD_CAP,
             settings::EACH_CAP_IS_A_TOTAL,
-            settings::A_CAP_IS_A_SPEED_ABOVE_NOUGHT,
+            settings::UPLOAD_LIMIT_NEEDS_A_POINT,
+            settings::DOWNLOAD_LIMIT_NEEDS_A_POINT,
+            settings::UPLOAD_LIMIT_HAS_TOO_MANY_PLACES,
+            settings::DOWNLOAD_LIMIT_HAS_TOO_MANY_PLACES,
+            settings::UPLOAD_LIMIT_IS_ABOVE_NOUGHT,
+            settings::DOWNLOAD_LIMIT_IS_ABOVE_NOUGHT,
         ];
         for said in every {
             let lower = said.to_lowercase();
@@ -12192,7 +12270,9 @@ console.log(JSON.stringify(out));
         );
         let page = the_page();
         assert!(page.contains("said.could_not_read"));
-        assert!(page.contains("screen.filter.hidden = Boolean(said.could_not_read)"));
+        // The filter is Smoozy's own dropdown from 2026-12-17 (the UI review,
+        // C7): its whole control, `pick`, goes.
+        assert!(page.contains("screen.pick.hidden = Boolean(said.could_not_read)"));
     }
 
     /// **Must-do 17: a running dependency upload offers Stop**, and the way
@@ -12269,7 +12349,7 @@ console.log(JSON.stringify(out));
         let TheFormatReading::OneFormat { said } = &one_format.reading else {
             panic!("one format");
         };
-        assert!(every_word(said).contains(words::FILE_IS_DOWNLOADED));
+        assert!(every_word(said).contains(words::FILE_SELECTED));
     }
 
     /// **Must-do 18, the reveal's half: the stored folder is opened as it was

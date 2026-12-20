@@ -81,14 +81,22 @@ That is a decision about what kind of thing Smoozy is. A page scrolls; software 
 
 ## The menu bar
 
-**There is one, and it is deliberately small.** On a Mac it is not Smoozy's to decide: the operating system puts a menu bar at the top of the screen whether the app fills it or not, so the only real question is what goes in it. On Windows and Linux the same menus sit behind one button in the title bar, and that arrangement is Smoozy's own choice rather than something either system forces. Label: **documented** — checked on all three systems from each platform's own publications; see [Sources](Sources/Whole%20app.sources.md).
+**There is one, and it is deliberately small.** On a Mac it is not Smoozy's to decide: the operating system puts a menu bar at the top of the screen whether the app fills it or not, so the only real question is what goes in it. On Windows and Linux one button in the title bar opens a shorter menu. Label: **documented** — checked on all three systems from each platform's own publications; see [Sources](Sources/Whole%20app.sources.md).
 
 **It holds only what has no other home.** Every action in Smoozy lives on the thing it acts on, and a menu bar repeating them would be a second copy of the whole interface — two copies of a decision, which is the thing this project's conventions exist to prevent. So there is no **File** menu, because Smoozy opens nothing and saves nothing of its own; and no menu of server actions, because connecting, setting up and removing belong to the server's row.
 
-Four menus, and no fifth:
+**Windows and Linux** use the same seven entries in three groups, separated by rules. The menu has no headings.
 
-- **Smoozy** — About, Settings, Check for updates, **Help**, **Report a problem…**, Hide, Quit. Settings is here as well as in the rail, because that is where a desktop user reaches for it. **Help** sits with *Report a problem…*, the two things a user reaches for when stuck, Help first because it is tried first; it opens the website's Help page in the browser (*Help links*, below). *(Added 2026-11-13, the website ideas' picks, Creator-stated. No auditor has seen it.)* On Windows it also offers *Upload files…* and *Upload folders…* before *Help*, for the folder open in Files. See [File Browser](File%20Browser.md).
-- **Edit** — cut, copy, paste, select all. **There is no Undo**, and its absence is the decision: nothing Smoozy does to a server can be taken back, and a permanently grey Undo says that more slowly than an empty space does. **A focused text field keeps the operating system's own undo while it is being edited** — the missing item is about Smoozy's acts, not about typing.
+1. *Edit* opens a submenu. *Full screen* follows it.
+2. *Check for updates…*, *Help*, *Report a problem…*, *About Smoozy*.
+3. *Quit Smoozy*.
+
+*Edit* keeps the six commands below. Click it or press Right, Enter or Space to open it. Left or Escape returns to *Edit*. Escape at the top level and Tab at either level dismiss the menu. Choosing an editing command applies it to the original target. The sidebar carries Settings and the four main destinations. Upload and folder navigation stay in Files. The window controls handle minimising and maximising. *Creator-stated, 2026-12-20.*
+
+**macOS** keeps four menus in the system bar.
+
+- **Smoozy** — About, Settings, Check for updates, **Help**, **Report a problem…**, Hide, Quit. Settings is here as well as in the rail, because that is where a desktop user reaches for it. **Help** sits with *Report a problem…*, the two things a user reaches for when stuck, Help first because it is tried first; it opens the website's Help page in the browser (*Help links*, below). *(Added 2026-11-13, the website ideas' picks, Creator-stated. No auditor has seen it.)*
+- **Edit** — Undo, Redo, Cut, Copy, Paste and Select all. Undo and Redo use a text field’s own history. They cannot undo work on the server.
 - **Go** — All servers, Queue, History and Transfers, with their existing numbers, and up one folder. SSH keys is reached through All servers. **The servers themselves are not in it**, so the rail stays the only way to reach one and the numbers do not change when a server is added. Settings is not in it either: it is the one rail place reached from the Smoozy menu above, with a key of its own rather than a number. Up one folder is here as well as on the File Browser, because that is where a desktop user reaches for it.
 - **Window** — the operating system's own.
 
@@ -112,7 +120,7 @@ Four menus, and no fifth:
 
 **A desktop app is judged on these, and they come in two kinds.**
 
-**The whole app's** are in the menu bar, which is where a desktop user looks to find one: the places in the rail, Settings, quit, and the clipboard three.
+**Whole-app shortcuts** stay available when their commands are absent from the title-bar menu. Ctrl+1 through Ctrl+4 open All servers, Queue, History and Transfers on Windows and Linux. Linux also keeps Ctrl+, for Settings and Ctrl+Q for Quit. macOS keeps its native menu shortcuts.
 
 **A screen's own** — a key that deletes the chosen file, one that collapses a panel, one that renames — belong to that screen and are settled in its own document, not here. They are not in the menu bar, because a menu holding them would be the second copy this design has just refused.
 
@@ -200,7 +208,9 @@ Four menus, and no fifth:
 
 It appears wherever that server does — the rail, the server list, the server's own screen, the queue's group headings, history rows, transfer rows. A job in history is placed by its colour before its name is read. Label: **Creator-stated** (2026-08-10).
 
-**A badge is a squircle, and every state in Smoozy is a circle.** The connect dot, the status dot, the mark saying a server is not updating — all round. So shape says whether a colour is identity or state, before the colour itself is read. Label: **Creator-stated** (2026-08-11).
+~~**A badge is a squircle, and every state in Smoozy is a circle.** The connect dot, the status dot, the mark saying a server is not updating — all round. So shape says whether a colour is identity or state, before the colour itself is read. Label: **Creator-stated** (2026-08-11).~~
+
+**A badge is a squircle.** Sidebar status uses the shapes listed below, separate from the server’s colour. *Changed 2026-12-16, Creator-stated: choice A.*
 
 **That the two shapes can be told apart at the size a badge is drawn has not been checked.** Label: **an assumption** — see [Sources](Sources/Whole%20app.sources.md).
 
@@ -224,17 +234,21 @@ Because the badge is identity, state is carried elsewhere, and each kind of stat
 
 **The badge has to dim, and it took the collapsed rail to show why.** The dimming used to be the label's alone, which works while there is a label; with the rail down to badges there is none, and a disconnected server read exactly like a connected one. Dimming identity is not the badge meaning something new — it is the row being dim, and the badge is now the whole row. Label: **Creator-stated** (2026-08-13).
 
-~~**And the mark saying something of the user's is open sits on the badge there, not beside it.**~~ **The rail's one dot says what the server is doing. Changed 2026-10-04, Creator-stated** (their note 19 on the test copy, replacing their word of 2026-08-10 above): **green while connected and idle, amber and pulsing while a job renders on it, and none while it is not connected**, where the row dims as above. The pulse is the one a rendering job already has. The dot keeps the place the open-panel mark had: in a rail of names it is a dot at the end of the row; in a rail of badges there is no room for a second shape, and two blobs side by side pushed the badge off centre and read as one lopsided thing. So it moves onto the badge's top corner, with a ring of the rail's own ground keeping the two apart — a circle on a squircle, which is the shape rule already doing its job.
+~~**And the mark saying something of the user's is open sits on the badge there, not beside it.** **The rail's one dot says what the server is doing. Changed 2026-10-04, Creator-stated** (their note 19 on the test copy, replacing their word of 2026-08-10 above): **green while connected and idle, amber and pulsing while a job renders on it, and none while it is not connected**, where the row dims as above. The pulse is the one a rendering job already has. The dot keeps the place the open-panel mark had: in a rail of names it is a dot at the end of the row; in a rail of badges there is no room for a second shape, and two blobs side by side pushed the badge off centre and read as one lopsided thing. So it moves onto the badge's top corner, with a ring of the rail's own ground keeping the two apart — a circle on a squircle, which is the shape rule already doing its job.~~
 
-**The rail also shows green for downloading files, blue for uploading files and violet for server setup or a standalone Blender installation.** Each pulses like the amber rendering dot. Active dots sit together in the same row, or above its badge in the narrow rail. The still green connection dot returns when the server has no active dots. Each dot has its own name on hover and when the row is read aloud. Reduced motion keeps the colours and stops the pulses. A reconnecting server shows the still reconnecting dot, and a disconnected server's row stays dim without a dot. *Changed 2026-11-27 for the Creator's Mac test-copy note 18.*
+~~**The rail also shows green for downloading files, blue for uploading files and violet for server setup or a standalone Blender installation.** Each pulses like the amber rendering dot. Active dots sit together in the same row, or above its badge in the narrow rail. The still green connection dot returns when the server has no active dots. Each dot has its own name on hover and when the row is read aloud. Reduced motion keeps the colours and stops the pulses. A reconnecting server shows the still reconnecting dot, and a disconnected server's row stays dim without a dot. *Changed 2026-11-27 for the Creator's Mac test-copy note 18.*~~
 
-**The upload and download dots use the same fill as their progress bars.** *Changed 2026-11-28 for the Creator's Mac test-copy note 7. No auditor has seen it.*
+~~**The upload and download dots use the same fill as their progress bars.** *Changed 2026-11-28 for the Creator's Mac test-copy note 7. No auditor has seen it.*~~
 
-**A connected server whose queue is paused shows a small pulsing amber pause icon (`⏸`) beside its dot in the rail**, with *Queue paused* on hover and when read aloud. Reduced motion keeps the icon and stops its pulse. In the narrow badge-only rail it sits with the server's dot above the badge. It arrives from the same queue reading as the server's rendering dot and the Queue dot below. *Added 2026-11-30, Creator-stated: want 9 of the product review. No auditor has seen it.*
+~~**A connected server whose queue is paused shows a small pulsing amber pause icon (`⏸`) beside its dot in the rail**, with *Queue paused* on hover and when read aloud. Reduced motion keeps the icon and stops its pulse. In the narrow badge-only rail it sits with the server's dot above the badge. It arrives from the same queue reading as the server's rendering dot and the Queue dot below. *Added 2026-11-30, Creator-stated: want 9 of the product review. No auditor has seen it.*~~
 
-**The server list describes work in words.** The rail's dots convey it in the available space. The still amber reconnecting dot carries the server list's *Reconnecting…*. *(Changed 2026-10-10 on the Creator's seventh notes, note 10. No auditor has seen it.)*
+~~**The server list describes work in words.** The rail's dots convey it in the available space. The still amber reconnecting dot carries the server list's *Reconnecting…*. *(Changed 2026-10-10 on the Creator's seventh notes, note 10. No auditor has seen it.)*~~
 
-**The rail's *Queue* has a dot of its own while any job in the queue reads *Needs your answer*.** One small still yellow dot just after the word *Queue*, centred on the height of its lowercase letters. *Changed 2026-11-25, Creator-stated, notes 4 and 7 on 0.4.1.* It goes the moment no job reads that. No count: the queue says how many. In a rail of icons it moves onto the Queue icon's top corner, with the same ring of the rail's ground a server's dot has there. Its name on hover becomes *Queue — needs your answer*. **It cannot be read as a server rendering**: a server's dot pulses at the end of the server's row. The Queue dot is still and sits by the word *Queue*. It is the second exception to *work is words*, for the first one's reason: the rail has no room for words. **It can arrive late.** It comes from the same queue reading as the servers' dots, and that reading repeats only while Queue, the server list or a server's own page is on screen, so on History, Transfers, Keys or Settings a question can wait a while before the dot shows it. *Added 2026-10-31, the Creator's twenty-fourth notes, note 2: "Queue button in the left pane should visually indicate that something needs the user's attention." Settled at Design by the build runner; no Specs or Architecture sentence says what the rail shows. No auditor has seen it.*
+**Changed 2026-12-16, Creator-stated: “A is the clear winner.”** Each sidebar server row has one fixed 16-pixel status slot. Show only the first applicable mark: Needs your answer (small red dot), Reconnecting (still dim dot), Queue paused (grey pause bars), Rendering (grey progress ring), Setting up (grey wrench), Transfers (grey up/down arrows, one direction when only one is active). Grey means the theme's secondary text colour. Idle and away rows leave the slot empty. Only a rendering ring with unknown progress turns slowly; reduced motion stops it. Known progress fills the ring without animation. Hover and the accessible name list every activity, including progress and Queue paused, using the application's words. Progress and questions come from the same held Queue reading; no extra server requests.
+
+In the icons-only sidebar the single mark sits on the square's bottom-right corner, with a ring of the sidebar background (the selected background on a selected row). It stays inside its row, clear of the next row, + and focus outline. A server without a colour gets a neutral outlined square in the same slot, in the sidebar and All servers. Away squares dim but stay clearly visible in both themes. The Queue row's own dot is unchanged.
+
+**The rail's *Queue* has a dot of its own while any job in the queue reads *Needs your answer*.** One small still yellow dot just after the word *Queue*, centred on the height of its lowercase letters. *Changed 2026-11-25, Creator-stated, notes 4 and 7 on 0.4.1.* It goes the moment no job reads that. No count: the queue says how many. In a rail of icons it moves onto the Queue icon's top corner, with the same ring of the rail's ground a server's dot has there. Its name on hover becomes *Queue — needs your answer*. **It cannot be read as a server rendering**: rendering uses a grey ring. The Queue dot is still and sits by the word *Queue*. It is the second exception to *work is words*, for the first one's reason: the rail has no room for words. **It can arrive late.** It comes from the same queue reading as the servers' dots, and that reading repeats only while Queue, the server list or a server's own page is on screen, so on History, Transfers, Keys or Settings a question can wait a while before the dot shows it. *Added 2026-10-31, the Creator's twenty-fourth notes, note 2: "Queue button in the left pane should visually indicate that something needs the user's attention." Settled at Design by the build runner; no Specs or Architecture sentence says what the rail shows. No auditor has seen it.*
 
 **Anything Smoozy is showing from memory rather than from the server reads as such**: greyed, and saying when it was last seen. A job that was rendering when Smoozy last looked says plainly that it is **not updating**, because the readings that make a render look like it is still running would otherwise read as live. That is the [Queue & History spec](../Specs/Queue%20&%20History.md)'s requirement, and it holds anywhere a stale reading is shown.
 
@@ -511,9 +525,9 @@ Both hold everywhere the user reads, tooltips and button labels included. Label:
 
 **There are four kinds of notification, and [Settings](Settings.md) has four switches — one per kind.** The [Whole app spec](../Specs/Whole%20app.md) names the four. A batch is not a fifth: it is the shape the finished-job kind takes when the jobs were submitted together, so a user who silences finished jobs silences batches with them.
 
-- **A job finished** — *Kitchen — final finished* / *240 frames in 6 hours 2 minutes · RunPod 4090*. Two figures, because those are the two a user wants before deciding whether to go and look. The frame comes with it where the job has one and where the system takes it. **Where a batch of scenes was submitted together, this kind speaks once for the whole batch** — *Product spins finished* / *4 scenes, 480 frames in 3 hours 14 minutes · Vast 5060* — and the scene count is what tells it from a single job.
-- **A job failed or was interrupted twice** — *Kitchen — final v3 failed* / *at frame 61 of 240 · RunPod 4090*, and *Kitchen — clay interrupted* / *after two interruptions, at frame 132 of 240 · Old 4080*. **It names where it stopped and nothing about why.** What Smoozy knows about the cause is on the entry, behind the entry's own control, and a notification is not a place to start reading.
-- **A connection could not be restored** — *Old 4080 disconnected* / *Could not reconnect.* No cause named, because three quite different things look identical from here.
+- **A job finished** — *Kitchen — final finished* / *240 frames in 6 hours 2 minutes · RunPod 4090*. Two figures, because those are the two a user wants before deciding whether to go and look. The frame comes with it where the job has one and where the system takes it. **Where a batch of scenes was submitted together, this kind speaks once for the whole batch** — *Product spins finished* / *4 scenes, 480 frames in 3 hours 14 minutes · Vast 5060* — and the scene count is what tells it from a single job. **Where a scene did not finish, the batch leads with the fraction**: *Product spins · 2 of 3 scenes finished* / *1 failed · 10 minutes · Studio GPU*, with *interrupted* and *stopped* counted apart; a name too long to leave it room has the fraction on the second line too. **Where files are missing, the count comes before the time**: *240 of 480 files written · 10 minutes*; in a batch, *180 of 240 files written across 2 scenes · File count unknown for 1 scene* where not every scene has a count. *Added 2026-12-18, the render completion review. No auditor has seen it.*
+- **A job failed or was interrupted twice** — *Kitchen — final v3 failed* / *at frame 61 of 240 · RunPod 4090*, and *Kitchen — clay interrupted* / *after two interruptions, at frame 132 of 240 · Old 4080*. **One scene of several names itself**: *Product spins · Side view failed* *(2026-12-18)*. **It names where it stopped and nothing about why.** What Smoozy knows about the cause is on the entry, behind the entry's own control, and a notification is not a place to start reading.
+- **A connection could not be restored** — *Old 4080 disconnected* / *Retrying automatically.*, or *Could not reconnect.* where Smoozy has stopped trying *(2026-12-18)*. No cause named, because three quite different things look identical from here.
 - **An idle server** — *Vast 5060 is idle* / *No jobs for 30 minutes.* This one is about money, so it says how long rather than only that it happened. **Where the user paused that server's queue and jobs wait on it, the second line reads *Queue paused. Idle for 30 minutes.*** — still a statement, never a prompt to resume. *Added 2026-11-30, Creator-stated: want 9 of the product review, confirmed 2026-11-28; the Telegram idle message says the same. No auditor has seen it.*
 
 **Clicking brings Smoozy forward and goes to the thing it is about** — a job's entry, a server's row. It goes where the user would have had to go anyway, so no notification is a dead end. **None of them says what to do next**, which is the failure rule already holding here: Smoozy says what to do only where it knows. Label: **settled at Design** (2026-08-23).
@@ -556,7 +570,7 @@ Both hold everywhere the user reads, tooltips and button labels included. Label:
 **When the user closes the window or chooses *Quit Smoozy* (or its shortcut) while an upload, a manual download, or a server setup is moving, one box asks over the whole window:**
 
 - **Quit Smoozy?**
-- Only while an upload or manual download is moving: *Uploads and downloads in progress stop.* Only while this computer is setting up a server: *Server setups in progress stop.* Followed by: *Jobs keep rendering on their servers.* — reusing the update box's exact sentences.
+- Only while an upload or manual download is moving: *Uploads and downloads in progress stop. Only auto-downloads resume when you reconnect.* *(the second added 2026-12-18)* Only while this computer is setting up a server: *Server setups in progress stop.* Followed by: *Jobs keep rendering on their servers.* — reusing the update box's exact sentences.
 - **Cancel** (quiet, focused initially; Escape answers *Cancel*) and **Quit** (primary).
 
 *Cancel* closes the box and leaves every connection, transfer, setup, and open box untouched. *Quit* ends Smoozy cleanly. Drawn as `quit-busy` under *The whole app*.
@@ -594,7 +608,7 @@ What the UI consistency check of 2026-11-13 asked of the whole app. The Creator 
 - **A failure's controls are the small buttons, and they start under the sentence's words**, not under its dot. (Finding 40.)
 - **Every screen's title sits at one place**, 13 pixels down, and its header is one height whether or not it carries a button. (Finding 2.)
 - **In the sidebar every name starts at one place.** A server's badge aligns with the other sidebar icons. Button fills have equal space on both sides when the server list fits. When it overflows, only the server section scrolls and makes room for a scroll bar if the system uses one that takes space. With no servers, the first divider follows the All servers controls at the ordinary spacing. (Findings 1 and 55. Finding 54 changed 2026-12-05, Creator-stated, Mac test-copy notes 10 and 11. No auditor has seen the change.)
-- **The Windows and Linux menu is as wide as a right-click menu**, and its headings take the ordinary pointer. (Finding 63.)
+- **The Windows and Linux menu and its Edit submenu are each as wide as a right-click menu**. (Finding 63.)
 
 
 ## A damaged record — batch 2
@@ -667,3 +681,44 @@ First applied on All servers: the sentence and steps under *No servers yet*, and
 ## The All servers redesign, 2026-12-06
 
 All servers becomes two equal sections, Servers and SSH keys, on one grid ([Servers](Servers.md#the-all-servers-redesign-2026-12-06), [Keys](Keys.md#the-ssh-keys-section-2026-12-06)). The rail does not change. *Where things live*'s *its memory*, in the sentence on why the rail cannot be the server list, moves to the server's own page; the reason the list is a screen of its own stands. No auditor has seen this change.
+
+## Steady and roomy, 2026-12-16
+
+**A panel over a server lets go of its header and foot when its middle would be short.** Where the room left between the panel's header and its foot is under 220 pixels, the whole panel scrolls as one, header and foot with it; with more room, the middle scrolls between a pinned header and foot, as before. The room is measured, since the header and the foot grow with what they say. At 740 × 560 Render settings showed about 140 pixels of settings and the dependency check two rows. 220 pixels is about seven settings rows or four dependency rows; at 1280 × 800 both panels keep their pinned header and foot. [Render Settings](Render%20Settings.md#steady-and-roomy-2026-12-16) and [Dependency Upload & Remap](Dependency%20Upload%20%26%20Remap.md#steady-and-roomy-2026-12-16) say what each panel's middle does.
+
+**One turning mark size, 10 pixels**, on a control and on a line alike.
+
+*Creator-stated, 2026-12-16, from the UI audit. Claude Opus 5.5, builder. No auditor has seen it.*
+
+## Layout corrections from the 2026-12-16 UI audit
+
+The About and update box link text lines up with the text above. The What went wrong? field in Report a problem starts at three lines and grows as the user types. Return adds a line. When the report outgrows the space in the window, the whole box scrolls, including its buttons.
+
+## Menus and boxes on one screen, 2026-12-17
+
+Creator-stated, from the UI review of 2026-12-17: *"Different text alignment in buttons that are, yes, in different section of the app but are nonetheless visible together on one screen, is not a good look."* No auditor has seen it.
+
+- **A menu opened by a button beside a row opens 4 pixels from it**, level with its top, or level with its bottom where the window has no room below. **A menu under a +** opens 4 pixels under it, or over it where only that fits. Tab, Escape or a resized window closes the menu and puts the focus back on its button.
+- **Every folder field's *Choose…* is the small button**: Settings' download folder, Report a problem's *Save in* and a server's fallback folder.
+
+*Claude Opus 5.5 (Claude Code), builder.*
+
+**Right-click menus** start at the pointer and stay at least 8 pixels inside the window. They open above the pointer when the space below is too short. Tab, Shift+Tab or Escape closes the menu and returns focus to the row or control it opened from. A resize also closes them.
+
+**One menu style** applies to Queue, Files, server and key rows, dependency rows and the app menu. They share the panel width and padding, type and row spacing. Arrow keys move through available actions. The app menu fits the space below its button again on resize and scrolls inside the panel. Tab, Shift+Tab and Escape return focus to the control that had it before the menu opened.
+
+## One screen, one rule, 2026-12-17
+
+Creator-stated, from the UI review of 2026-12-17, batch C (`Audits/Build/Transfers, Dependency check, Settings and boxes consistent, 2026-12-17 — what landed.md`). No auditor has seen it.
+
+- **One widest line.** On a wide window a screen's rows stop at 1,600 pixels from the sidebar, and so does the header above them: Transfers' header and requests, All servers' rows, Files' rows.
+- **Every dropdown is Smoozy's own**, at one size: Transfers' *Show* is drawn as the key control in Add a server and Render Settings' pickers.
+- **A switch that is off** has a track at least three to one against the page, in both themes. Every switch uses it.
+- **A field inside a line of words** sits 6 pixels from the words on both sides: Render Settings' *A picture every [10] minutes* and Settings' own.
+- **A box left open on a screen** takes the focus back when the user returns to that screen, where it was in the box, or on its first control.
+- **Report a problem's field keeps the caret in view as it grows**: after a long paste the box scrolls to the caret's line at once.
+- **The three folder fields' *Choose…*** are one button in colour, border and padding too, each centred on its folder's line.
+
+*Claude Opus 5.5 (Claude Code), builder.*
+
+**Centre the contents of matching action buttons.** Where an action has a mark and words, centre them together as one group, aligned like the words in the other buttons on that screen. This applies across sections visible together. *Creator-stated, 2026-12-18.*

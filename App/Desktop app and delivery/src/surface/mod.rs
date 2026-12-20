@@ -79,6 +79,13 @@ mod selecting_text;
 #[cfg(test)]
 mod focus;
 
+// Keep Chrome launches separate while the other surface tests run in parallel.
+#[cfg(test)]
+fn one_browser_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static BROWSER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// **The one registration list.** A piece adds one line.
 ///
 /// It is a function rather than the macro written into `main.rs`, so that the
@@ -103,6 +110,7 @@ pub fn the_registration_list<R: tauri::Runtime>(
         files::the_upload_is_confirmed,
         files::the_already_exists_question_was_answered,
         files::the_upload_space_question_was_answered,
+        files::the_upload_still_asks,
         files::the_files_the_check_placed_go_through_it,
         files::what_the_upload_came_to,
         files::the_transfers_on_this_server,
@@ -167,6 +175,7 @@ pub fn the_registration_list<R: tauri::Runtime>(
         servers::the_edit_is_checked,
         servers::a_remembered_password_is_forgotten,
         render_settings::the_render_settings_panel,
+        render_settings::the_render_settings_title,
         render_settings::an_answer_was_given,
         render_settings::a_value_is_handed_back,
         render_settings::a_scene_is_ticked,
@@ -233,6 +242,7 @@ pub fn the_registration_list<R: tauri::Runtime>(
         the_history::the_history,
         the_history::the_resume_count,
         the_machines_own_words::the_machines_own_words_for,
+        the_queue::what_a_reconnect_stops,
         the_queue::the_queue,
         the_queue::an_act_on_a_job,
         the_queue::the_untracked_work_is_ignored,
@@ -963,8 +973,8 @@ mod tests {
     /// **This runs the page code rather than reading it**: `web/the-return-key.js`
     /// is loaded under Node beside a stand-in for the little of a document it
     /// reads, and Return is pressed twice from a field, on a focused *Cancel*, on a
-    /// tick box, in a box whose answer is red, and in a box with two action
-    /// rows. **Before 2026-09-19 no box had the rule** — the file did not
+    /// tick box, in a box whose answer is red, in a box with two action rows,
+    /// and in the report's multiline field. **Before 2026-09-19 no box had the rule** — the file did not
     /// exist, so every case below fails; the Gemini catch-up of step 10a, Area
     /// 5 (F-4), and the build runner's sweep of every box. **Skipped, and says
     /// so, where no Node is installed.**
@@ -997,7 +1007,7 @@ mod tests {
         );
         assert_eq!(
             String::from_utf8_lossy(&ran.stdout).trim(),
-            r#"{"firstReturnLeavesTheField":true,"heldReturnDoesNotSubmit":true,"secondReturnSubmits":true,"aFocusedCancelDoesNotSwallowIt":true,"aServerFormLeavesCancelAlone":true,"aTickBoxKeepsIt":true,"anAnsweredReturnIsLeftAlone":true,"anotherKeyIsNotTaken":true,"aRedAffirmativeTakesNoReturn":true,"theShownAffirmativeIsPressed":true,"returnLeavesAFieldOutsideABox":true,"noActionOutsideABox":true}"#
+            r#"{"firstReturnLeavesTheField":true,"heldReturnDoesNotSubmit":true,"secondReturnSubmits":true,"aFocusedCancelDoesNotSwallowIt":true,"aServerFormLeavesCancelAlone":true,"aTickBoxKeepsIt":true,"anAnsweredReturnIsLeftAlone":true,"anotherKeyIsNotTaken":true,"aRedAffirmativeTakesNoReturn":true,"theShownAffirmativeIsPressed":true,"theReportFieldKeepsReturn":true,"returnLeavesAFieldOutsideABox":true,"noActionOutsideABox":true}"#
         );
     }
 
@@ -1072,6 +1082,7 @@ class Element {
       case "[hidden],[inert]": return this.hidden;
       case ".modal.top": return this.classes.has("modal") && this.classes.has("top");
       case "button,a[href]": return this.tagName === "BUTTON";
+      case "textarea": return this.tagName === "TEXTAREA";
       case "input,textarea,select,summary": return ["INPUT", "TEXTAREA", "SELECT", "SUMMARY"].includes(this.tagName);
       default: throw new Error("unexpected " + selector);
     }
@@ -1178,6 +1189,14 @@ const done = new Element("BUTTON", ["btn"]);
 const two = aBox(go, done);
 out.theShownAffirmativeIsPressed = press(two.box) && done.clicks === 1 && go.clicks === 0;
 two.modal.hidden = true;
+// The report field keeps Return for a new line.
+const saveReport = new Element("BUTTON", ["btn"]);
+const report = aBox(saveReport);
+const reportField = new Element("TEXTAREA", ["fld", "rp-say"]);
+report.box.append(reportField);
+out.theReportFieldKeepsReturn =
+  !press(reportField) && document.activeElement === reportField && saveReport.clicks === 0;
+report.modal.hidden = true;
 const outside = new Element("INPUT", [], { type: "text" });
 body.append(outside);
 out.returnLeavesAFieldOutsideABox = press(outside) && document.activeElement === body;
@@ -1563,14 +1582,14 @@ const withBox = (root, box) => everyPiece(root).find((one) => one.dataset.box ==
                     "export function theMarkOnARow() { return document.createElement('span'); } \
                      export function theCountdown() { return document.createElement('span'); } \
                      export function theElapsed() { return document.createElement('span'); } \
-                     export function theMarkOnAControl() {} \
+                     export function theMarkOverAPane() { return document.createElement('div'); } export function theMarkOnAControl() {} \
                      export function theMarkOnALine() { return document.createElement('i'); }"
                         .into(),
                 ),
                 ("the-machines-own-words.js", "export function theMachinesOwnWordsFor() {}".into()),
                 (
                     "the-typed-text.js",
-                    "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {}"
+                    "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {} export function aFieldIsBeingTypedIn() { return false; }"
                         .into(),
                 ),
                 (
@@ -2330,8 +2349,8 @@ mod a_redraw_keeps_its_place {
         ("the-failure-shape.js", r#"export const EXPANDED = "e"; export function theControlsFrom() { return []; } export function theFailureShape() { return document.createElement("div"); }"#),
         ("the-machines-own-words.js", r#"export function theMachinesOwnWordsFor() {} export function theNewestWordsStayInView() {} export function theWordsPanel() { const panel = document.createElement("div"); panel.hidden = true; return panel; }"#),
         ("the-rail.js", r#"export const THE_QUEUE = "queueview"; export const THE_HISTORY = "historyview"; export function aScreenIsRegistered(screen) { globalThis.screens[screen.place] = screen; } export function theRowsFigureIs() {} export function theCurrentPlace() { return THE_HISTORY; } export function theCurrentPlaceIs() {}"#),
-        ("the-typed-text.js", r#"export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {}"#),
-        ("the-underway-shape.js", r#"export function theMarkOnAControl(control, label) { control.textContent = label; return control; } export function theMarkOnARow() { return document.createElement("span"); } export function theMarkOnALine() { return document.createElement("i"); } export function theElapsed() { return document.createElement("span"); }"#),
+        ("the-typed-text.js", r#"export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {} export function aFieldIsBeingTypedIn() { return false; }"#),
+        ("the-underway-shape.js", r#"export function theMarkOverAPane() { return document.createElement("div"); } export function theMarkOnAControl(control, label) { control.textContent = label; return control; } export function theMarkOnARow() { return document.createElement("span"); } export function theMarkOnALine() { return document.createElement("i"); } export function theElapsed() { return document.createElement("span"); }"#),
         ("the-value-drawn.js", r#"export function theValueIsDrawnInto(node, value) { node.textContent = value; } export function theValueDrawn(value) { const node = document.createElement("span"); node.textContent = value; return node; }"#),
         ("transfers.js", r#"export function aTransferIsAskedFor() {} export async function theFormatBoxIsOpenedFor() {} export async function theFormatBoxIsOpenedForAFile() {}"#),
     ];

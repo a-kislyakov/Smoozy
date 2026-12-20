@@ -172,11 +172,8 @@ pub const WHERE_THE_SHELL_OPENS_WITH_NO_SERVERS: &str = "serversview";
 /// `--b8`; this is the closed set the stored colour is checked against, and a
 /// test below reads the drawing and fails if the two have drifted.
 ///
-/// **A stored colour that is not one of the eight draws no badge at all.** The
-/// badge means *which server* and nothing else, so a badge this file chose at
-/// drawing time would be a mark that could differ between two runs — which is
-/// the one thing the badge may never do. Choosing one is the Add dialog's
-/// (`Design/Servers`), and it is not built.
+/// A stored colour outside this set uses a neutral outlined square on the
+/// rail and All servers (Design/Whole app, 2026-12-16); no hue is invented.
 pub const THE_EIGHT_BADGES: [&str; 8] = ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"];
 
 /// **The kind, declared beside the service that posts it.**
@@ -293,22 +290,19 @@ pub struct AServerInTheRail {
     /// control would read *Connect* — `Servers`' own presentation of what is
     /// true of it, taken from the one place the servers screen takes it.
     pub away: bool,
-    /// **The row's one dot, which says what the server is doing** —
-    /// `Design/Whole app § The server badge`, changed 2026-10-04 on the
-    /// Creator's note 19: green while connected and not rendering, amber and
-    /// pulsing while a job renders on it, **none while it is not connected**.
-    /// Nothing where [`AServerInTheRail::away`] is true. **Amber, dimmed and
-    /// still while it reconnects** (the Creator's seventh notes, note 10,
-    /// 2026-10-10). See [`the_dot`].
+    /// Connection/render state feeding the single status slot.
+    /// Idle remains available in the reading but draws no mark.
     pub dot: Option<TheDot>,
-    /// Live work marked beside the render dot (Design/Whole app, The server badge).
+    /// All live activities, retained in the single slot’s hover and accessible name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub activities: Vec<TheActivity>,
-    /// **Whether this server's queue is paused** (`Design/Whole app § How state
-    /// is shown`, revised 2026-11-30): shown as a small pulsing amber pause
-    /// icon beside the server's dot with this hover and accessible label.
+    /// Queue pause state: a still secondary-text pause mark takes priority
+    /// over rendering, setup and transfers (Design/Whole app, 2026-12-16).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<Prose>,
+    /// Design/Whole app § The server badge (2026-12-16), from the held Queue.
+    pub render_progress: Option<u32>,
+    pub needs_answer: Option<Prose>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -317,18 +311,8 @@ pub struct TheActivity {
     pub said: Prose,
 }
 
-/// **The rail's dot, the drawing's `.rdot`** — and `.rdot.run` while a job
-/// renders, which is the pulse a rendering job already has.
-///
-/// **And `.rdot.trying` while it reconnects** — the connect control's own
-/// reconnecting dot, still, with the server list's own *Reconnecting…*
-/// (`Design/Whole app` line 179, changed 2026-10-10 on the Creator's seventh
-/// notes, note 10: it said the dot said only idle or rendering, so a server
-/// Smoozy was repairing or that was restarting drew green and said
-/// *Connected*, which was false).
-///
-/// This dot holds the existing render and connection states. Other active
-/// work has its own dots, which replace the idle mark while they show.
+/// The existing connection/render reading used by the single status slot.
+/// The page draws a dim reconnecting mark or rendering ring, and no idle dot.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TheDot {
     /// True while a job renders there: the drawing's `.rdot.run`.
@@ -410,9 +394,23 @@ pub fn the_rail<R: Runtime>(app: AppHandle<R>, started: State<'_, Mutex<Started>
     let asking = periods.as_deref().is_some_and(|periods| {
         a_job_in_the_queue_needs_your_answer(periods.the_machines_work(), started.record.as_ref())
     });
+    let queue_screen = periods.as_deref().map(|periods| {
+        crate::surface::the_queue::what_is_held(periods.the_machines_work(), started.record.as_ref(), None)
+    });
     drop(started);
     let transfers = app.try_state::<std::sync::Arc<TheRunsTransfers>>();
-    the_rail_with_activity(&rows, periods.as_deref(), &doing, asking, transfers.as_deref().map(|run| run.as_ref()))
+    let mut rail = the_rail_with_activity(&rows, periods.as_deref(), &doing, asking, transfers.as_deref().map(|run| run.as_ref()));
+    if let Some(screen) = queue_screen {
+        for server in &mut rail.servers {
+            if server.away { continue; }
+            if let Some(line) = screen.lines.iter().find(|line| line.row == server.server.as_str() && line.last_seen.is_none()) {
+                server.needs_answer = line.rows.iter().any(|row| row.state == Some(NEEDS_YOUR_ANSWER))
+                    .then(|| Prose::new(NEEDS_YOUR_ANSWER));
+                server.render_progress = line.rows.iter().find_map(|row| row.bars.whole);
+            }
+        }
+    }
+    rail
 }
 
 /// The answer itself, with the rows and the run's periods handed in, **so the
@@ -483,6 +481,8 @@ fn the_rail_with_activity(
                 dot,
                 activities,
                 paused,
+                render_progress: None,
+                needs_answer: None,
             }
         })
         .collect();
@@ -1208,7 +1208,7 @@ mod tests {
         };
         let builder = lifted("function aServerRow(server) {");
         assert!(!builder.is_empty(), "the row builder is gone");
-        let dot = lifted("function theDotIsDrawn(");
+        let dot = lifted("function theStatusIsDrawn(");
         // The real drawing of a value, which the builder calls (step 10c,
         // dependency wave piece 10a), with its exports made plain functions.
         let drawing = include_str!("../../web/the-value-drawn.js").replace("export function", "function");
@@ -1226,7 +1226,8 @@ function anElement(tag) {{
     addEventListener() {{}},
   }};
 }}
-const document = {{ createElement: anElement }};
+const SVG_NS = "http://www.w3.org/2000/svg";
+const document = {{ createElement: anElement, createElementNS: (ns, tag) => anElement(tag) }};
 const serverRows = new Map();
 const A_SERVER = "machineview";
 function theCurrentPlaceIs() {{}}
@@ -1274,90 +1275,19 @@ const badge = dim.children.find((child) => child.classList.contains("badge"));
         );
     }
 
-    /// **Note 19, drawn: the page's own row builder draws the drawing's dot in
-    /// its states** — `Design/Whole app § The server badge`. A connected
-    /// server not rendering gets `.rdot`, a rendering one `.rdot.run` (the
-    /// drawing's amber with the *Rendering* pulse), a reconnecting one
-    /// `.rdot.trying` (the seventh notes, note 10: still, never the pulse), a
-    /// disconnected one no dot. **Its word is also its hover word**, so the
-    /// dot answers a pointer resting on it with what it says.
-    /// **Last in the row**, after the badge and the name, which is where the
-    /// drawing puts it and where its narrow-rail rule lifts it onto the badge.
-    /// **And the dot's word is the row's to read aloud**, as an image with a
-    /// label, never as text of its own. **No `.parked` mark is drawn on any
-    /// row.** Skipped, and says so, where no Node is installed.
     #[test]
-    fn the_page_draws_the_dot_in_its_three_states() {
-        let drawing = the_drawing();
-        assert!(drawing.contains(".rdot {"), "the drawing lost the rail's dot");
-        assert!(
-            drawing.contains(".rdot.run {") && drawing.contains("animation: working"),
-            "the drawing lost the rendering dot's pulse"
-        );
-        assert!(
-            drawing.contains(".rdot.trying { background: var(--busy-fill); opacity: .55; }"),
-            "the drawing lost the reconnecting dot, the connect control's own"
-        );
-        assert!(!the_page_module().contains("parked"), "web/the-rail.js still draws the open-panel mark");
-
+    fn the_page_draws_one_slot_and_keeps_all_activity_names() {
         let Some(said) = the_row_builder_run(
             r#"
-const idle = aServerRow({ server: "one", name: "Vast 5060", badge: "b2", away: false, dot: { rendering: false, said: "Connected" } });
-const busy = aServerRow({ server: "two", name: "RunPod 4090", badge: "b1", away: false, dot: { rendering: true, said: "Rendering" } });
-const trying = aServerRow({ server: "four", name: "Hetzner box", badge: "b3", away: false, dot: { rendering: false, reconnecting: true, said: "Reconnecting…" } });
-const away = aServerRow({ server: "three", name: "Hetzner box", badge: "b3", away: true, dot: null });
-const the = (row) => {
-  const dots = row.children.filter((child) => child.classList.contains("rdot"));
-  const last = row.children[row.children.length - 1];
-  return dots.map((dot) => ({
-    run: dot.classList.contains("run"),
-    trying: dot.classList.contains("trying"),
-    hover: dot.title,
-    last: dot === last,
-    role: dot.attributes.role,
-    label: dot.attributes["aria-label"],
-    text: dot.textContent === undefined ? "" : dot.textContent,
-  }));
-};
+const base = { server:'s', name:'Server', dot:{rendering:true,said:'Rendering'}, render_progress:31,
+ activities:[{kind:'upload',said:'Uploading'},{kind:'download',said:'Downloading'}], paused:'Queue paused' };
+const cases = [base, {...base,needs_answer:'Needs your answer'}, {...base,paused:null},
+ {...base,dot:null,paused:null}, {server:'s',name:'Idle'}, {...base,away:true}];
+const result = cases.map(s => {const row=aServerRow(s), slot=row.children.at(-1); return [slot.className, slot.title || '', row.children.filter(c=>c.classList.contains('badge')).length];});
 "#,
-            r#"{ idle: the(idle), busy: the(busy), trying: the(trying), away: the(away) }"#,
-        ) else {
-            eprintln!("SKIPPED: no Node on this computer, so the page's row builder was not run");
-            return;
-        };
-        assert_eq!(
-            said,
-            concat!(
-                r#"{"idle":[{"run":false,"trying":false,"hover":"Connected","last":true,"role":"img","label":"Connected","text":""}],"#,
-                r#""busy":[{"run":true,"trying":false,"hover":"Rendering","last":true,"role":"img","label":"Rendering","text":""}],"#,
-                r#""trying":[{"run":false,"trying":true,"hover":"Reconnecting…","last":true,"role":"img","label":"Reconnecting…","text":""}],"#,
-                r#""away":[]}"#
-            ),
-            "the rail's dot is not drawn in the drawing's three states"
-        );
-    }
-
-    #[test]
-    fn the_page_draws_simultaneous_server_activities_with_their_names() {
-        let Some(said) = the_row_builder_run(
-            r#"
-const row = aServerRow({
-  server: "one", name: "RunPod", dot: { rendering: true, said: "Rendering" },
-  activities: [{ kind: "download", said: "Downloading" }, { kind: "upload", said: "Uploading" },
-               { kind: "setup", said: "Installing Blender" }]
-});
-const group = row.children.at(-1);
-const dots = group.children.map((dot) => [dot.className, dot.title, dot.attributes["aria-label"]]);
-"#,
-            r#"{ group: group.className, dots }"#,
-        ) else {
-            eprintln!("SKIPPED: no Node on this computer");
-            return;
-        };
-        assert_eq!(
-            said,
-            r#"{"group":"rdotlist","dots":[["rdot run","Rendering","Rendering"],["rdot download","Downloading","Downloading"],["rdot upload","Uploading","Uploading"],["rdot setting-up","Installing Blender","Installing Blender"]]}"#
-        );
+            "result",
+        ) else { eprintln!("SKIPPED: no Node"); return; };
+        assert_eq!(said, r#"[["rstatus paused","Rendering 31% · Uploading · Downloading · Queue paused",1],["rstatus ask","Needs your answer · Rendering 31% · Uploading · Downloading · Queue paused",1],["rstatus rendering","Rendering 31% · Uploading · Downloading",1],["rstatus transfers","Uploading · Downloading",1],["rstatus","",1],["rstatus","",1]]"#);
     }
 
     #[test]
@@ -1743,7 +1673,8 @@ function anElement(tag) {{
     addEventListener() {{}},
   }};
 }}
-const document = {{ createElement: anElement }};
+const SVG_NS = "http://www.w3.org/2000/svg";
+const document = {{ createElement: anElement, createElementNS: (ns, tag) => anElement(tag) }};
 const ALL_SERVERS = "serversview";
 const rows = new Map();
 function theMark() {{ return null; }}
@@ -1873,7 +1804,7 @@ console.log(replaced);
         assert!(paused.contains("s-paused"));
         assert!(!paused.contains("s-running"));
         assert!(!paused.contains("s-stale"));
-        assert!(the_page_module().contains("thePauseMarkIsDrawn"));
+        assert!(the_page_module().contains("theStatusIsDrawn"));
     }
 
     struct Collects(Arc<Mutex<Vec<crate::events::Delivery>>>);

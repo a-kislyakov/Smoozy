@@ -20,15 +20,10 @@
 //!   Smoozy that could not fill it would leave a Mac with an empty system menu
 //!   bar and four menus with nowhere to go. **The shell exposes it**, which is
 //!   what K9 held as a required property of whichever shell won.
-//! - **Windows and Linux: the same four, drawn by the application behind one
-//!   button in the title bar** (K2, K3, K10). **On Windows that is an
-//!   application choice rather than a platform necessity** — the platform's own
-//!   alternative is a window-owned bar the system positions just below the
-//!   title bar, and Design chose the one button. **On Linux there is no
-//!   platform provision at all**: freedesktop publishes no specification for an
-//!   application menu bar, and the two toolkit routes that exist hang off their
-//!   own toolkit's application object and are not available to a
-//!   system-web-view shell.
+//! - **Windows and Linux: one compact title-bar menu** (2026-12-20). The
+//!   four groups still supply the commands, labels and keyboard combinations.
+//!   The page chooses seven entries and keeps Edit as a submenu. In particular,
+//!   shortcuts can still reach destinations absent from that visible list.
 //!
 //! **The mockup draws a bar in the window on every system, with a line beside
 //! it reading *"On a Mac this is the top of the screen, not the window"*. That
@@ -39,7 +34,7 @@
 //!
 //! **K14. The shell's accelerator works only with a platform-native menu bar.**
 //! On macOS the native bar catches the keystroke and **the system draws the key
-//! beside the item**. On Windows and Linux the four menus are the application's
+//! beside the item**. On Windows and Linux the title-bar menu is the application's
 //! own drawing, so **the label beside an item is drawn by the application and
 //! catching the keystroke is a key handler in the page**. The shell publishes
 //! no route for it there and none is waited for.
@@ -53,7 +48,7 @@
 //!
 //! **The macOS side of the map is deliberately almost empty, and that is not an
 //! omission.** Every macOS combination the mockup draws except *Settings* and
-//! the five rail numbers belongs to an act the system itself performs — the
+//! the four rail numbers belongs to an act the system itself performs — the
 //! clipboard three, Select all, Hide, Minimise, Zoom, Full screen, Quit — and
 //! on macOS those are the platform's own menu items, carrying the platform's
 //! own key. **Restating ⌘X here would be the same fact in two places**, which is
@@ -129,15 +124,6 @@ pub enum Act {
     /// goes to, the one screen that owns it, or a box the menus open
     /// (`crate::surface::menus`, *the three items that open a box*).
     AGoing,
-    /// `File Browser` H4a: Windows opens one picker directly in Files.
-    AnUpload(UploadKind),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum UploadKind {
-    Files,
-    Folders,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,45 +303,12 @@ impl Item {
         Prose::new(self.label)
     }
 
-    /// **Whether this system draws the item at all.**
-    ///
-    /// **One item answers no, and it is Hide.** On a Mac *Hide Smoozy* is the
-    /// operating system's own item and the Dock is the way back. On Windows and
-    /// Linux Smoozy draws its own menus, hiding the one window Smoozy has, and
-    /// **there is nothing to bring it back**: no tray icon anywhere in this
-    /// crate, no second window, and ~~a second launch starts a second copy
-    /// rather than raising the hidden one~~ *(true until step 11's R1 — see
-    /// below)*. So the act the item performs on those two
-    /// systems is not *hide*, it is *make the application unreachable*, while
-    /// the render and the transfers carry on and the task manager is the only
-    /// thing left that can stop either.
-    ///
-    /// **This is K15's own discipline applied to the act instead of only to the
-    /// key.** K15 gives Hide a combination on macOS alone and writes nothing on
-    /// the other two, because neither system publishes a convention for it — *no
-    /// combination rather than an invented one* — and K6 is the sentence behind
-    /// it: *"on a platform that does not provide it, the application supplies
-    /// only what that platform's own conventions supply. Nothing is invented to
-    /// fill a gap a platform leaves."*
-    ///
-    /// **Since step 11's R1 there is a way back on all three systems**: a
-    /// second launch no longer starts a second copy, it brings the running
-    /// copy's window forward (P2, [`crate::the_one_instance`]). **Nothing here
-    /// changes because of it.** The item stays undrawn on Windows and Linux: K15
-    /// and K6 above are the reason it is not drawn, and they still hold. If
-    /// Hide is ever wanted on those two, the way back now exists.
-    ///
-    /// **The alternative was making Hide minimise on those two, and it was
-    /// refused**: the same menu already carries Minimise, so the user would meet
-    /// two items doing one thing. **Ruled at the round's consolidation, C-1 and
-    /// F-1, 2026-09-12**, and the whole reasoning is there. **If the item is
-    /// ever wanted everywhere, the way back has to be built first.**
-    pub fn is_drawn_on(&self, system: &str) -> bool {
-        match self.act {
-            Act::TheSystems(TheSystemsAct::Hide) => system == "macos",
-            Act::AnUpload(_) => system == "windows",
-            _ => true,
-        }
+    /// Whether this command is available to this system. The native menu
+    /// uses every available item. The compact menu shows a subset, while
+    /// shortcuts are resolved against the full list of available commands.
+    /// Hide belongs to the macOS application menu alone.
+    pub fn is_available_on(&self, system: &str) -> bool {
+        system == "macos" || !matches!(self.act, Act::TheSystems(TheSystemsAct::Hide))
     }
 }
 
@@ -414,19 +367,6 @@ pub fn the_four_menus() -> Vec<Menu> {
                     Keys::none(),
                 )),
                 Entry::ASeparator,
-                // `File Browser` H4a: the two Windows pickers for the open Files folder.
-                Entry::AnItem(item(
-                    "smoozy.upload-files",
-                    "Upload files…",
-                    Act::AnUpload(UploadKind::Files),
-                    Keys::none(),
-                )),
-                Entry::AnItem(item(
-                    "smoozy.upload-folders",
-                    "Upload folders…",
-                    Act::AnUpload(UploadKind::Folders),
-                    Keys::none(),
-                )),
                 // **Help, an item and not a menu** (`Design/Whole app § The
                 // menu bar` and *Help links*, 2026-11-13, the website ideas'
                 // picks): it opens the website's Help page through K25, and
@@ -444,7 +384,7 @@ pub fn the_four_menus() -> Vec<Menu> {
                 )),
                 Entry::ASeparator,
                 // **Drawn and performed on macOS alone** — see
-                // [`Item::is_drawn_on`], which carries the whole of why. On
+                // [`Item::is_available_on`], which carries the whole of why. On
                 // Windows and Linux the item leaves the list the page is handed,
                 // the way an absent key is absent rather than invented.
                 Entry::AnItem(item(
@@ -613,7 +553,7 @@ pub fn the_system_draws_the_bar<R: tauri::Runtime>(
         for entry in menu.entries {
             drawn = match entry {
                 Entry::ASeparator => drawn.separator(),
-                Entry::AnItem(item) if !item.is_drawn_on("macos") => drawn,
+                Entry::AnItem(item) if !item.is_available_on("macos") => drawn,
                 Entry::AnItem(item) => {
                     let label = item.label();
                     let label = label.as_str();
@@ -669,7 +609,6 @@ pub fn the_system_draws_the_bar<R: tauri::Runtime>(
                         Act::OnWhateverHasFocus(Focused::SelectAll) => {
                             drawn.item(&PredefinedMenuItem::select_all(app, Some(label))?)
                         }
-                        Act::AnUpload(_) => drawn,
                         Act::AGoing => {
                             let mut built = MenuItemBuilder::with_id(item.id, label);
                             if let Some(combination) = item.keys.macos {
@@ -737,7 +676,7 @@ mod tests {
         let at = |id: &str| ids.iter().position(|one| *one == id).expect(id);
         assert_eq!(at("smoozy.help") + 1, at("smoozy.report-a-problem"), "{ids:?}");
         for system in ["macos", "windows", "linux"] {
-            assert!(help.is_drawn_on(system), "{system}");
+            assert!(help.is_available_on(system), "{system}");
             assert_eq!(help.keys.on(system), None, "no key is invented for Help on {system}");
         }
     }
@@ -998,31 +937,16 @@ mod tests {
         );
     }
 
-    /// Hide is macOS-only (step 10a round 1 C-1 and F-1). The two direct upload
-    /// items are Windows-only (`File Browser` H4a).
-    ///
-    /// **What this stops.** A Windows user with three servers rendering presses
-    /// the Menu button looking for Settings, reads down the list and chooses
-    /// *Hide Smoozy*, because on every other program that means *get out of my
-    /// way for a minute*. The window goes and **nothing brings it back**: no
-    /// tray icon in this crate, no second window, and pressing the icon again
-    /// starts a second copy that knows nothing about the first. They did not
-    /// make a mistake — they chose an item Smoozy put in front of them.
-    ///
-    /// **The item stays in the four menus** rather than being deleted, because
-    /// macOS draws it and it is that system's own. This is the line that fails
-    /// if somebody gives it back to the other two without building the way back
-    /// first.
+    /// Hide is macOS-only (step 10a round 1 C-1 and F-1).
     #[test]
-    fn only_hide_and_the_direct_upload_items_are_platform_specific() {
+    fn only_hide_is_a_platform_specific_command() {
         for item in every_item() {
             for system in ["macos", "windows", "linux"] {
                 let expected = match item.id {
                     "smoozy.hide" => system == "macos",
-                    "smoozy.upload-files" | "smoozy.upload-folders" => system == "windows",
                     _ => true,
                 };
-                assert_eq!(item.is_drawn_on(system), expected, "{} on {system}", item.id);
+                assert_eq!(item.is_available_on(system), expected, "{} on {system}", item.id);
             }
         }
     }

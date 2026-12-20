@@ -2703,6 +2703,7 @@ mod tests {
         fs::write(folder.join("deliveries.js"), format!("export default {deliveries};\n")).expect("the deliveries are written");
         fs::write(folder.join("index.html"), THE_BOT_STEP_PAGE).expect("the page is written");
         let dumped = folder.join("dumped.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut chrome = std::process::Command::new(chrome)
             .args([
                 "--headless",

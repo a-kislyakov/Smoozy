@@ -1141,12 +1141,73 @@ fn the_pasteboard() -> &'static std::sync::Mutex<Option<(String, Pasteboard)>> {
     &THE_ONE
 }
 
+/// **Which Cut or Copy the pasteboard holds, and what a paste of it asked
+/// about** (`Design/File Browser § Acting on files`, 2026-12-18). Until then a
+/// paste read the pasteboard again at every step, so *Replace* pressed on a
+/// question about one file could replace another, cut while it stood.
+#[derive(Default)]
+struct TheTaking {
+    /// Counted up by each Cut or Copy, for the run.
+    number: u32,
+    /// The conflicts each destination folder's question named.
+    asked_about: std::collections::HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
+}
+
+fn the_taking() -> &'static std::sync::Mutex<TheTaking> {
+    static HELD: std::sync::OnceLock<std::sync::Mutex<TheTaking>> = std::sync::OnceLock::new();
+    HELD.get_or_init(Default::default)
+}
+
+/// **The pasteboard with the number of the Cut or Copy that filled it**, read
+/// together, so a paste is tied to one of them.
+pub fn what_the_pasteboard_holds_and_its_number() -> Option<(u32, String, Pasteboard)> {
+    let held = the_pasteboard().lock().ok()?;
+    let number = the_taking().lock().ok()?.number;
+    held.clone().map(|(server, pasteboard)| (number, server, pasteboard))
+}
+
+/// **A paste's question was asked**: the paths it named, kept for its answer.
+pub fn a_paste_asked_about(number: u32, into: &[u8], paths: std::collections::HashSet<Vec<u8>>) {
+    if let Ok(mut taking) = the_taking().lock() {
+        if taking.number == number {
+            taking.asked_about.insert(into.to_vec(), paths);
+        }
+    }
+}
+
+/// **The paths the question about this folder named** — nothing where none
+/// was asked of this Cut or Copy.
+pub fn what_the_paste_asked_about(number: u32, into: &[u8]) -> std::collections::HashSet<Vec<u8>> {
+    the_taking()
+        .lock()
+        .ok()
+        .filter(|taking| taking.number == number)
+        .and_then(|taking| taking.asked_about.get(into).cloned())
+        .unwrap_or_default()
+}
+
+/// **Whether *Replace* would reach a file its question never named.**
+fn replace_reaches_past_the_question(
+    answer: Option<smoozy_file_browser::already_exists::CollisionAnswer>,
+    agreed: Option<&std::collections::HashSet<Vec<u8>>>,
+    collisions: &[smoozy_file_browser::already_exists::AComparison],
+) -> bool {
+    answer == Some(smoozy_file_browser::already_exists::CollisionAnswer::Replace)
+        && agreed.is_some_and(|agreed| {
+            collisions.iter().any(|one| one.what.is_a_collision() && !agreed.contains(&one.landing_path))
+        })
+}
+
 /// **Cut or Copy** puts the entries on the pasteboard, replacing whatever was
 /// there (`File Browser` M11, `File Browser` M12): the server row and installation it was
 /// taken under, which act, and the paths as the listing gave them.
 pub fn the_pasteboard_takes(server: &str, pasteboard: Pasteboard) {
     if let Ok(mut held) = the_pasteboard().lock() {
         *held = Some((server.to_string(), pasteboard));
+        if let Ok(mut taking) = the_taking().lock() {
+            taking.number = taking.number.wrapping_add(1);
+            taking.asked_about.clear();
+        }
     }
 }
 
@@ -1397,6 +1458,7 @@ pub async fn a_move_is_made<C: AHeldConnection>(
         run,
         package_area,
         &TheSignOfLife::nobody(),
+        None,
     )
     .await
 }
@@ -1416,6 +1478,7 @@ pub async fn a_move_is_made_and_watched<C: AHeldConnection>(
     run: &Identity,
     package_area: Option<&str>,
     life: &TheSignOfLife<'_>,
+    agreed: Option<&std::collections::HashSet<Vec<u8>>>,
 ) -> WhatThePasteCameTo {
     use crate::record::file_acts::{AUnit, AnAct, FileActs, WhichAct, ONE_TOP_LEVEL_ITEM};
     use smoozy_file_browser::already_exists::{is_inside, CollisionAnswer};
@@ -1450,6 +1513,11 @@ pub async fn a_move_is_made_and_watched<C: AHeldConnection>(
         _ if collisions == 0 => {}
         None => return WhatThePasteCameTo::AsksFirst(planned.the_collisions()),
         Some(CollisionAnswer::Stop) => return WhatThePasteCameTo::Cancelled,
+        // **A file the question did not name is asked about first**
+        // (2026-12-18): *Replace* answers for the files it was shown.
+        _ if replace_reaches_past_the_question(answer, agreed, &planned.the_collisions()) => {
+            return WhatThePasteCameTo::AsksFirst(planned.the_collisions())
+        }
         Some(_) => {}
     }
     let replace = answer == Some(CollisionAnswer::Replace);
@@ -2426,6 +2494,7 @@ pub async fn a_copy_is_made<C: AHeldConnection>(
         package_area,
         moved,
         &TheSignOfLife::nobody(),
+        None,
     )
     .await
 }
@@ -2445,6 +2514,7 @@ pub async fn a_copy_is_made_and_watched<C: AHeldConnection>(
     package_area: Option<&str>,
     moved: &(dyn Fn(usize, usize) + Sync),
     life: &TheSignOfLife<'_>,
+    agreed: Option<&std::collections::HashSet<Vec<u8>>>,
 ) -> WhatTheCopyCameTo {
     use crate::record::file_acts::{AUnit, AnAct, FileActs, WhichAct, ONE_FILE};
     use smoozy_file_browser::already_exists::{is_inside, CollisionAnswer};
@@ -2475,7 +2545,9 @@ pub async fn a_copy_is_made_and_watched<C: AHeldConnection>(
         return WhatTheCopyCameTo::NothingWasCopied(WhatTheActCameTo::TheConnectionWent);
     };
     let collisions = planned.units.iter().filter(|one| one.collides).count() + planned.folder_collisions.len();
-    if collisions > 0 && answer.is_none() {
+    if collisions > 0
+        && (answer.is_none() || replace_reaches_past_the_question(answer, agreed, &planned.the_collisions()))
+    {
         return WhatTheCopyCameTo::AsksFirst(planned.the_collisions());
     }
     let replace = answer == Some(CollisionAnswer::Replace);
@@ -2593,6 +2665,7 @@ async fn the_pair_is_made<C: AHeldConnection>(
         package_area,
         &|_, _| (life.alive)(),
         life,
+        None,
     )
     .await;
     let WhatTheCopyCameTo::Ran { record: copy_record, .. } = copied else {

@@ -155,3 +155,7 @@
 
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: Camera control and marker hint (`res-cam`).
 2026-12-01 — Gemini 4 Neon at high (agy), builder — note 2 on the 2026-12-01 Mac test copy: columns keep scrollbar room and open dropdowns float above them.
+
+2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: All scenes whole, paths wrap, Render one width, even-width frame count, the panel scrolls as one when short (UI audit).
+
+2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.

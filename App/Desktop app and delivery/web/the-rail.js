@@ -135,6 +135,7 @@ import { whenTold } from "./event-route.js";
 import { theSeamsAreLive, thePagesAreMarked } from "./panes.js";
 import { theValueIsDrawnInto } from "./the-value-drawn.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
+import { theBoxLeftOpenTakesTheFocus } from "./the-focus-moves.js";
 
 const shell = window.__TAURI__;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -392,14 +393,14 @@ function aServerRow(server) {
   // through the typography point and is never joined into a sentence (X7).
   row.title = server.name;
 
-  if (server.badge) {
+  {
     const badge = document.createElement("span");
     // The eight are the drawing's and the application checked this one against
     // them, so nothing unvalidated becomes a class here. **Two names added
     // rather than one string joined**: a class list is the one place the page
     // may put a value, and joining it into a string is the shape X7 forbids
     // everywhere else.
-    badge.classList.add("badge", server.badge);
+    badge.classList.add("badge", server.badge || "neutral");
     row.appendChild(badge);
   }
 
@@ -416,24 +417,9 @@ function aServerRow(server) {
   // picks out a row the day they do.
   row.dataset.server = server.server;
   row.setAttribute("aria-haspopup", "menu");
-  if (server.activities?.length || (server.dot && server.paused)) {
-    const dots = document.createElement("span");
-    dots.className = "rdotlist";
-    if (server.activities?.length) {
-      if (server.dot?.rendering) dots.appendChild(theDotIsDrawn(server.dot));
-      for (const activity of server.activities) {
-        dots.appendChild(theDotIsDrawn(activity));
-      }
-    } else if (server.dot) {
-      dots.appendChild(theDotIsDrawn(server.dot));
-    }
-    if (server.paused) dots.appendChild(thePauseMarkIsDrawn(server.paused));
-    row.appendChild(dots);
-  } else if (server.paused) {
-    row.appendChild(thePauseMarkIsDrawn(server.paused));
-  } else if (server.dot) {
-    row.appendChild(theDotIsDrawn(server.dot));
-  }
+  const status = theStatusIsDrawn(server);
+  row.appendChild(status);
+  if (status.title) row.title = [server.name, status.title].join(' · ');
 
   row.addEventListener("click", () => theCurrentPlaceIs(A_SERVER, server.server));
   const menu = (press) => {
@@ -450,61 +436,52 @@ function aServerRow(server) {
   return row;
 }
 
-/// **The row's dots say what the server is doing** — `Design/Whole app §
-/// The server badge`. The application says what is rendering, reconnecting,
-/// downloading, uploading, or setting up; color and motion are drawn here.
-///
-/// **Last in the row, which is where the drawing puts it** — after the badge
-/// and the name — and where its narrowest-rail rule lifts it onto the badge's
-/// corner. **The open-panel mark that sat here until 2026-10-04 is gone**: an
-/// open panel is said by its own strip.
-///
-/// **Its word is the row's to read aloud, and its hover word below.** A
-/// labelled image is a child a button's name is computed from, so the row reads
-/// as the server's name followed by *Connected*, *Rendering* or *Reconnecting…* — two nodes side
-/// by side and nothing joined (X7), the shape the build runner's ruling 2 of
-/// 2026-09-13 gave the mark before it. The word is the application's, through
-/// the typography point; this file substitutes nothing.
-function theDotIsDrawn(dot) {
-  const mark = document.createElement("span");
-  mark.className = "rdot";
-  if (dot.rendering) mark.classList.add("run");
-  if (dot.reconnecting) mark.classList.add("trying");
-  if (dot.kind === "download") mark.classList.add("download");
-  if (dot.kind === "upload") mark.classList.add("upload");
-  if (dot.kind === "setup") mark.classList.add("setting-up");
-  mark.setAttribute("role", "img");
-  mark.setAttribute("aria-label", dot.said);
-  // **Its hover word is the same word**, the application's, so a pointer
-  // resting on the dot reads what it says. The row's own title stays the
-  // server's name alone: a value is never joined to a word here (X7).
-  mark.title = dot.said;
-  return mark;
-}
-
-/// **The rail's pulsing amber pause icon** (`Design/Whole app § How state is
-/// shown`, added 2026-11-30): shown beside a connected server's status dot
-/// while its queue is paused. Its word arrives from the application's `Prose`.
-function thePauseMarkIsDrawn(said) {
-  const icon = document.createElementNS(SVG_NS, "svg");
-  icon.setAttribute("class", "rpause");
-  icon.setAttribute("viewBox", "0 0 10 10");
-  icon.setAttribute("fill", "currentColor");
-  icon.setAttribute("role", "img");
-  icon.setAttribute("aria-label", said);
-  const title = document.createElementNS(SVG_NS, "title");
-  title.textContent = said;
-  icon.appendChild(title);
-  for (const x of ["1.5", "5.9"]) {
-    const bar = document.createElementNS(SVG_NS, "rect");
-    bar.setAttribute("x", x);
-    bar.setAttribute("y", "1.2");
-    bar.setAttribute("width", "2.6");
-    bar.setAttribute("height", "7.6");
-    bar.setAttribute("rx", "0.7");
-    icon.appendChild(bar);
+// Design/Whole app § The server badge, Creator-stated 2026-12-16.
+// One fixed slot; every active word remains in its accessible name.
+function theStatusIsDrawn(server) {
+  const slot = document.createElement('span');
+  slot.className = 'rstatus';
+  if (server.away) return slot;
+  const dot = server.dot;
+  const activities = server.activities || [];
+  const words = [];
+  if (server.needs_answer) words.push(server.needs_answer);
+  if (dot?.reconnecting) words.push(dot.said);
+  if (dot?.rendering) words.push([dot.said, server.render_progress == null ? '' : server.render_progress + '%'].filter(Boolean).join(' '));
+  words.push(...activities.map(a => a.said));
+  if (server.paused) words.push(server.paused);
+  slot.title = words.join(' · ');
+  if (words.length) { slot.setAttribute('role', 'img'); slot.setAttribute('aria-label', slot.title); }
+  const shapes = [];
+  if (server.needs_answer) slot.classList.add('ask');
+  else if (dot?.reconnecting) slot.classList.add('reconnecting');
+  else if (server.paused) {
+    slot.classList.add('paused'); shapes.push(['path', {d:'M5 3v10M11 3v10'}]);
+  } else if (dot?.rendering) {
+    slot.classList.add('rendering');
+    const progress = server.render_progress == null ? 25 : Math.max(0, Math.min(100, server.render_progress));
+    if (server.render_progress == null) slot.classList.add('unknown');
+    shapes.push(['circle', {class:'rtrack', cx:8, cy:8, r:5.5}],
+      ['circle', {class:'rarc', cx:8, cy:8, r:5.5, pathLength:100, 'stroke-dasharray':[progress,100].join(' ')}]);
+  } else if (activities.some(a => a.kind === 'setup')) {
+    slot.classList.add('setup'); shapes.push(['path', {d:'M10 2a4 4 0 0 0-5 5l-3 5a1.5 1.5 0 0 0 2 2l5-5a4 4 0 0 0 5-5l-3 3-2-2z'}]);
+  } else {
+    if (activities.some(a => a.kind === 'upload')) shapes.push(['path', {d:'M4 13V3m-3 3 3-3 3 3'}]);
+    if (activities.some(a => a.kind === 'download')) shapes.push(['path', {d:'M12 3v10m-3-3 3 3 3-3'}]);
+    if (shapes.length) slot.classList.add('transfers');
   }
-  return icon;
+  if (shapes.length) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    for (const [tag, attributes] of shapes) {
+      const shape = document.createElementNS(SVG_NS, tag);
+      for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+      svg.appendChild(shape);
+    }
+    slot.appendChild(svg);
+  }
+  return slot;
 }
 
 // **The six marks, and their one home is the mockup.** The drawing sizes them
@@ -662,6 +639,9 @@ function theScreenIsMounted(place, which) {
   }
   screen.host.hidden = false;
   if (screen.itIsCurrentNow) screen.itIsCurrentNow(which);
+  // **A box still open on the screen takes the focus back** (the UI review of
+  // 2026-12-17, F4).
+  theBoxLeftOpenTakesTheFocus(screen.host);
 }
 
 function theRailShowsWhereWeAre() {

@@ -567,6 +567,12 @@ pub(crate) mod words {
     pub const SOME_NEVER_ANSWERED: &str =
         "Connection lost before the server replied for some items.";
     // A paste after a cut (step 10c's Files' owed acts piece 5).
+    /// **A paste whose Cut or Copy was replaced by a later one** before it ran
+    /// (2026-12-18).
+    pub const THE_CLIPBOARD_CHANGED: &str = "Clipboard changed. Nothing was pasted.";
+    /// **Where a paste landed**, said where another folder is in view.
+    pub const PASTED_TO: &str = "to";
+    pub const DESTINATION: &str = "Destination:";
     pub const SELECT_TO_PASTE: &str = "Cut or copy a file or folder first.";
     pub const A_FOLDER_INTO_ITSELF: &str = "Can't paste a folder into itself or its subfolders.";
     pub const NOTHING_WAS_MOVED_IT_IS_HERE: &str = "Already in this folder.";
@@ -2845,6 +2851,16 @@ pub async fn the_already_exists_question_was_answered<R: Runtime>(
     before_the_files_go(app, server, row, ready, named, Some(answer), point).await
 }
 
+/// **Whether an upload still waits on one of its two questions** — asked by
+/// the page as the user comes back to the upload's server, so a question whose
+/// upload was stopped in Transfers meanwhile is not shown again
+/// (`Design/File Browser § Choices and questions stay where they belong`,
+/// 2026-12-19).
+#[tauri::command]
+pub fn the_upload_still_asks(request: String) -> bool {
+    uploads_waiting_on_their_question().holds(&request) || uploads_waiting_on_their_space_question().holds(&request)
+}
+
 /// **`File Browser` U4a: the answer to the *may not fit* warning** (`fb-space`).
 /// *Upload anyway* writes any live-job telling (`File Browser` W8), applies the
 /// collision answer, and starts the upload; *Cancel* stops the request before
@@ -3180,10 +3196,8 @@ pub fn what_the_upload_came_to(request: String) -> Option<Words> {
     uploads_that_ended().take(&request)
 }
 
-/// The Files toolbar and app menu upload items use this picker (`File Browser` H4 and `File Browser` H4a).
-///
-/// `what` is `"both"` on the first press, and `"files"` or `"folders"` where
-/// the user answered `File Browser` H4's question or used `File Browser` H4a's menu item.
+/// The Files toolbar requests `"both"` first, then `"files"` or `"folders"`
+/// if the system needs the user to choose one kind (`File Browser` H4).
 ///
 /// **`async`, because the system's file panel is put up here** and a plain
 /// command runs on the drawing thread — see [`crate::picker::asked`]. So the
@@ -4075,15 +4089,73 @@ fn the_row_of<R: Runtime>(app: &AppHandle<R>, server: &str) -> Option<ServerRow>
 /// sources of a cut and the folder written into, the box a move or a copy
 /// takes (`File Browser` W2: read when the destination is named).
 #[tauri::command]
-pub fn what_a_paste_costs<R: Runtime>(app: AppHandle<R>, server: String, into: Vec<u8>) -> Option<TheLiveJobBox> {
-    let (_, pasteboard) = crate::managing_files::what_the_pasteboard_holds()?;
+pub fn what_a_paste_costs<R: Runtime>(app: AppHandle<R>, server: String, into: Vec<u8>) -> Option<WhatAPasteCosts> {
+    let (number, _, pasteboard) = crate::managing_files::what_the_pasteboard_holds_and_its_number()?;
     let holds = what_the_record_holds(&app, &server);
     let act = match pasteboard.act {
         CutOrCopy::Cut => "move",
         CutOrCopy::Copy => "copy",
     };
     let the_box = the_live_job_box_over_the_record(act, &pasteboard.entries, Some(&into), holds.as_ref()).0;
-    what_this_server_relies_on(&app, &server).added_to(the_box, act, &pasteboard.entries, Some(&into))
+    Some(WhatAPasteCosts {
+        taken: number,
+        the_box: what_this_server_relies_on(&app, &server).added_to(the_box, act, &pasteboard.entries, Some(&into)),
+    })
+}
+
+/// **What [`a_paste_is_made`] is told before it goes** — the box, where one is
+/// owed, and **which Cut or Copy this paste is of**, handed back at every step
+/// so an answer never reaches files taken later (`Design/File Browser § Acting
+/// on files`, 2026-12-18).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WhatAPasteCosts {
+    pub taken: u32,
+    pub the_box: Option<TheLiveJobBox>,
+}
+
+/// **What a paste came to, and the same said from another folder** —
+/// `Design/File Browser § What the screen says around an act`, 2026-12-18:
+/// *Moved scene.blend.* over the folder it landed in, *Moved scene.blend to
+/// /home/ubuntu.* anywhere else on that server.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ThePasteAnswer {
+    #[serde(flatten)]
+    pub answer: AnActsAnswer,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<ThePasteSaidElsewhere>,
+}
+
+/// The folder a paste went into, and the line that names it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ThePasteSaidElsewhere {
+    pub into: Vec<u8>,
+    pub said: Words,
+}
+
+impl From<AnActsAnswer> for ThePasteAnswer {
+    fn from(answer: AnActsAnswer) -> Self {
+        ThePasteAnswer { answer, elsewhere: None }
+    }
+}
+
+impl ThePasteAnswer {
+    /// A paste that ran, with its destination named for another folder's view.
+    fn that_ran(answer: AnActsAnswer, into: &[u8]) -> Self {
+        let folder = String::from_utf8_lossy(into).into_owned();
+        let said = match &answer {
+            // The sentence's own full stop goes after the folder.
+            AnActsAnswer::Done { said: Some(said) } => {
+                let mut lead = said.clone();
+                lead.pieces.pop();
+                Some(lead.then(words::PASTED_TO).and_a_path(folder).then(".").joined())
+            }
+            AnActsAnswer::Said { said } => {
+                Some(said.clone().then(words::DESTINATION).and_a_path(folder).then(".").joined())
+            }
+            _ => None,
+        };
+        ThePasteAnswer { answer, elsewhere: said.map(|said| ThePasteSaidElsewhere { into: into.to_vec(), said }) }
+    }
 }
 
 /// **Paste** — `File Browser` M5, `File Browser` M8, `File Browser` M14 and `File Browser` M15. `answer` is the box's,
@@ -4102,19 +4174,20 @@ pub async fn a_paste_is_made<R: Runtime>(
     server: String,
     into: Vec<u8>,
     answer: Option<String>,
-) -> AnActsAnswer {
+    taken: Option<u32>,
+) -> ThePasteAnswer {
     // **A paste that outlived its waiter still runs**, so a second one waits
     // for it: after *Paste timed out* the busy marks are gone, and a second
     // paste of the same cut could copy what the first is removing (`File
     // Browser` M19a, after the fresh look).
     if a_paste_still_runs_on(&server) {
-        return AnActsAnswer::Said { said: Words::plain(words::A_PASTE_STILL_RUNS) };
+        return AnActsAnswer::Said { said: Words::plain(words::A_PASTE_STILL_RUNS) }.into();
     }
     let (heard, listened) = tokio::sync::watch::channel(());
     let later = app.clone();
     let on = server.clone();
     the_paste_is_waited_for(
-        the_paste_itself(app, server, into, answer, heard),
+        the_paste_itself(app, server, into, answer, taken, heard),
         listened,
         HOW_LONG_A_SILENT_PASTE_IS_WAITED_FOR,
         move |going| the_paste_is_followed(later, on, going),
@@ -4137,8 +4210,8 @@ pub fn a_paste_still_runs_on(server: &str) -> bool {
 /// **The answer of a paste that ended after *Paste timed out***, kept for the
 /// page to take once (`File Browser` M19a, after the fresh look) — the newest
 /// per server, as an upload's ending is kept.
-fn the_late_paste_answers() -> &'static Mutex<std::collections::HashMap<String, AnActsAnswer>> {
-    static HELD: std::sync::OnceLock<Mutex<std::collections::HashMap<String, AnActsAnswer>>> = std::sync::OnceLock::new();
+fn the_late_paste_answers() -> &'static Mutex<std::collections::HashMap<String, ThePasteAnswer>> {
+    static HELD: std::sync::OnceLock<Mutex<std::collections::HashMap<String, ThePasteAnswer>>> = std::sync::OnceLock::new();
     HELD.get_or_init(Default::default)
 }
 
@@ -4148,14 +4221,14 @@ fn the_late_paste_answers() -> &'static Mutex<std::collections::HashMap<String, 
 /// line says how it really ended and the folder is read again. **Without
 /// this, *Paste timed out* was the last word** and later progress left the
 /// line on *Copying 40 of 40* for good.
-fn the_paste_is_followed<R: Runtime>(app: AppHandle<R>, server: String, going: tokio::task::JoinHandle<AnActsAnswer>) {
+fn the_paste_is_followed<R: Runtime>(app: AppHandle<R>, server: String, going: tokio::task::JoinHandle<ThePasteAnswer>) {
     if let Ok(mut held) = the_pastes_still_running().lock() {
         *held.entry(server.clone()).or_default() += 1;
     }
     tokio::spawn(async move {
         let late = going
             .await
-            .unwrap_or_else(|_| AnActsAnswer::Said { said: Words::plain(words::PASTE_STOPPED) });
+            .unwrap_or_else(|_| AnActsAnswer::Said { said: Words::plain(words::PASTE_STOPPED) }.into());
         if let Ok(mut held) = the_pastes_still_running().lock() {
             if let Some(count) = held.get_mut(&server) {
                 *count = count.saturating_sub(1);
@@ -4178,7 +4251,7 @@ fn the_paste_is_followed<R: Runtime>(app: AppHandle<R>, server: String, going: t
 /// **The answer of a paste that ended after its waiter answered**, taken once
 /// — `File Browser` M19a, after the fresh look.
 #[tauri::command]
-pub fn the_late_paste_answer(server: String) -> Option<AnActsAnswer> {
+pub fn the_late_paste_answer(server: String) -> Option<ThePasteAnswer> {
     the_late_paste_answers().lock().ok()?.remove(&server)
 }
 
@@ -4199,15 +4272,16 @@ pub const HOW_LONG_A_SILENT_PASTE_IS_WAITED_FOR: std::time::Duration = std::time
 ///
 /// **`outlived` is handed the paste still running** where the limit passed,
 /// so its end can be followed (after the fresh look).
-pub async fn the_paste_is_waited_for<F, O>(
+pub async fn the_paste_is_waited_for<A, F, O>(
     paste: F,
     mut heard: tokio::sync::watch::Receiver<()>,
     quiet_for: std::time::Duration,
     outlived: O,
-) -> AnActsAnswer
+) -> A
 where
-    F: std::future::Future<Output = AnActsAnswer> + Send + 'static,
-    O: FnOnce(tokio::task::JoinHandle<AnActsAnswer>),
+    A: From<AnActsAnswer> + Send + 'static,
+    F: std::future::Future<Output = A> + Send + 'static,
+    O: FnOnce(tokio::task::JoinHandle<A>),
 {
     let mut going = tokio::spawn(paste);
     let mut listening = true;
@@ -4217,7 +4291,7 @@ where
             ended = &mut going => {
                 return match ended {
                     Ok(answer) => answer,
-                    Err(_) => AnActsAnswer::Said { said: Words::plain(words::PASTE_STOPPED) },
+                    Err(_) => AnActsAnswer::Said { said: Words::plain(words::PASTE_STOPPED) }.into(),
                 };
             }
             changed = heard.changed(), if listening => {
@@ -4229,7 +4303,7 @@ where
             }
             _ = tokio::time::sleep(quiet_for) => {
                 outlived(going);
-                return AnActsAnswer::Said { said: Words::plain(words::PASTE_TIMED_OUT) };
+                return AnActsAnswer::Said { said: Words::plain(words::PASTE_TIMED_OUT) }.into();
             }
         }
     }
@@ -4242,22 +4316,30 @@ async fn the_paste_itself<R: Runtime>(
     server: String,
     into: Vec<u8>,
     answer: Option<String>,
+    taken: Option<u32>,
     heard: tokio::sync::watch::Sender<()>,
-) -> AnActsAnswer {
+) -> ThePasteAnswer {
     let (row, point, _) = match what_an_act_runs_on(&app, &server) {
         Ok(held) => held,
-        Err(said) => return said,
+        Err(said) => return said.into(),
     };
-    let Some((_, pasteboard)) = crate::managing_files::what_the_pasteboard_holds()
-        .filter(|(on, _)| *on == server)
+    let Some((number, _, pasteboard)) = crate::managing_files::what_the_pasteboard_holds_and_its_number()
+        .filter(|(_, on, _)| *on == server)
         .filter(|_| what_paste_carries_on(&row).is_some())
     else {
         return AnActsAnswer::Said {
             said: Words::plain(words::SELECT_TO_PASTE),
-        };
+        }
+        .into();
     };
+    // **Only the Cut or Copy this paste was pressed on** (2026-12-18): one
+    // taken since is never moved or copied on an answer given for another.
+    if taken != Some(number) {
+        return AnActsAnswer::Said { said: Words::plain(words::THE_CLIPBOARD_CHANGED) }.into();
+    }
+    let agreed = crate::managing_files::what_the_paste_asked_about(number, &into);
     if pasteboard.act == CutOrCopy::Copy {
-        return a_paste_after_a_copy(&app, &server, &row, &point, &pasteboard, &into, answer, &heard).await;
+        return a_paste_after_a_copy(&app, &server, &row, &point, &pasteboard, &into, answer, &heard, (number, &agreed)).await;
     }
     let answer = the_answer_from(answer.as_deref());
     let holds = what_the_record_holds(&app, &server);
@@ -4270,7 +4352,8 @@ async fn the_paste_itself<R: Runtime>(
     let Some(run) = run else {
         return AnActsAnswer::Said {
             said: Words::plain(words::NOTHING_MOVED_THE_RECORD),
-        };
+        }
+        .into();
     };
     let door = TheApplicationsRecord { app: app.clone() };
     let marking = the_marking_door(&app, &row);
@@ -4290,6 +4373,7 @@ async fn the_paste_itself<R: Runtime>(
         &run,
         the_package_area_to_copy_with(&row).as_deref(),
         &crate::managing_files::TheSignOfLife { every: crate::managing_files::HOW_OFTEN_A_COPY_IS_LOOKED_AT, alive: &alive },
+        Some(&agreed),
     )
     .await;
     if let crate::managing_files::WhatThePasteCameTo::Ran { done, refused, not_done, .. } = &came_to {
@@ -4303,6 +4387,9 @@ async fn the_paste_itself<R: Runtime>(
             &named,
         );
     }
+    if let crate::managing_files::WhatThePasteCameTo::AsksFirst(comparisons) = &came_to {
+        crate::managing_files::a_paste_asked_about(number, &into, the_paths_in_conflict(comparisons));
+    }
     crate::managing_files::the_paste_has_come_to(&server, &pasteboard, &came_to);
     let labels = holds.as_ref().map(|holds| holds.the_labels()).unwrap_or_default();
     let answer = what_the_paste_says(&came_to, &pasteboard.entries, &into, &named, &labels, TheCollidingAct::APasteAfterACut);
@@ -4310,10 +4397,20 @@ async fn the_paste_itself<R: Runtime>(
     match &came_to {
         crate::managing_files::WhatThePasteCameTo::Ran { record, .. } => {
             let from = pasteboard.entries.first().and_then(|one| the_folder_above(one)).unwrap_or_default();
-            and_what_did_not_go(answer, record, &door, &from, crate::record::file_acts::WhichAct::Move)
+            ThePasteAnswer::that_ran(
+                and_what_did_not_go(answer, record, &door, &from, crate::record::file_acts::WhichAct::Move),
+                &into,
+            )
         }
-        _ => answer,
+        _ => answer.into(),
     }
+}
+
+/// The paths a question names as already there.
+fn the_paths_in_conflict(
+    comparisons: &[smoozy_file_browser::already_exists::AComparison],
+) -> std::collections::HashSet<Vec<u8>> {
+    comparisons.iter().filter(|one| one.what.is_a_collision()).map(|one| one.landing_path.clone()).collect()
 }
 
 /// **The box's answer, as the page sends it** — Replace, Keep both, Skip
@@ -4341,7 +4438,8 @@ async fn a_paste_after_a_copy<R: Runtime>(
     into: &[u8],
     answer: Option<String>,
     heard: &tokio::sync::watch::Sender<()>,
-) -> AnActsAnswer {
+    (number, agreed): (u32, &std::collections::HashSet<Vec<u8>>),
+) -> ThePasteAnswer {
     let answer = the_answer_from(answer.as_deref());
     let holds = what_the_record_holds(app, server);
     let (_, named) = the_live_job_box_over_the_record("copy", &pasteboard.entries, Some(into), holds.as_ref());
@@ -4352,7 +4450,8 @@ async fn a_paste_after_a_copy<R: Runtime>(
     else {
         return AnActsAnswer::Said {
             said: Words::plain(words::NOTHING_COPIED_THE_RECORD),
-        };
+        }
+        .into();
     };
     let door = TheApplicationsRecord { app: app.clone() };
     let marking = the_marking_door(app, row);
@@ -4390,8 +4489,12 @@ async fn a_paste_after_a_copy<R: Runtime>(
         package_area.as_deref(),
         &moved,
         &crate::managing_files::TheSignOfLife { every: crate::managing_files::HOW_OFTEN_A_COPY_IS_LOOKED_AT, alive: &alive },
+        Some(agreed),
     )
     .await;
+    if let crate::managing_files::WhatTheCopyCameTo::AsksFirst(comparisons) = &came_to {
+        crate::managing_files::a_paste_asked_about(number, into, the_paths_in_conflict(comparisons));
+    }
     if let crate::managing_files::WhatTheCopyCameTo::Ran { done, refused, not_done, .. } = &came_to {
         the_paste_goes_in_the_diary(
             app,
@@ -4409,9 +4512,12 @@ async fn a_paste_after_a_copy<R: Runtime>(
     match &came_to {
         crate::managing_files::WhatTheCopyCameTo::Ran { record, .. } => {
             let from = pasteboard.entries.first().and_then(|one| the_folder_above(one)).unwrap_or_default();
-            and_what_did_not_go(answer, record, &door, &from, crate::record::file_acts::WhichAct::Copy)
+            ThePasteAnswer::that_ran(
+                and_what_did_not_go(answer, record, &door, &from, crate::record::file_acts::WhichAct::Copy),
+                into,
+            )
         }
-        _ => answer,
+        _ => answer.into(),
     }
 }
 
@@ -7473,6 +7579,10 @@ impl<T> Held<T> {
     fn take(&self, key: &str) -> Option<T> {
         self.0.lock().ok()?.as_mut()?.remove(key)
     }
+
+    fn holds(&self, key: &str) -> bool {
+        self.0.lock().is_ok_and(|held| held.as_ref().is_some_and(|held| held.contains_key(key)))
+    }
 }
 
 /// The server, its row, the upload, and **the jobs the question's live-job
@@ -10340,7 +10450,7 @@ mod tests {
         // through `src/uploading.rs`, and no longer goes to Transfers.
         // A drop on a folder's row hands its folder too (the four questions,
         // scout 2.19, 2026-11-12).
-        assert!(code.contains("theUploadIsConfirmed(ask.chosen, into);"), "the confirmed upload");
+        assert!(code.contains("theUploadIsConfirmed(ask.chosen, into, which);"), "the confirmed upload");
         assert!(!code.contains("aTransferIsStarted(\"upload\")"), "the upload still goes to Transfers");
         assert!(code.contains("() => aTransferIsStarted(\"download\")"), "the toolbar's Download");
         assert!(code.contains("aTransferIsStarted(item.act);"), "the menus' Download and Download to…");
@@ -10468,9 +10578,10 @@ mod tests {
         let code = the_page_code();
         assert!(!code.contains("mcap"), "the drawing's side-by-side caption is drawn");
         assert!(!code.contains("className = \"menus\""), "the whole pane is shaded for a menu");
-        let shown = the_pages_function("function theRightClickMenuIsShown(row, press) {");
+        let shown = the_pages_function("function theRightClickMenuIsShown(row, opener, press) {");
         assert!(shown.contains("press.clientX") && shown.contains("press.clientY"));
-        assert!(shown.contains("\"mousedown\"") && shown.contains("\"Escape\""));
+        assert!(shown.contains("\"mousedown\"") && shown.contains("theMenuKeyIsPressed"));
+        assert!(include_str!("../../web/the-focus-moves.js").contains("\"Escape\""));
         assert!(the_menus().iter().all(|menu| !format!("{menu:?}").contains("Right-click")));
         let sheet = include_str!("../../web/files.css");
         assert!(sheet.contains(".fctx {") && sheet.contains("var(--fctx-x"));
@@ -10505,11 +10616,12 @@ mod tests {
         let fresh = showing.find("folder = theFoldersKept.get(which) || null;").expect("the last server's folder is let go of");
         // **The hand-over is taken in one place**, which a hand-over while
         // Files shows takes too (the Creator's ninth notes, note 5).
-        let asked = showing.find("theFolderAskedForIsTaken();").expect("a folder handed over is taken");
+        let asked = showing.find("({ goesTo, named } = theFolderAskedForIsTaken());").expect("a folder handed over is taken");
         assert!(fresh < asked, "the folder another screen handed over does not win");
         assert!(showing.contains("theChoiceIsLetGo();"));
         assert!(the_pages_function("function theChoiceIsLetGo() {").contains("chosen = [];"));
-        assert!(the_pages_function("function theFolderAskedForIsTaken() {").contains("folder = theFolderAskedFor;"));
+        assert!(showing.contains("if (anotherServer) folder = goesTo;"));
+        assert!(the_pages_function("function theFolderAskedForIsTaken() {").contains("goesTo: theFolderAskedFor"));
     }
 
     /// **Must-do 24: the delete box's tick is saved through the shared
@@ -14300,7 +14412,7 @@ export function theElapsed() { return document.createElement("span"); }"#,
             ("the-machines-own-words.js", "export function theMachinesOwnWordsFor() {}"),
             (
                 "the-typed-text.js",
-                "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {}",
+                "export function theTypingIsTakenFrom() { return null; } export function theTypingIsPutBackInto() {} export function aFieldIsBeingTypedIn() { return false; }",
             ),
         ] {
             std::fs::write(folder.join(name), text).expect("a stand-in is written");
@@ -14710,9 +14822,8 @@ console.log(JSON.stringify(out));
             "uploadPressed": { "asked": [{ "command": "an_upload_is_asked_for", "what": "both" }], "question": true, "boxes": 0 },
             "filesAnswered": { "asked": [{ "command": "an_upload_is_asked_for", "what": "files" }, went], "question": false, "boxes": 0 },
             "dropped": { "asked": [{ "command": "files_were_dropped", "paths": ["/Users/a/textures", "/Users/a/one.png"] }, went], "boxes": 0 },
-            "menuFiles": { "asked": [{ "command": "an_upload_is_asked_for", "what": "files" }, went], "question": false },
-            "menuFolders": { "asked": [{ "command": "an_upload_is_asked_for", "what": "folders" }, went], "question": false },
-            "whileAway": { "available": false, "asked": [{ "command": "an_upload_is_asked_for", "what": "files" }] },
+            "foldersAnswered": { "asked": [{ "command": "an_upload_is_asked_for", "what": "both" }, { "command": "an_upload_is_asked_for", "what": "folders" }, went], "question": false },
+            "whileAway": { "asked": [{ "command": "an_upload_is_asked_for", "what": "both" }] },
         });
         assert_eq!(got, wanted);
     }
@@ -14755,7 +14866,7 @@ globalThis.window = {
     },
   },
 };
-const files = await import("./files.js");
+await import("./files.js");
 const host = anElement("div");
 body.appendChild(host);
 globalThis.theTab.itIsDrawn(host);
@@ -14776,16 +14887,19 @@ out.filesAnswered = { asked: taken(), question: question(), boxes: boxes() };
 theDrop({ payload: { type: "drop", paths: ["/Users/a/textures", "/Users/a/one.png"] } });
 await settled();
 out.dropped = { asked: taken(), boxes: boxes() };
-theAsks.push(answers.go, answers.go, answers.go);
-await files.theUploadIsAskedFor("files");
-out.menuFiles = { asked: taken(), question: question() };
-await files.theUploadIsAskedFor("folders");
-out.menuFolders = { asked: taken(), question: question() };
-const after = files.theUploadIsAskedFor("files");
+theAsks.push(answers.whichKind, answers.go, answers.go);
+const upload = host.querySelector("span.uphold").querySelector("button.ib");
+upload.press("click");
+await settled();
+host.querySelector("div.fask").querySelectorAll("button")[1].press("click");
+await settled();
+out.foldersAnswered = { asked: taken(), question: question() };
+upload.press("click");
 globalThis.theTab.itIsPutAway();
-await after;
-await files.theUploadIsAskedFor("folders");
-out.whileAway = { available: files.theBrowserCanUpload(), asked: taken() };
+await settled();
+upload.press("click");
+await settled();
+out.whileAway = { asked: taken() };
 console.log(JSON.stringify(out));
 "#;
 
@@ -16319,9 +16433,9 @@ console.log(JSON.stringify(out));
             held.remove("note-16-server");
         }
         if let Ok(mut held) = the_late_paste_answers().lock() {
-            held.insert("note-16-server".into(), AnActsAnswer::Done { said: None });
+            held.insert("note-16-server".into(), AnActsAnswer::Done { said: None }.into());
         }
-        assert_eq!(the_late_paste_answer("note-16-server".into()), Some(AnActsAnswer::Done { said: None }));
+        assert_eq!(the_late_paste_answer("note-16-server".into()), Some(AnActsAnswer::Done { said: None }.into()));
         assert_eq!(the_late_paste_answer("note-16-server".into()), None, "taken once");
         let this = include_str!("files.rs");
         assert!(this.contains("move |going| the_paste_is_followed(later, on, going),"));
@@ -16564,15 +16678,435 @@ console.log(JSON.stringify(out));
             ] },
             "pasted": { "asked": [
                 { "command": "what_a_paste_costs", "into": here.to_vec() },
-                { "command": "a_paste_is_made", "into": here.to_vec(), "answer": null },
+                { "command": "a_paste_is_made", "into": here.to_vec(), "answer": null, "taken": 7 },
             ], "boxes": 1 },
             "answered": { "asked": [
-                { "command": "a_paste_is_made", "into": here.to_vec(), "answer": "replace" },
+                { "command": "a_paste_is_made", "into": here.to_vec(), "answer": "replace", "taken": 7 },
                 { "command": "the_files_tab" },
             ] },
         });
         assert_eq!(got, wanted);
     }
+
+    /// **A paste's line from another folder names where it landed**, with the
+    /// counts of a paste that only partly ran kept (the completion review,
+    /// item 23).
+    #[test]
+    fn a_paste_seen_from_another_folder_names_its_destination() {
+        let read = |answer: &ThePasteAnswer| as_read(&answer.elsewhere.as_ref().expect("a line").said).replace('\u{a0}', " ");
+        let moved = AnActsAnswer::Done { said: Some(Words::around(words::MOVED_ITEMS_LEAD, "scene.blend", ".").joined()) };
+        assert_eq!(read(&ThePasteAnswer::that_ran(moved.clone(), b"/home/ubuntu")), "Moved scene.blend to /home/ubuntu .");
+        let partly = AnActsAnswer::Said { said: Words::after("2", words::MOVED_COUNT_REST) };
+        assert_eq!(read(&ThePasteAnswer::that_ran(partly, b"/home/ubuntu")), "2 moved, Destination: /home/ubuntu .");
+        // The page reads the answer's own fields as before.
+        let sent = serde_json::to_value(ThePasteAnswer::that_ran(moved, b"/a")).expect("serialises");
+        assert_eq!(sent["is"], "done");
+        assert_eq!(sent["elsewhere"]["into"], serde_json::json!(b"/a".to_vec()));
+    }
+
+    /// **The completion review, items 16 to 20, 22 and 23, on the page itself**:
+    /// two folders, and two servers, holding files of the same names. **Skipped,
+    /// and says so, where no Node is installed.**
+    #[test]
+    fn the_choice_and_the_questions_stay_with_their_folder_and_server() {
+        use smoozy_file_browser::already_exists::{AComparison, Comparison};
+        let renders: &[u8] = b"/home/ubuntu/renders";
+        let proofs: &[u8] = b"/home/ubuntu/renders/proofs";
+        let both = || vec![an_entry("v13.blend", Kind::File, 1_000), an_entry("v14.blend", Kind::File, 1_000)];
+        let mut folders = serde_json::Map::new();
+        for (at, entries) in [(renders, both()), (proofs, both()), (b"/one", vec![an_entry("v13.blend", Kind::File, 1_000)])] {
+            let mut reading = the_tab("row", at, None, a_folder_being_read(at), None, None, false);
+            reading.a_reading_follows = true;
+            let mut rows = the_tab_after_the_reading(
+                TheOrder::default(),
+                "row",
+                at,
+                None,
+                WhatTheReadingFound::TheFolder { entries, free: None },
+                Some(ObservedValue::Connected),
+                false,
+            );
+            paste_is_offered_on(&mut rows, Some(1));
+            folders.insert(
+                String::from_utf8_lossy(at).into_owned(),
+                serde_json::json!({ "reading": reading, "rows": rows }),
+            );
+        }
+        let asks = what_the_paste_says(
+            &crate::managing_files::WhatThePasteCameTo::AsksFirst(vec![AComparison {
+                landing_path: b"/home/ubuntu/renders/v13.blend".to_vec(),
+                what: Comparison::CollidesWithAFile,
+            }]),
+            &[b"/one/v13.blend".to_vec()],
+            renders,
+            &[],
+            &[],
+            TheCollidingAct::APasteAfterACut,
+        );
+        let done = ThePasteAnswer::that_ran(
+            AnActsAnswer::Done { said: Some(Words::around(words::MOVED_ITEMS_LEAD, "v13.blend", ".").joined()) },
+            renders,
+        );
+        let answers = serde_json::json!({ "folders": folders, "asks": asks, "done": done });
+        let folder = std::env::temp_dir().join(format!("smoozy-choice-page-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("a scratch folder");
+        let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+        for page in ["files.js", "the-value-drawn.js", "the-focus-moves.js"] {
+            std::fs::copy(web.join(page), folder.join(page)).expect("the page is copied");
+        }
+        for (name, text) in THE_LISTS_STAND_INS {
+            if name != "harness.js" {
+                std::fs::write(folder.join(name), text).expect("a stand-in is written");
+            }
+        }
+        let the_document = &THE_HIDDEN_FILES_HARNESS
+            [..THE_HIDDEN_FILES_HARNESS.find("const answers = JSON.parse").expect("the shared document")];
+        std::fs::write(folder.join("harness.js"), format!("{the_document}{THE_CHOICE_HARNESS}")).expect("the harness is written");
+        std::fs::write(folder.join("answers.json"), answers.to_string()).expect("the answers are written");
+        let ran = std::process::Command::new("node").arg(folder.join("harness.js")).current_dir(&folder).output();
+        let _ = std::fs::remove_dir_all(&folder);
+        let Ok(ran) = ran else {
+            eprintln!("SKIPPED: no Node on this computer, so the Files page was not run");
+            return;
+        };
+        assert!(ran.status.success(), "the page did not run: {}", String::from_utf8_lossy(&ran.stderr));
+        let got: serde_json::Value =
+            serde_json::from_str(String::from_utf8_lossy(&ran.stdout).trim()).expect("the harness prints one answer");
+        assert_eq!(
+            got,
+            serde_json::json!({
+                // 16: up a folder, nothing is chosen and Delete asks nothing.
+                "refreshed": ["v13.blend", "v14.blend"],
+                "up": { "chosen": [], "deletes": [] },
+                // 17: the link's file is chosen only once its folder is drawn.
+                "linkWaiting": { "chosen": [], "deletes": [] },
+                "linkDrawn": { "chosen": ["v13.blend"], "deletes": ["A /home/ubuntu/renders/v13.blend"] },
+                "linkMissing": [],
+                // 19: a filter that hides the file goes, one that does not stays.
+                "filterInTheWay": { "chosen": ["v13.blend"], "filter": "" },
+                "filterThatFits": { "chosen": ["v13.blend"], "filter": "v13" },
+                // 20: the cursor stays where it was through a redraw.
+                "rename": { "first": "selected", "then": [8, 8] },
+                // 18: the other server's rows are gone before it answers.
+                "otherServer": { "rows": 0, "tools": 0, "deletes": [] },
+                // 22: the question waits for its own server, and is drawn once.
+                "question": { "onB": 0, "backOnA": 1, "awayAgain": 0, "backAgain": 1 },
+                "answered": ["A /home/ubuntu/renders replace 7"],
+                // 23: the line names the folder where another is in view.
+                "movedHere": "Moved v13.blend.",
+                "movedElsewhere": "Moved v13.blend to /home/ubuntu/renders.",
+            })
+        );
+    }
+
+    /// **An upload's questions stay with the server it goes to** — `Design/File
+    /// Browser § Choices and questions stay where they belong`, 2026-12-19 (the
+    /// workflow review, item 24): not drawn over another server, whether it was
+    /// left while counting or between the two questions; drawn once on the way
+    /// back; two uploads' questions one at a time, each answered for itself;
+    /// and never again once the upload was stopped. Skipped, and says so, where
+    /// no Node is installed.
+    #[test]
+    fn an_uploads_questions_stay_with_the_server_it_goes_to() {
+        let here: &[u8] = b"/home/ubuntu";
+        let mut reading = the_tab("A", here, None, a_folder_being_read(here), None, None, false);
+        reading.a_reading_follows = true;
+        let rows = the_tab_after_the_reading(
+            TheOrder::default(),
+            "A",
+            here,
+            None,
+            WhatTheReadingFound::TheFolder { entries: vec![an_entry("v13.blend", Kind::File, 1_000)], free: None },
+            Some(ObservedValue::Connected),
+            false,
+        );
+        let question = TheCollisionQuestion {
+            headline: Words::plain("1 file already exists"),
+            compared_by: Prose::new("Compared by name."),
+            names: vec![Verbatim::new("v13.blend")],
+            and_more: None,
+            placed_by_the_check: None,
+            live_jobs: None,
+            interrupted: None,
+            answers: ["replace", "stop"]
+                .into_iter()
+                .map(|answer| AnAnswer {
+                    answer: Verbatim::new(answer),
+                    label: Prose::new(answer),
+                    put_forward: false,
+                })
+                .collect(),
+        };
+        let answers = serde_json::json!({
+            "reading": reading,
+            "rows": rows,
+            "go": the_upload_goes_with(&[std::path::PathBuf::from("/Users/a/v13.blend")]),
+            "exists": question,
+            "space": the_upload_may_not_fit_question(12_000_000_000, 5_000_000_000),
+            "refused": TheUploadGoes::DidNotStart { said: Words::plain(words::NOT_CONNECTED) },
+        });
+        let folder = std::env::temp_dir().join(format!("smoozy-upload-questions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("a scratch folder");
+        let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+        for page in ["files.js", "the-value-drawn.js", "the-focus-moves.js"] {
+            std::fs::copy(web.join(page), folder.join(page)).expect("the page is copied");
+        }
+        for (name, text) in THE_LISTS_STAND_INS {
+            if name != "harness.js" {
+                std::fs::write(folder.join(name), text).expect("a stand-in is written");
+            }
+        }
+        let the_document = &THE_HIDDEN_FILES_HARNESS
+            [..THE_HIDDEN_FILES_HARNESS.find("const answers = JSON.parse").expect("the shared document")];
+        std::fs::write(folder.join("harness.js"), format!("{the_document}{THE_UPLOAD_QUESTIONS_HARNESS}"))
+            .expect("the harness is written");
+        std::fs::write(folder.join("answers.json"), answers.to_string()).expect("the answers are written");
+        let ran = std::process::Command::new("node").arg(folder.join("harness.js")).current_dir(&folder).output();
+        let _ = std::fs::remove_dir_all(&folder);
+        let Ok(ran) = ran else {
+            eprintln!("SKIPPED: no Node on this computer, so the Files page was not run");
+            return;
+        };
+        assert!(ran.status.success(), "the page did not run: {}", String::from_utf8_lossy(&ran.stderr));
+        let got: serde_json::Value =
+            serde_json::from_str(String::from_utf8_lossy(&ran.stdout).trim()).expect("the harness prints one answer");
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "whileCounting": { "onB": [], "backOnA": ["1 file already exists"] },
+                "betweenTheTwo": { "onB": [], "backOnA": ["This upload may not fit"] },
+                "answered": ["exists r1 replace", "space r1 upload-anyway"],
+                "afterwards": { "onB": [], "backOnA": [] },
+                "two": { "first": 1, "then": 1, "none": 0 },
+                "eachItsOwn": ["exists r2 stop", "exists r3 replace"],
+                "stoppedWhileAway": [],
+                "stoppedBehind": { "up": 1, "after": 0 },
+                "refused": { "onB": "", "backOnA": "Upload not started: server not connected." },
+            })
+        );
+    }
+
+    /// **The scenario for [`an_uploads_questions_stay_with_the_server_it_goes_to`]**.
+    const THE_UPLOAD_QUESTIONS_HARNESS: &str = r#"const answers = JSON.parse(readFileSync("answers.json", "utf8"));
+let theDrop = null, answered = [];
+const held = [], asking = new Set();
+const answerOf = (command, args) => {
+  if (command === "the_files_tab") return structuredClone(answers.reading);
+  if (command === "the_folder_is_read") return structuredClone(answers.rows);
+  if (command === "files_were_dropped") return structuredClone(answers.go);
+  if (command === "the_upload_still_asks") return asking.has(args.request);
+  return null;
+};
+const heldOnes = ["the_upload_is_confirmed", "the_already_exists_question_was_answered", "the_upload_space_question_was_answered"];
+globalThis.window = { innerWidth: 1000, innerHeight: 800, __TAURI__: {
+  core: { invoke(command, args) {
+    if (command === "the_already_exists_question_was_answered") { answered.push(`exists ${args.request} ${args.answer}`); asking.delete(args.request); }
+    if (command === "the_upload_space_question_was_answered") { answered.push(`space ${args.request} ${args.answer}`); asking.delete(args.request); }
+    if (heldOnes.includes(command)) return new Promise((done) => held.push(done));
+    return Promise.resolve(answerOf(command, args || {}));
+  } },
+  webviewWindow: { getCurrentWebviewWindow: () => ({ onDragDropEvent(handler) { theDrop = handler; return Promise.resolve(() => {}); } }) },
+} };
+await import("./files.js");
+const host = anElement("div");
+body.appendChild(host);
+globalThis.theTab.itIsDrawn(host);
+const settled = async () => { for (let at = 0; at < 8; at += 1) await new Promise((done) => setTimeout(done, 0)); };
+const show = async (server) => { globalThis.theTab.itIsShowing(server); await settled(); };
+const boxes = () => body.querySelectorAll("div.modal");
+const titles = () => boxes().map((one) => one.querySelector("h3").textContent.replace(/\u00A0/g, " "));
+const press = async (said) => { boxes()[0].querySelectorAll("button").find((one) => one.textContent.replace(/\u00A0/g, " ") === said).press("click"); await settled(); };
+const upload = async () => { theDrop({ payload: { type: "drop", paths: ["/Users/a/v13.blend"], position: { x: 1, y: 1 } } }); await settled(); return held.shift(); };
+const exists = (request) => { asking.add(request); return { is: "the-question", request, question: answers.exists }; };
+const space = (request) => { asking.add(request); return { is: "may-not-fit", request, question: answers.space }; };
+const line = () => { const one = host.querySelector(".fnotyet"); return one && !one.hidden ? one.textContent.replace(/\u00A0/g, " ") : ""; };
+const out = {};
+await show("A");
+// Left while the files are counted.
+let reply = await upload();
+await show("B");
+reply(exists("r1")); await settled();
+out.whileCounting = { onB: titles() };
+await show("A");
+out.whileCounting.backOnA = titles();
+// And between the two questions.
+await press("replace");
+reply = held.shift();
+await show("B");
+reply(space("r1")); await settled();
+out.betweenTheTwo = { onB: titles() };
+await show("A"); await show("A");
+out.betweenTheTwo.backOnA = titles();
+await press("Upload anyway");
+held.shift()({ is: "underway", request: "r1" }); await settled();
+out.answered = answered; answered = [];
+await show("B");
+out.afterwards = { onB: titles() };
+await show("A");
+out.afterwards.backOnA = titles();
+// Two uploads waiting on one server, one question at a time.
+const second = await upload(), third = await upload();
+second(exists("r2")); third(exists("r3")); await settled();
+out.two = { first: boxes().length };
+boxes()[0].fire("keydown", { key: "Escape" }); await settled();
+out.two.then = boxes().length;
+await press("replace");
+out.two.none = boxes().length;
+held.splice(0).forEach((one) => one({ is: "nothing-happened" })); await settled();
+out.eachItsOwn = answered;
+// Stopped in Transfers while the user was elsewhere, or behind another screen.
+reply = await upload();
+await show("B");
+reply(exists("r4")); await settled();
+asking.delete("r4");
+await show("A");
+out.stoppedWhileAway = titles();
+(await upload())(exists("r5")); await settled();
+out.stoppedBehind = { up: boxes().length };
+globalThis.theTab.itIsPutAway();
+asking.delete("r5");
+await show("A");
+out.stoppedBehind.after = boxes().length;
+// An upload that could not start says so on its own server.
+reply = await upload();
+await show("B");
+reply(answers.refused); await settled();
+out.refused = { onB: line() };
+await show("A");
+out.refused.backOnA = line();
+console.log(JSON.stringify(out));
+"#;
+
+    /// **The scenario for [`the_choice_and_the_questions_stay_with_their_folder_and_server`]**.
+    const THE_CHOICE_HARNESS: &str = r#"const answers = JSON.parse(readFileSync("answers.json", "utf8"));
+const text = (bytes) => String.fromCharCode(...bytes);
+const bytes = (said) => Array.from(said).map((one) => one.charCodeAt(0));
+let deletes = [], pastes = [], held = null, holds = null, home = "/home/ubuntu/renders/proofs", pasteGoes = "done";
+const answerOf = (command, args) => {
+  const at = args.folder ? text(args.folder) : home;
+  if (command === "the_files_tab") return structuredClone(answers.folders[at].reading);
+  if (command === "the_folder_is_read") return structuredClone(answers.folders[at].rows);
+  if (command === "the_rows_the_filter_leaves") return { leaves: args.rows.map((row) => [args.typed, bytes(args.typed).join(",")].some((one) => JSON.stringify(row).includes(one))), count: null, none: null };
+  if (command === "the_delete_of") { for (const one of args.victims) deletes.push(`${args.server} ${text(one)}`); return null; }
+  if (command === "what_a_paste_costs") return { taken: 7, the_box: null };
+  if (command === "a_paste_is_made") {
+    if (args.answer) { pastes.push(`${args.server} ${text(args.into)} ${args.answer} ${args.taken}`); return structuredClone(answers.done); }
+    return structuredClone(answers[pasteGoes]);
+  }
+  return null;
+};
+globalThis.window = { innerWidth: 1000, innerHeight: 800, __TAURI__: { core: { invoke(command, args) {
+  if (command === holds) return new Promise((done) => { held = () => done(answerOf(command, args)); });
+  return Promise.resolve(answerOf(command, args || {}));
+} } } };
+const files = await import("./files.js");
+const host = anElement("div");
+body.appendChild(host);
+globalThis.theTab.itIsDrawn(host);
+const settled = async () => { for (let at = 0; at < 8; at += 1) await new Promise((done) => setTimeout(done, 0)); };
+const rows = () => host.querySelector("div.flist").children.filter((one) => one.classList.contains("frow") && !one.classList.contains("fhead"));
+const name = (row) => row.querySelector(".fname").textContent;
+const chosen = () => rows().filter((one) => one.getAttribute("aria-current") === "true").map(name);
+const control = (label) => host.querySelectorAll("button").find((one) => (one.getAttribute("aria-label") || "") === label);
+const choose = async (...names) => { for (const [at, one] of names.entries()) { rows().find((row) => name(row) === one).fire("click", { ctrlKey: at > 0 }); await settled(); } };
+const remove = async () => { deletes = []; const one = control("Delete"); if (one) one.press("click"); await settled(); return deletes.slice(); };
+const show = async (server) => { globalThis.theTab.itIsShowing(server); await settled(); };
+const open = async (at, file) => { files.theBrowserIsOpenedAt("A", bytes(at), file ? bytes(file) : null); await settled(); };
+const release = async () => { const one = held; holds = null; held = null; one(); await settled(); };
+const boxes = () => body.querySelectorAll("div.modal").length;
+const line = () => host.querySelector(".fnotyet").textContent.replace(/\u00A0/g, " ");
+const out = {};
+await show("A");
+await choose("v13.blend", "v14.blend");
+await show("A");
+out.refreshed = chosen();
+await open("/home/ubuntu/renders");
+out.up = { chosen: chosen(), deletes: await remove() };
+
+await open("/home/ubuntu/renders/proofs");
+await choose("v14.blend");
+holds = "the_files_tab";
+await open("/home/ubuntu/renders", "v13.blend");
+out.linkWaiting = { chosen: chosen(), deletes: await remove() };
+await release();
+out.linkDrawn = { chosen: chosen(), deletes: await remove() };
+await open("/one", "v14.blend");
+out.linkMissing = chosen();
+
+await open("/home/ubuntu/renders");
+const filter = host.querySelector("input.ffilter");
+const typed = async (said) => { filter.value = said; filter.fire("input", {}); await settled(); };
+await typed("v14");
+await open("/home/ubuntu/renders", "v13.blend");
+out.filterInTheWay = { chosen: chosen(), filter: filter.value };
+await typed("v13");
+await open("/home/ubuntu/renders", "v13.blend");
+out.filterThatFits = { chosen: chosen(), filter: filter.value };
+await typed("");
+
+const places = [];
+const make = globalThis.document.createElement;
+globalThis.document.createElement = (tag) => {
+  const one = make(tag);
+  if (tag === "input") { one.select = () => places.push("selected"); one.setSelectionRange = (from, to) => places.push([from, to]); }
+  return one;
+};
+control("Rename").press("click");
+await settled();
+const field = host.querySelector("input.fedit");
+field.selectionStart = 8; field.selectionEnd = 8;
+await show("A");
+out.rename = { first: places[0], then: places[places.length - 1] };
+globalThis.document.createElement = make;
+host.querySelector("input.fedit").fire("keydown", { key: "Escape" });
+await settled();
+
+await choose("v14.blend");
+const old = rows()[0];
+holds = "the_files_tab";
+await show("B");
+old.press("click");
+await settled();
+out.otherServer = { rows: rows().length, tools: host.querySelector("div.ftools").children.length, deletes: await remove() };
+await release();
+
+await show("A");
+await open("/home/ubuntu/renders");
+pasteGoes = "asks";
+holds = "a_paste_is_made";
+const paste = () => host.querySelectorAll("button.ib").find((one) => one.querySelector("span.pb")).press("click");
+paste();
+await settled();
+const answerTheHeldPaste = held;
+holds = null;
+await show("B");
+answerTheHeldPaste();
+await settled();
+out.question = { onB: boxes() };
+await show("A");
+out.question.backOnA = boxes();
+await show("B");
+out.question.awayAgain = boxes();
+await show("A");
+out.question.backAgain = boxes();
+body.querySelectorAll("div.modal")[0].querySelectorAll("button").find((one) => one.textContent === "Replace").press("click");
+await settled();
+out.answered = pastes;
+out.movedHere = line();
+pasteGoes = "done";
+holds = "a_paste_is_made";
+paste();
+await settled();
+const last = held;
+holds = null;
+await open("/home/ubuntu/renders/proofs");
+last();
+await settled();
+out.movedElsewhere = line();
+console.log(JSON.stringify(out));
+"#;
 
     // ── The twenty-third notes, note 2: a folder's size, counted on request ──
 
@@ -16834,9 +17368,9 @@ globalThis.window = {
         if (command === "the_folder_is_read") return Promise.resolve(answers.rows);
         if (command === "the_saved_with_version_is_read") return Promise.resolve(null);
         if (command === "a_cut_or_copy_is_taken") { asked.push({ command, act: args.act, paths: args.paths }); return Promise.resolve(answers.done); }
-        if (command === "what_a_paste_costs") { asked.push({ command, into: args.into }); return Promise.resolve(null); }
+        if (command === "what_a_paste_costs") { asked.push({ command, into: args.into }); return Promise.resolve({ taken: 7, the_box: null }); }
         if (command === "a_paste_is_made") {
-          asked.push({ command, into: args.into, answer: args.answer });
+          asked.push({ command, into: args.into, answer: args.answer, taken: args.taken });
           return Promise.resolve(args.answer ? answers.done : answers.asks);
         }
         asked.push({ command });
@@ -17340,18 +17874,18 @@ console.log("pressed: " + (globalThis.shown || 0));
         });
         let Some(got) = the_files_page_runs("go-to-projects", &answers, THE_GO_TO_PROJECTS_HARNESS) else { return };
         let wanted = serde_json::json!({
-            "outside": { "order": ["selnote?", "goslot", "ib"], "word": "Go to projects", "away": false, "hover": "/ephemeral/projects" },
+            "outside": { "order": ["selslot", "goslot", "ib"], "word": "Go to projects", "away": false, "hover": "/ephemeral/projects" },
             "pressed": [
                 { "command": "the_files_tab", "folder": "/ephemeral/projects" },
                 { "command": "the_folder_is_read", "folder": "/ephemeral/projects" },
             ],
-            "inside": { "order": ["selnote?", "goslot", "ib"], "word": "Go to projects", "away": true, "pressed": [] },
-            "subfolder": { "order": ["selnote?", "goslot", "ib"], "word": "Go to projects", "away": false, "hover": "/ephemeral/projects" },
+            "inside": { "order": ["selslot", "goslot", "ib"], "word": "Go to projects", "away": true, "pressed": [] },
+            "subfolder": { "order": ["selslot", "goslot", "ib"], "word": "Go to projects", "away": false, "hover": "/ephemeral/projects" },
             "subfolder_pressed": [
                 { "command": "the_files_tab", "folder": "/ephemeral/projects" },
                 { "command": "the_folder_is_read", "folder": "/ephemeral/projects" },
             ],
-            "none": { "order": ["selnote?", "goslot", "ib"], "word": "Go to projects", "away": true, "pressed": [] },
+            "none": { "order": ["selslot", "goslot", "ib"], "word": "Go to projects", "away": true, "pressed": [] },
             "offline": { "away": false, "theFilesAreOffline": true },
         });
         assert_eq!(got, wanted);
@@ -17384,14 +17918,8 @@ const settled = async () => { for (let at = 0; at < 6; at += 1) await new Promis
 const tools = () => host.querySelector("div.ftools");
 const slot = () => tools().querySelector("span.goslot");
 const go = () => slot() && slot().children[0];
-// **The last three on the toolbar**: the note where something is chosen, the
-// slot, and Refresh.
-const order = () => {
-  const all = tools().children;
-  const last = all.slice(-2).map((one) => (one.classList.contains("goslot") ? "goslot" : one.classList.contains("ib") ? "ib" : one.className));
-  const before = all[all.length - 3];
-  return [before && (before.classList.contains("selnote") || before.classList.contains("grow")) ? "selnote?" : before && before.className, ...last];
-};
+// The toolbar ends with the selection slot, Go to projects and Refresh.
+const order = () => tools().children.slice(-3).map((one) => one.className);
 const state = () => ({ order: order(), word: go().textContent.replace(/ /g, " "), away: "away" in go().dataset });
 const press = async () => { asked = []; go().press("click"); await settled(); return asked.slice(); };
 const out = {};
@@ -18375,9 +18903,9 @@ console.log(JSON.stringify(out));
             .expect("the offer's handler");
         let handler = &after[..after.find("line.appendChild(offer)").expect("the handler ends")];
         assert!(handler.contains("\"the_files_the_check_placed_go_through_it\""), "{handler}");
-        assert!(handler.contains("theUploadGoes(handed.goes)"), "{handler}");
+        assert!(handler.contains("theUploadGoes(handed.goes, which)"), "{handler}");
         // **A new check, whatever is held** (`Dependency Upload & Remap` G17c).
-        assert!(handler.contains("theCheckIsOpenedOn(over, handed.the_check_of, { fresh: true })"), "{handler}");
+        assert!(handler.contains("theCheckIsOpenedOn(which, handed.the_check_of, { fresh: true })"), "{handler}");
         assert!(!page.contains("hand-over-to-the-check"), "the act that answered not built yet");
         assert!(include_str!("mod.rs").contains("files::the_files_the_check_placed_go_through_it,"));
         let answered = include_str!("../uploading.rs");

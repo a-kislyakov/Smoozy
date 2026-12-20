@@ -77,8 +77,8 @@ import { theFormatBoxIsOpenedForAFile } from "./transfers.js";
 import { whenTold } from "./event-route.js";
 import { theFailureShape, EXPANDED } from "./the-failure-shape.js";
 import { theMachinesOwnWordsFor } from "./the-machines-own-words.js";
-import { theMarkOnAControl, theElapsed } from "./the-underway-shape.js";
-import { theTypingIsTakenFrom, theTypingIsPutBackInto } from "./the-typed-text.js";
+import { theMarkOnAControl, theMarkOverAPane, theElapsed } from "./the-underway-shape.js";
+import { aFieldIsBeingTypedIn, theTypingIsTakenFrom, theTypingIsPutBackInto } from "./the-typed-text.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
 // **The moment the band names is written the way every screen writes one** —
 // the application hands seconds and this side writes them from the system's
@@ -140,8 +140,10 @@ export async function theSettingsAreOpenedOn(server, file, savedWith) {
   const held = thePanelFor(server);
   // **`Render Settings` Y15b: another file's page is the old one left.**
   const left = held.file;
-  if (left && Array.from(left).join(",") !== Array.from(file).join(",")) thePageIsLeft(server, left);
+  const another = !left || Array.from(left).join(",") !== Array.from(file).join(",");
+  if (left && another) thePageIsLeft(server, left);
   held.file = file;
+  if (another) theLastFilesPageGoes(server, held);
   // **A different file is a fresh page**, so no line it drew is still holding
   // its space (see `theHeaderIsDrawn`), and no confirmation of a submission
   // made from another page stands on it.
@@ -165,6 +167,39 @@ export async function theSettingsAreOpenedOn(server, file, savedWith) {
   // it**, which is `Server Setup` B12's own moment. The search runs on the
   // machine and the page is told when it ends, by the same act event.
   shell.core.invoke("the_version_list_is_asked_for", { server, file }).catch(() => {});
+}
+
+/// **The controls of the file before go at once**, and the new file's name and
+/// the busy mark stand until its own settings arrive (`Design/Render Settings §
+/// Where it sits`, 2026-12-18). Until then *Render* under the old title
+/// rendered the old file while *Check dependencies* checked the new one. **What
+/// was being typed goes with them** and is sent for no file.
+function theLastFilesPageGoes(server, held) {
+  held.visit = (held.visit || 0) + 1;
+  held.said = null;
+  held.theLatestEdits = new Map();
+  held.theRefusalsThatStand = new Map();
+  held.theSubmitAnswer = null;
+  if (!held.head || !held.body) return;
+  theTypingIsTakenFrom(held.body);
+  // **The panel keeps its height while it waits**, so nothing over it moves.
+  const wait = document.createElement("div");
+  wait.className = "rs-wait";
+  if (held.body.offsetHeight) wait.style.setProperty("--rs-wait", `${held.body.offsetHeight}px`);
+  const heads = document.createElement("div");
+  heads.className = "rs-wait-head";
+  if (held.head.offsetHeight) heads.style.setProperty("--rs-wait", `${held.head.offsetHeight}px`);
+  wait.appendChild(theMarkOverAPane());
+  held.head.replaceChildren(heads);
+  held.body.replaceChildren(wait);
+  const file = held.file;
+  shell.core
+    .invoke("the_render_settings_title", { file })
+    .then((title) => {
+      if (!title || held.file !== file || held.said) return;
+      heads.replaceChildren(theTitleIsDrawn(server, title, null));
+    })
+    .catch(() => {});
 }
 
 /// **`Render Settings` Y15b: a loaded range belongs to the one job**, and it goes
@@ -326,8 +361,18 @@ whenTold(AN_ACT_ON_THIS_PAGE, async (delivery) => {
   // same text the panel's own answer carries — the page never decodes bytes.
   if (!held || !held.said || said.file !== held.said.file) return;
   theSubmissionThatWentIsKeptOrLetGo(held, said);
+  const edit = theEditAnswered(held, said);
+  if (edit.isStale) {
+    await theSettingsAreAskedFor(said.server);
+    return;
+  }
+  const stands = theAnswerStands(held, said, edit.text);
+  const visit = held.visit;
   await theSettingsAreAskedFor(said.server);
-  theRefusalIsPutOnItsBox(said.server, said);
+  // **The user may have opened another file while the page was read again**,
+  // and come back to this one since: the answer is not that visit's.
+  if (held.visit !== visit || !held.said || said.file !== held.said.file) return;
+  if (!stands) theRefusalIsPutOnItsBox(said.server, said);
 });
 
 whenTold(THE_SET_UP_ANSWER, async (delivery) => {
@@ -353,6 +398,90 @@ whenTold(THE_CONNECTION_IS_LENT, async (delivery) => {
     server,
     file: held.file,
   }).catch(() => {});
+});
+
+// ── Which answer is whose, and how long it stands ───────────────────────────
+//
+// **`Design/Render Settings § The file's value against the user's` and
+// `§ Submitting`, 2026-12-18.** One *last typed* was kept for the whole page,
+// so Samples refused after Resolution was typed turned red holding
+// Resolution's number; and every redraw took the refusal away, the version list
+// arriving among them.
+
+// The command's name for a setting, where the answer's name differs.
+const THE_BOX_OF = { "sample-count": "samples", "resolution-percentage": "resolution", "frame-range": "range" };
+let theEditsMade = 0;
+
+/// **An edit is numbered as it goes**, and the newest of each box is kept with
+/// what was typed. A value handed back is an edit that typed nothing.
+function anEditIsNumbered(server, which, text) {
+  const held = panels.get(server);
+  theEditsMade += 1;
+  if (held) {
+    if (!held.theLatestEdits) held.theLatestEdits = new Map();
+    held.theLatestEdits.set(THE_BOX_OF[which] || which, { number: theEditsMade, text });
+  }
+  return theEditsMade;
+}
+
+/// **The edit an answer is about**: what was typed, and whether a later edit of
+/// that box, or another visit, has made the answer stale.
+function theEditAnswered(held, said) {
+  const latest = held.theLatestEdits && held.theLatestEdits.get(said.theBox);
+  if (said.edit === undefined) return { isStale: false, text: latest ? latest.text : null };
+  const isLatest = Boolean(latest) && String(latest.number) === String(said.edit);
+  return { isStale: !isLatest, text: isLatest ? latest.text : null };
+}
+
+/// **What stands through the redraws that follow**: a typed value refused, until
+/// that box is corrected or handed back; and what Render's submission came to,
+/// until something on the page changes or the user submits again. Answers
+/// whether this one does, so the drawing puts it on the page.
+function theAnswerStands(held, said, text) {
+  const inTheBackground = said.theBox === THE_LIST_CAME_BACK || said.theBox === "the-file";
+  if (said.theBox === "submit") {
+    held.theSubmitAnswer = said[THE_JOB_TO_SHOW] ? null : said;
+    return Boolean(held.theSubmitAnswer);
+  }
+  if (inTheBackground) return false;
+  held.theSubmitAnswer = null;
+  if (!held.theRefusalsThatStand) held.theRefusalsThatStand = new Map();
+  const standing = held.theRefusalsThatStand;
+  // A refused range shows the last range taken, so there is nothing left in
+  // the box to correct: it goes with the user's next act.
+  standing.delete("range");
+  standing.delete(said.theBox);
+  // Another scene's values, or every value handed back.
+  if (said.theBox === "scene" || said.theBox === "everything") standing.clear();
+  if (Number(said.partCount || 0) === 0 || text === null) return false;
+  standing.set(said.theBox, { said, text });
+  return true;
+}
+
+/// **What stands, put on the page just drawn.**
+function theStandingAnswersAreDrawn(server, held) {
+  const unconfirmed = held.said && held.said.the_unconfirmed_submission;
+  const line = held.body.querySelector('[data-box="submit-answer"]');
+  if (held.theSubmitAnswer) theRefusalIsPutOnItsBox(server, held.theSubmitAnswer);
+  else if (unconfirmed && line && !held.theSubmissionThatWent) {
+    anAnswerIsWrittenOn(line, unconfirmed.said, unconfirmed.plain_parts);
+    line.title = line.textContent;
+  }
+  for (const [box, one] of held.theRefusalsThatStand || []) {
+    // A box greyed or gone for now keeps its refusal for when it is back.
+    if (held.body.querySelector(`[data-box="${CSS.escape(`${box}-field`)}"]`)) {
+      theRefusalIsPutOnItsBox(server, one.said, one.text);
+    }
+  }
+}
+
+// **The queue is drawn again as a submission is settled**, so a page whose
+// warning still stands asks whether it does.
+const THE_QUEUE_SAYS = "queue:the-queue";
+whenTold(THE_QUEUE_SAYS, () => {
+  for (const [server, held] of panels) {
+    if (held.said && held.said.the_unconfirmed_submission) theSettingsAreAskedFor(server);
+  }
 });
 
 /// **A submission that went says so under Render, and it stays until
@@ -495,7 +624,10 @@ function theSettingsAreDrawn(server, said) {
   // pieces). **A field comes back with what was being typed in it and its
   // caret**, and nothing is committed; a field whose own answer went is drawn
   // from the answer, as every other value is.
-  if (theBoxThatHadFocus) {
+  // **Typing goes back only into the same file's page** (2026-12-18).
+  const theSameFile = held.theFileDrawn === said.file;
+  held.theFileDrawn = said.file;
+  if (theBoxThatHadFocus && theSameFile) {
     const theBox = `[data-box="${CSS.escape(theBoxThatHadFocus)}"]`;
     const again = held.body.querySelector(theBox) || held.head.querySelector(theBox);
     if (again && theTyping) {
@@ -515,24 +647,24 @@ function theSettingsAreDrawn(server, said) {
     title: said.the_strip_title,
     reading: said.the_strip_reading,
   });
+  theStandingAnswersAreDrawn(server, held);
 }
 
 // ── The header ──────────────────────────────────────────────────────────────
 
-function theHeaderIsDrawn(server, said, head) {
-  // **The title the drawing writes — *Render settings — kitchen_v14.blend* —
-  // built the way the check's is**: the application's words, then the file's
-  // name as a value beside them, both plain (must-do 17).
+/// **The title**: the page's words and the file's name, a link into Files where
+/// there is somewhere to go.
+function theTitleIsDrawn(server, title, showInFiles) {
   const heading = document.createElement("h2");
   const what = document.createElement("span");
-  what.textContent = said.title.lead;
+  what.textContent = title.lead;
   heading.appendChild(what);
-  for (const value of said.title.values) {
+  for (const value of title.values) {
     heading.appendChild(document.createTextNode(" "));
     // **The file's name is a link into Files** where the application sent
     // somewhere to go — the ninth notes, note 5.
-    const named = document.createElement(said.show_in_files ? "button" : "span");
-    if (said.show_in_files) theNameShowsTheFileInFiles(server, named, said.show_in_files);
+    const named = document.createElement(showInFiles ? "button" : "span");
+    if (showInFiles) theNameShowsTheFileInFiles(server, named, showInFiles);
     else named.classList.add("selectable");
     // The file's name, kept apart from the words before it and read in the
     // order its bytes run — `Desktop app and delivery` X9, drawn by
@@ -541,7 +673,14 @@ function theHeaderIsDrawn(server, said, head) {
     theValueIsDrawnInto(named, value);
     heading.appendChild(named);
   }
-  head.appendChild(heading);
+  return heading;
+}
+
+function theHeaderIsDrawn(server, said, head) {
+  // **The title the drawing writes — *Render settings — kitchen_v14.blend* —
+  // built the way the check's is**: the application's words, then the file's
+  // name as a value beside them, both plain (must-do 17).
+  head.appendChild(theTitleIsDrawn(server, said.title, said.show_in_files));
 
   const row = document.createElement("div");
   row.className = "hdrow";
@@ -1762,7 +1901,7 @@ function theDependencyBand(server, said) {
   // already there and starts nothing** (must-do 11). Which is the
   // application's.
   check.addEventListener("click", () =>
-    band.the_way_starts_a_check ? theCheckIsOpened(server) : theCheckIsShown(server)
+    band.the_way_starts_a_check ? theCheckIsOpened(server, said) : theCheckIsShown(server, said)
   );
   ways.appendChild(check);
   if (band.render_one_frame_first) {
@@ -1958,6 +2097,14 @@ function theFoot(server, said) {
     // works. Added 2026-09-27, eighth-pass fix piece 5: the submission took
     // about twelve seconds on the eighth pass and *Render* only went grey.
     theMarkOnAControl(render, render.textContent);
+    // **The held label keeps its bold figure**, so the control keeps its size
+    // to the pixel while it sends (UI audit, 2026-12-16: a plain copy of the
+    // words was 1.8 pixels narrower).
+    const held = render.querySelector(".uwl");
+    if (held) {
+      held.replaceChildren();
+      theSentence(held, said.the_render_control);
+    }
   } else if (!said.submitting_is_offered) {
     render.disabled = true;
     // **Why it waits, on hover** — `Design/Whole app § While other work runs`
@@ -2099,7 +2246,7 @@ function theFoot(server, said) {
     const line = document.createElement("p");
     line.className = "adwarn sfdep";
     const link = aLink("", () =>
-      said.the_dependency_link_starts_a_check ? theCheckIsOpened(server) : theCheckIsShown(server),
+      said.the_dependency_link_starts_a_check ? theCheckIsOpened(server, said) : theCheckIsShown(server, said),
       "dependencies-uploading");
     theSentence(link, said.the_dependencies_uploading);
     line.appendChild(link);
@@ -2443,23 +2590,25 @@ function aDropdown({ label, box, width, rows, shown, radioChoices = false }, pic
 // that stood goes on standing — **but the drawing turns the field red with the
 // refused number still in it**, because a box that silently reverted would take
 // away the thing the user is being asked to correct.
-let theLastTyped = null;
-
+// **Each box keeps its own** (`anEditIsNumbered`).
 function anAnswerIsGiven(server, said, which, text) {
-  theLastTyped = { which, text: String(text) };
+  const edit = anEditIsNumbered(server, which, String(text));
   return shell.core.invoke("an_answer_was_given", {
     server,
     file: said.file_bytes,
     which,
     text: String(text),
+    edit,
   });
 }
 
 function aValueIsHandedBack(server, said, which) {
+  const edit = anEditIsNumbered(server, which, null);
   return shell.core.invoke("a_value_is_handed_back", {
     server,
     file: said.file_bytes,
     which,
+    edit,
   });
 }
 
@@ -2483,17 +2632,15 @@ function aJobIsSubmitted(server, said, withTheFirstFrameCheck) {
 /// ***The check is reached from the settings*** — `Design/File Browser § Where
 /// it sits`, and it is the route piece 9's panel is opened by. **The check is
 /// opened on the file these settings are of**, because a check is of a file.
-function theCheckIsOpened(server) {
-  const held = panels.get(server);
+function theCheckIsOpened(server, said) {
   // **A new check, whatever is held** (`Dependency Upload & Remap` G17c): this
   // page offers *Check dependencies…* only where it finds the check stale.
-  theCheckIsOpenedOn(server, held ? held.file : [], { fresh: true }).catch(() => {});
+  theCheckIsOpenedOn(server, said.file_bytes, { fresh: true }).catch(() => {});
 }
 
 /// ***Open the check*: the rows already there, and no new check** (must-do 11).
-function theCheckIsShown(server) {
-  const held = panels.get(server);
-  theCheckIsShownOn(server, held ? held.file : []).catch(() => {});
+function theCheckIsShown(server, said) {
+  theCheckIsShownOn(server, said.file_bytes).catch(() => {});
 }
 
 /// ***Set it up* goes to the Set up tab** (must-do 4 of the step 10a round 1
@@ -2534,7 +2681,7 @@ function theNameShowsTheFileInFiles(server, link, where) {
 /// **An act that is not a typed value — the read, the submission, the band's
 /// switch-off — answers on its own line beside its control** rather than on
 /// the field refusal line.
-function theRefusalIsPutOnItsBox(server, said) {
+function theRefusalIsPutOnItsBox(server, said, text = null) {
   const held = panels.get(server);
   if (!held || !held.body) return;
   const parts = thePartsOf(said);
@@ -2549,29 +2696,7 @@ function theRefusalIsPutOnItsBox(server, said) {
     return;
   }
   if (own) {
-    own.replaceChildren();
-    // **The answer's kind decides its class, part by part.** *Submitted.*
-    // and *2 of 3 jobs submitted.* say what went out and are the plain note;
-    // *Not submitted.* and every reason keep the refusal colour. The tenth
-    // pass saw *Submitted.* in dark red, which reads as a failure. Step 10c's
-    // tenth-pass fix piece 6.
-    // **The plain note is the drawing's own on this page**, `.bar-note` in
-    // the value column's `.underval` inset — the same 91 pixels `.alertnote`
-    // carries, so the line keeps its place whichever it is. `Design values`
-    // gives `--alert` to *"Refused or blocked"* and nothing else.
-    const plain = Math.min(Number(said[THE_PLAIN_PARTS] || 0), parts.length);
-    own.className = parts.length > 0 && plain === parts.length ? "bar-note underval" : "alertnote";
-    if (plain > 0 && plain < parts.length) {
-      const went = document.createElement("span");
-      went.className = "bar-note";
-      theSentence(went, parts.slice(0, plain));
-      own.appendChild(went);
-      own.appendChild(document.createTextNode(" "));
-      theSentence(own, parts.slice(plain));
-    } else {
-      theSentence(own, parts);
-    }
-    own.hidden = parts.length === 0;
+    anAnswerIsWrittenOn(own, parts, Math.min(Number(said[THE_PLAIN_PARTS] || 0), parts.length));
     // **The submission's answer is cut short on the foot's second line, and
     // reads whole on hover**, as the submitted line is (UI consistency,
     // finding 47).
@@ -2585,29 +2710,57 @@ function theRefusalIsPutOnItsBox(server, said) {
     if (typed) {
       if (parts.length) {
         typed.classList.add("bad");
-        if (theLastTyped && theLastTyped.which === said.theBox && said.theBox !== "range") typed.value = theLastTyped.text;
+        theRefusedTextStandsIn(typed, said, text);
       }
-      theLastTyped = null;
     }
     return;
   }
+  // **An answer that refuses nothing leaves the line alone**: it was drawn empty,
+  // and another box's refusal may stand on it.
+  if (!parts.length) return;
   const line = held.body.querySelector('[data-box="refusal"]');
   if (line) {
     line.replaceChildren();
     theSentence(line, parts);
-    line.hidden = parts.length === 0;
-  }
-  if (!parts.length) {
-    theLastTyped = null;
-    return;
+    line.hidden = false;
   }
   const box = held.body.querySelector(`[data-box="${CSS.escape(said.theBox)}"]`);
   if (box) box.classList.add("bad");
   const field = held.body.querySelector(`[data-box="${CSS.escape(`${said.theBox}-field`)}"]`);
   // `Render Settings` F1: a refused range keeps the last accepted text
   // from the panel, just as its parsed entry stays on the last good range.
-  if (field && theLastTyped && said.theBox !== "range") field.value = theLastTyped.text;
-  theLastTyped = null;
+  if (field) theRefusedTextStandsIn(field, said, text);
+}
+
+/// **The refused text stays in its box to be corrected**, and never over what
+/// is being typed there now. A range shows the last one taken.
+function theRefusedTextStandsIn(field, said, text) {
+  if (text === null || said.theBox === "range" || aFieldIsBeingTypedIn(field)) return;
+  field.value = text;
+}
+
+/// **An answer's words on its line.** The answer's kind decides its class, part
+/// by part: *Submitted.* and *2 of 3 jobs submitted.* say what went out and are
+/// the plain note; *Not submitted.* and every reason keep the refusal colour.
+/// The tenth pass saw *Submitted.* in dark red, which reads as a failure. Step
+/// 10c's tenth-pass fix piece 6. **The plain note is the drawing's own on this
+/// page**, `.bar-note` in the value column's `.underval` inset — the same 91
+/// pixels `.alertnote` carries, so the line keeps its place whichever it is.
+/// `Design values` gives `--alert` to *"Refused or blocked"* and nothing else.
+function anAnswerIsWrittenOn(own, parts, plain) {
+  own.replaceChildren();
+  own.className = parts.length > 0 && plain === parts.length ? "bar-note underval" : "alertnote";
+  if (plain > 0 && plain < parts.length) {
+    const went = document.createElement("span");
+    went.className = "bar-note";
+    theSentence(went, parts.slice(0, plain));
+    own.appendChild(went);
+    own.appendChild(document.createTextNode(" "));
+    theSentence(own, parts.slice(plain));
+  } else {
+    theSentence(own, parts);
+  }
+  own.hidden = parts.length === 0;
 }
 
 /// **A sentence off the event, in the parts the application composed.** The

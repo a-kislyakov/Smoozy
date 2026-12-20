@@ -12,9 +12,8 @@
 //! **The Design document and its headings**, and **the mockup state names**.
 //! `Preparation/Design/Settings.md` carries no clause marker:
 //!
-//! - `Design/Settings § Where it sits` — a screen at the bottom of the rail,
-//!   and the menu bar's *Settings…*, both of which the shell already routes
-//!   here.
+//! - `Design/Settings § Where it sits` — the bottom of the rail on every
+//!   system, plus *Settings…* in the macOS app menu and Ctrl+, on Linux.
 //! - `§ What is in it, and what is not` — the section list down its own side,
 //!   one section showing at a time, no General section.
 //! - `§ Transfers` — the download folder, the two caps and the line saying
@@ -274,8 +273,18 @@ pub(crate) mod words {
     pub const CHOOSE_A_DOWNLOAD_FOLDER: &str = "Choose a download folder";
     pub const THE_SETTINGS_WOULD_NOT_READ: &str = "Could not read settings.";
     pub const THE_SETTING_DID_NOT_SAVE: &str = "Could not save the setting.";
-    pub const A_CAP_IS_A_SPEED_ABOVE_NOUGHT: &str =
-        "Enter a speed above 0\u{a0}MB/s, or leave empty for no limit.";
+    pub const UPLOAD_LIMIT_NEEDS_A_POINT: &str =
+        "Use a decimal point for the upload limit, for example 1.5\u{a0}MB/s.";
+    pub const UPLOAD_LIMIT_HAS_TOO_MANY_PLACES: &str =
+        "Use up to 6\u{a0}decimal places for the upload limit, for example 1.5\u{a0}MB/s.";
+    pub const UPLOAD_LIMIT_IS_ABOVE_NOUGHT: &str =
+        "Enter an upload limit above 0\u{a0}MB/s, or leave empty for no limit.";
+    pub const DOWNLOAD_LIMIT_NEEDS_A_POINT: &str =
+        "Use a decimal point for the download limit, for example 1.5\u{a0}MB/s.";
+    pub const DOWNLOAD_LIMIT_HAS_TOO_MANY_PLACES: &str =
+        "Use up to 6\u{a0}decimal places for the download limit, for example 1.5\u{a0}MB/s.";
+    pub const DOWNLOAD_LIMIT_IS_ABOVE_NOUGHT: &str =
+        "Enter a download limit above 0\u{a0}MB/s, or leave empty for no limit.";
 
 }
 
@@ -472,13 +481,39 @@ pub fn megabytes_per_second(rate: BytesPerSecond) -> String {
     format!("{whole}.{}", part.trim_end_matches('0'))
 }
 
+/// **Why what was typed is no cap**, so the sentence can say what to change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhyItIsNoCap {
+    AComma,
+    TooManyPlaces,
+    NotASpeedAboveNought,
+}
+
+impl WhyItIsNoCap {
+    /// The sentence, naming the field it is about (`Design/Settings §
+    /// Transfers`, 2026-12-19).
+    fn said_of(self, direction: TheDirection) -> &'static str {
+        use TheDirection::{Download, Upload};
+        match (self, direction) {
+            (WhyItIsNoCap::AComma, Upload) => words::UPLOAD_LIMIT_NEEDS_A_POINT,
+            (WhyItIsNoCap::AComma, Download) => words::DOWNLOAD_LIMIT_NEEDS_A_POINT,
+            (WhyItIsNoCap::TooManyPlaces, Upload) => words::UPLOAD_LIMIT_HAS_TOO_MANY_PLACES,
+            (WhyItIsNoCap::TooManyPlaces, Download) => words::DOWNLOAD_LIMIT_HAS_TOO_MANY_PLACES,
+            (WhyItIsNoCap::NotASpeedAboveNought, Upload) => words::UPLOAD_LIMIT_IS_ABOVE_NOUGHT,
+            (WhyItIsNoCap::NotASpeedAboveNought, Download) => words::DOWNLOAD_LIMIT_IS_ABOVE_NOUGHT,
+        }
+    }
+}
+
 /// **R2's one conversion, inward**: what the user typed in MB/s, as a cap.
 ///
 /// **An empty field is no cap** (`Design/Settings § Transfers`, and R8).
 /// Anything else has to be a speed above nought that comes to at least one
 /// byte a second; a nought would stop every transfer, and a field that is not a
-/// number is not a cap. **Refused rather than guessed at**, and the user is told.
-pub fn the_cap_typed(typed: &str) -> Result<TheCap, ()> {
+/// number is not a cap. **Refused rather than guessed at**, and the user is told
+/// what to change ([`WhyItIsNoCap`]).
+pub fn the_cap_typed(typed: &str) -> Result<TheCap, WhyItIsNoCap> {
+    use WhyItIsNoCap::{AComma, NotASpeedAboveNought, TooManyPlaces};
     let typed = typed.trim();
     if typed.is_empty() {
         return Ok(TheCap::NoCapIsSet);
@@ -488,16 +523,22 @@ pub fn the_cap_typed(typed: &str) -> Result<TheCap, ()> {
         None => (typed, ""),
     };
     let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
-    if !digits(whole) || !digits(part) || (whole.is_empty() && part.is_empty()) || part.len() > 6 {
-        return Err(());
+    if !digits(whole) || !digits(part) || (whole.is_empty() && part.is_empty()) {
+        // **A speed but for its comma** — `1,5` (2026-12-19).
+        let with_a_point = typed.replacen(',', ".", 1);
+        let a_comma = with_a_point != typed && !matches!(the_cap_typed(&with_a_point), Err(NotASpeedAboveNought));
+        return Err(if a_comma { AComma } else { NotASpeedAboveNought });
     }
-    let whole: u64 = if whole.is_empty() { 0 } else { whole.parse().map_err(|_| ())? };
-    let part: u64 = format!("{part:0<6}").parse().map_err(|_| ())?;
+    if part.len() > 6 {
+        return Err(TooManyPlaces);
+    }
+    let whole: u64 = if whole.is_empty() { 0 } else { whole.parse().map_err(|_| NotASpeedAboveNought)? };
+    let part: u64 = format!("{part:0<6}").parse().map_err(|_| NotASpeedAboveNought)?;
     let bytes = whole
         .checked_mul(1_000_000)
         .and_then(|bytes| bytes.checked_add(part))
         .filter(|bytes| *bytes > 0 && i64::try_from(*bytes).is_ok())
-        .ok_or(())?;
+        .ok_or(NotASpeedAboveNought)?;
     Ok(TheCap::Of(BytesPerSecond(bytes)))
 }
 
@@ -1144,7 +1185,7 @@ fn a_cap_is_written(
     direction: TheDirection,
     typed: &str,
 ) -> Result<(), &'static str> {
-    let cap = the_cap_typed(typed).map_err(|()| words::A_CAP_IS_A_SPEED_ABOVE_NOUGHT)?;
+    let cap = the_cap_typed(typed).map_err(|why| why.said_of(direction))?;
     let direction = match direction {
         TheDirection::Upload => Direction::Up,
         TheDirection::Download => Direction::Down,
@@ -1919,8 +1960,14 @@ mod tests {
         }
         assert_eq!(the_cap_typed(""), Ok(TheCap::NoCapIsSet));
         assert_eq!(the_cap_typed("   "), Ok(TheCap::NoCapIsSet));
-        for refused in ["0", "0.0", "-5", "abc", "1e3", "1,5", ".", "0.0000001", "99999999999999999999"] {
-            assert_eq!(the_cap_typed(refused), Err(()), "{refused} was taken as a cap");
+        for refused in ["0", "0.0", "-5", "abc", "1e3", ".", ",", "0,0", "1,2,3", "1,000.5", "99999999999999999999"] {
+            assert_eq!(the_cap_typed(refused), Err(WhyItIsNoCap::NotASpeedAboveNought), "{refused}");
+        }
+        for comma in ["1,5", ",5", "1,50000000"] {
+            assert_eq!(the_cap_typed(comma), Err(WhyItIsNoCap::AComma), "{comma}");
+        }
+        for long in ["0.0000001", "1.5000000"] {
+            assert_eq!(the_cap_typed(long), Err(WhyItIsNoCap::TooManyPlaces), "{long}");
         }
     }
 
@@ -2003,17 +2050,35 @@ mod tests {
         });
         assert_eq!(holds.the_answer, None);
         let holds = the_change_is_made(Some(&record), None, THE_CAPS_ANSWER, None, |c| {
-            a_cap_is_written(c, TheDirection::Upload, "0")
+            a_cap_is_written(c, TheDirection::Download, "3")
         });
-        assert_eq!(
-            holds.the_answer,
-            Some(TheAnswer { holder: THE_CAPS_ANSWER, about: None, sentence: words::A_CAP_IS_A_SPEED_ABOVE_NOUGHT })
-        );
-        assert_eq!(
-            holds.the_settings.unwrap().the_upload_cap,
-            TheCap::Of(BytesPerSecond(12_500_000)),
-            "a refused cap moved the one the record held"
-        );
+        assert_eq!(holds.the_answer, None);
+        // **Each refusal names its own limit and how to write it**, and leaves
+        // both saved ones (the workflow review, item 30).
+        for (direction, typed, says) in [
+            (TheDirection::Upload, "0", "Enter an upload limit above 0\u{a0}MB/s, or leave empty for no limit."),
+            (TheDirection::Download, "0", "Enter a download limit above 0\u{a0}MB/s, or leave empty for no limit."),
+            (TheDirection::Upload, "1,5", "Use a decimal point for the upload limit, for example 1.5\u{a0}MB/s."),
+            (TheDirection::Download, "1,5", "Use a decimal point for the download limit, for example 1.5\u{a0}MB/s."),
+            (
+                TheDirection::Upload,
+                "0.0000001",
+                "Use up to 6\u{a0}decimal places for the upload limit, for example 1.5\u{a0}MB/s.",
+            ),
+            (
+                TheDirection::Download,
+                "0.0000001",
+                "Use up to 6\u{a0}decimal places for the download limit, for example 1.5\u{a0}MB/s.",
+            ),
+        ] {
+            let holds = the_change_is_made(Some(&record), None, THE_CAPS_ANSWER, None, |c| {
+                a_cap_is_written(c, direction, typed)
+            });
+            assert_eq!(holds.the_answer, Some(TheAnswer { holder: THE_CAPS_ANSWER, about: None, sentence: says }));
+            let saved = holds.the_settings.unwrap();
+            assert_eq!(saved.the_upload_cap, TheCap::Of(BytesPerSecond(12_500_000)), "a refused cap moved a saved one");
+            assert_eq!(saved.the_download_cap, TheCap::Of(BytesPerSecond(3_000_000)), "a refused cap moved a saved one");
+        }
         let holds = the_change_is_made(Some(&record), None, THE_CAPS_ANSWER, None, |c| {
             a_cap_is_written(c, TheDirection::Upload, "")
         });
@@ -2293,6 +2358,7 @@ document.getElementById("out").textContent = JSON.stringify({{
         );
         fs::write(scratch.join("index.html"), html).unwrap();
         let dump = scratch.join("dump.html");
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut child = std::process::Command::new(&chrome)
             .args(["--headless", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files", "--virtual-time-budget=3000", "--dump-dom"])
             .arg(format!("--user-data-dir={}", scratch.join("profile").display()))

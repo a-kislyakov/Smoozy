@@ -248,13 +248,23 @@ pub struct WhatTheRecordSays {
     /// Always false. **Kept as a field rather than left out**, so a builder
     /// adding a cause finds the clause rather than an empty struct.
     pub any_claim_about_why: bool,
+    /// **Whether Smoozy goes on trying by itself** — always, but for N8b's one
+    /// permanent refusal. The notification promises another attempt on this
+    /// alone (2026-12-18).
+    pub it_retries: bool,
 }
 
 impl WhatTheRecordSays {
+    /// N8b: no attempt of Smoozy's own follows.
+    pub fn raised_for_good() -> WhatTheRecordSays {
+        WhatTheRecordSays { it_retries: false, ..WhatTheRecordSays::raised() }
+    }
+
     pub fn raised() -> WhatTheRecordSays {
         WhatTheRecordSays {
             the_connection_is_down: true,
             any_claim_about_why: false,
+            it_retries: true,
         }
     }
 }

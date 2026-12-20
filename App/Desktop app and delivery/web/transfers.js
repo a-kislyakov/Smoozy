@@ -75,6 +75,7 @@ import { theHistoryEntryIsOpened } from "./the-history.js";
 import { theValueIsDrawnInto } from "./the-value-drawn.js";
 import { theServerWillOpenOn, thePanelOverItIsCollapsed, FILES } from "./a-server.js";
 import { theBrowserIsOpenedAt } from "./files.js";
+import { thePointerMenuPlace, theMenuKeyIsPressed } from "./the-focus-moves.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
 
 const shell = window.__TAURI__;
@@ -438,21 +439,38 @@ function theScreenIsBuilt(host) {
   const heading = el("h1");
   head.appendChild(heading);
   head.appendChild(el("span", "grow"));
-  const speeds = el("span", "qsub", "mono");
+  const speeds = el("span", "qsub", "mono", "transfer-speeds");
+  const uploadSpeed = el("span", "transfer-speed");
+  const speedDot = el("span");
+  speedDot.textContent = "·";
+  speedDot.setAttribute("aria-hidden", "true");
+  const downloadSpeed = el("span", "transfer-speed");
+  speeds.appendChild(uploadSpeed);
+  speeds.appendChild(speedDot);
+  speeds.appendChild(downloadSpeed);
   head.appendChild(speeds);
   const caps = el("span", "qsub");
   head.appendChild(caps);
+  // **The server filter is Smoozy's own dropdown**, the closed control every
+  // other picker in the app is (`.pick`, `.pkb`, the `.ctx` list as `.ddl`),
+  // at one width whatever the servers are called (UI review of 2026-12-17, C7
+  // and M3): a long name gives way with … and reads whole on hover.
   const grouper = el("span", "grouper");
   const label = el("label");
   label.htmlFor = "tfilter";
-  const filter = el("select");
+  const pick = el("span", "pick", "w-tfilter");
+  const filter = el("button", "pkb");
+  filter.type = "button";
   filter.id = "tfilter";
-  filter.addEventListener("change", () => {
-    showing = filter.value;
-    theScreenIsAskedFor();
-  });
+  filter.setAttribute("aria-haspopup", "listbox");
+  filter.setAttribute("aria-expanded", "false");
+  const choices = el("span", "ctx", "ddl", "left");
+  choices.setAttribute("role", "listbox");
+  choices.hidden = true;
+  pick.appendChild(filter);
+  pick.appendChild(choices);
   grouper.appendChild(label);
-  grouper.appendChild(filter);
+  grouper.appendChild(pick);
   head.appendChild(grouper);
   host.appendChild(head);
 
@@ -470,7 +488,128 @@ function theScreenIsBuilt(host) {
   host.addEventListener("keydown", (press) => {
     if (press.key === "Escape") theMenuGoes();
   });
-  return { host, heading, speeds, caps, label, filter, answer, list, foot };
+  const built = { host, heading, uploadSpeed, speedDot, downloadSpeed, caps, label, pick, filter, choices, choicesRead: "", answer, list, foot };
+  theFilterListens(built);
+  return built;
+}
+
+// ── The server filter ──────────────────────────────────────────────────────
+//
+// **Render Settings' dropdown is the pattern** (`aDropdown` in
+// `web/render-settings.js`): a press opens the list under the control, the
+// shown server in the menu's bold; Up and Down move, Return picks, Escape and
+// Tab close it, and a press anywhere else closes it. The list is drawn again
+// only when the servers change, so the redraws four times a second neither
+// close it nor take the keyboard from it.
+
+function theFilterListens(at) {
+  const { pick, filter, choices } = at;
+  filter.addEventListener("click", (press) => {
+    if (choices.hidden) theFilterOpens(at, press.detail === 0);
+    else theFilterShuts(at);
+  });
+  pick.addEventListener("keydown", (press) => {
+    const open = !choices.hidden;
+    const options = Array.from(choices.children);
+    if (press.key === "Escape" && open) {
+      press.preventDefault();
+      press.stopPropagation();
+      theFilterShuts(at);
+      theFocusMovesTo(filter);
+    } else if (press.key === "ArrowDown" || press.key === "ArrowUp") {
+      press.preventDefault();
+      if (!open) return theFilterOpens(at, true);
+      const now = options.indexOf(document.activeElement);
+      const first = Math.max(0, options.findIndex((one) => one.classList.contains("hd")));
+      const next = now < 0 ? first : now + (press.key === "ArrowDown" ? 1 : -1);
+      if (options[next]) theFocusMovesTo(options[next]);
+    } else if (press.key === "Tab" && open) {
+      theFilterShuts(at);
+    }
+  });
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("pointerdown", (press) => {
+      if (!choices.hidden && !pick.contains(press.target)) theFilterShuts(at);
+    }, true);
+  }
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("resize", () => {
+      if (!choices.hidden) theFilterShuts(at);
+    });
+  }
+}
+
+function theFilterOpens(at, byKey) {
+  const { filter, choices } = at;
+  if (!choices.children.length) return;
+  choices.hidden = false;
+  filter.setAttribute("aria-expanded", "true");
+  // **Held inside the window**: the list ends at the control's right edge,
+  // and a long name wraps rather than running off.
+  if (typeof filter.getBoundingClientRect === "function" && choices.style) {
+    const control = filter.getBoundingClientRect();
+    choices.style.setProperty("--ddl-max-w", `${Math.max(control.right - 8, control.width)}px`);
+    const below = (window.innerHeight || 0) - control.bottom - 12;
+    choices.style.setProperty("--ddl-max-h", `${Math.max(below, 60)}px`);
+  }
+  const picked = Array.from(choices.children).find((one) => one.classList.contains("hd"));
+  if (byKey && (picked || choices.children[0])) theFocusMovesTo(picked || choices.children[0]);
+  else theFocusMovesTo(filter, { preventScroll: true });
+}
+
+function theFilterShuts(at) {
+  at.choices.hidden = true;
+  at.filter.setAttribute("aria-expanded", "false");
+}
+
+function aServerIsChosen(at, value, byKey) {
+  theFilterShuts(at);
+  if (byKey) theFocusMovesTo(at.filter);
+  if (value === showing) return;
+  showing = value;
+  theFilterReads(at, at.lastSaid, value);
+  theScreenIsAskedFor();
+}
+
+/// **The closed control reads the server shown, and the list its choices**:
+/// *Every server* first, then each server. Drawn again only when what it would
+/// say changes.
+function theFilterIsDrawn(at, said) {
+  at.lastSaid = said;
+  const rows = [{ value: "", name: said.every_server }].concat(
+    said.servers.map((server) => ({ value: server.row, name: server.name })),
+  );
+  const read = JSON.stringify(rows);
+  if (read !== at.choicesRead) {
+    at.choicesRead = read;
+    const focusedValue = at.choices.contains(document.activeElement) ? document.activeElement.dataset.value : null;
+    at.choices.replaceChildren();
+    for (const row of rows) {
+      const one = el("button");
+      one.type = "button";
+      one.setAttribute("role", "option");
+      one.dataset.value = row.value;
+      one.textContent = row.name;
+      one.addEventListener("click", (press) => aServerIsChosen(at, row.value, press.detail === 0));
+      at.choices.appendChild(one);
+    }
+    const again = Array.from(at.choices.children).find((one) => one.dataset.value === focusedValue);
+    if (again) theFocusMovesTo(again, { preventScroll: true });
+  }
+  theFilterReads(at, said, said.showing || "");
+}
+
+function theFilterReads(at, said, value) {
+  if (!said) return;
+  const shown = said.servers.find((server) => server.row === value);
+  at.filter.textContent = shown ? shown.name : said.every_server;
+  at.filter.title = at.filter.textContent;
+  at.filter.dataset.value = shown ? value : "";
+  for (const one of Array.from(at.choices.children)) {
+    const picked = one.dataset.value === at.filter.dataset.value;
+    one.classList.toggle("hd", picked);
+    one.setAttribute("aria-selected", picked ? "true" : "false");
+  }
 }
 
 async function theScreenIsAskedFor() {
@@ -482,9 +621,12 @@ async function theScreenIsAskedFor() {
 function theScreenIsDrawn(said) {
   screen.heading.textContent = said.heading;
 
-  screen.speeds.replaceChildren();
-  if (said.speeds) saidInto(screen.speeds, said.speeds);
-  screen.speeds.hidden = !said.speeds;
+  // Design/Transfers § Transfer layout: each direction and the separator
+  // keep their space through live readings.
+  screen.uploadSpeed.textContent = screen.uploadSpeed.title = said.upload_speed || "";
+  screen.downloadSpeed.textContent = screen.downloadSpeed.title = said.download_speed || "";
+  screen.speedDot.dataset.away = "";
+  if (said.upload_speed && said.download_speed) delete screen.speedDot.dataset.away;
 
   // **The caps' link is piece 11's call** — `Design/Transfers § What this
   // document left open`: the two speed caps sit in Settings, and this screen
@@ -501,22 +643,14 @@ function theScreenIsDrawn(said) {
   screen.caps.appendChild(link);
 
   screen.label.textContent = said.show;
-  screen.filter.replaceChildren();
-  const every = el("option");
-  every.value = "";
-  every.textContent = said.every_server;
-  screen.filter.appendChild(every);
-  for (const server of said.servers) {
-    const one = el("option");
-    one.value = server.row;
-    one.textContent = server.name;
-    screen.filter.appendChild(one);
-  }
-  screen.filter.value = said.showing || "";
+  screen.filter.setAttribute("aria-label", said.show);
+  screen.choices.setAttribute("aria-label", said.show);
+  theFilterIsDrawn(screen, said);
   // **Servers that would not read are said, in place of the filter and the
   // list** (must-do 14) — never an empty filter or *nothing is moving*.
-  screen.filter.hidden = Boolean(said.could_not_read);
+  screen.pick.hidden = Boolean(said.could_not_read);
   screen.label.hidden = Boolean(said.could_not_read);
+  if (said.could_not_read) theFilterShuts(screen);
 
   // **The list is drawn again up to four times a second while bytes move, and
   // nothing the user opened or is on goes with it** (UI consistency, finding
@@ -595,9 +729,9 @@ function theFinishedGroup(group) {
 
 // Calendar fields are formatted data. All labels arrive from Rust.
 function theStartTimeReads(at) {
-  return at.toLocaleString("en-GB", {
-    day: "numeric", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  return at.toLocaleString(undefined, {
+    day: "numeric", month: "short",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
 }
 
@@ -637,6 +771,11 @@ function aRequest(request) {
     if (piece && value) {
       theValueIsDrawnInto(openLink, piece.value);
       value.replaceChildren(openLink);
+      // A clipped link reveals the name as well as the action on hover.
+      const act = openLink.title;
+      openLink.addEventListener("mouseenter", () => {
+        openLink.title = openLink.scrollWidth > openLink.clientWidth ? piece.value : act;
+      });
     }
   }
   // **How it ended keeps its width** while the name before it is cut short
@@ -659,7 +798,7 @@ function aRequest(request) {
   // note 9): the class the application sends, or none where it stays grey.
   if (request.ending_class) count.classList.add(request.ending_class);
   saidInto(count, request.count);
-  header.appendChild(count);
+  count.title = count.textContent;
 
   const where = el(request.collapsed ? "span" : "p", "rqs");
   if (request.badge) where.appendChild(el("span", "badge", "sm", request.badge));
@@ -670,11 +809,15 @@ function aRequest(request) {
   name.title = name.textContent;
   where.title = where.textContent;
   if (request.collapsed) header.appendChild(where);
+  // **The header's controls sit in the order they are seen**, so Tab reaches
+  // them left to right (UI review of 2026-12-17, F6): *Hide files*, then the
+  // request's own controls, then the count, with no `order` moving one.
+  const fileList = request.files_toggle ? theFileListWithAToggle(request, header) : box;
   if (request.control) header.appendChild(theHeadersControl(request, request.control));
   // **An upload left over: *Continue*, then *Remove*** (`Design/Transfers §
   // What a past sitting left behind`, 2026-11-11).
   if (request.also) header.appendChild(theHeadersControl(request, request.also));
-  const fileList = request.files_toggle ? theFileListWithAToggle(request, header) : box;
+  header.appendChild(count);
   box.appendChild(header);
   const started = el("time", "rqstarted");
   started.appendChild(document.createTextNode(request.started_label));
@@ -685,6 +828,12 @@ function aRequest(request) {
     started.appendChild(document.createTextNode(" " + local));
   }
   box.appendChild(started);
+
+  if (request.live_status) {
+    const status = el("p", "rqs", "rqlive");
+    status.textContent = request.live_status;
+    box.appendChild(status);
+  }
 
   if (request.bar) {
     const bar = el("progress", "underway-bar", "transfers-bar");
@@ -807,6 +956,7 @@ function theLinkNoticeIsDrawn(request, words) {
 
 function theHeadersControl(request, which) {
   const control = el("button", "mini");
+  if (which.act === "stop") control.classList.add("rqstop");
   control.type = "button";
   control.textContent = which.label;
   control.addEventListener("click", () => {
@@ -861,24 +1011,29 @@ function theHeadersControl(request, which) {
 
 function aLine(request, line) {
   const p = el("p", "rqs");
+  const text = line.due_at && line.link ? el("span") : p;
+  if (text !== p) {
+    p.classList.add("rqretry");
+    p.appendChild(text);
+  }
   // **`underway`: the mark where a bar cannot be drawn, then plain words** — a
   // dependency upload that can still grow (`Design/Transfers`, 2026-11-09).
   const underway = line.tone === "underway";
   if (line.tone !== "plain" && !underway) p.classList.add(line.tone);
-  if (line.tone === "bad2") p.appendChild(el("span", "fdot"));
+  if (line.tone === "bad2") text.appendChild(el("span", "fdot"));
   // The drawing's `.ckdot`, the check's own underway mark (`t-growing`).
-  if (underway) p.appendChild(el("span", "ckdot"));
+  if (underway) text.appendChild(el("span", "ckdot"));
   const words = el(line.tone === "plain" || underway ? "span" : "b");
   saidInto(words, line.words, "span", "mono");
-  p.appendChild(words);
+  text.appendChild(words);
   if (line.due_at) {
-    p.appendChild(document.createTextNode(" "));
-    p.appendChild(
+    text.appendChild(document.createTextNode(" "));
+    text.appendChild(
       theCountdown(line.due_at, { in: line.trying_again_in, now: line.trying_again_now, unit: line.seconds }),
     );
   }
   if (line.link) {
-    p.appendChild(document.createTextNode(" "));
+    if (text === p) p.appendChild(document.createTextNode(" "));
     const link = el("button", "lnk");
     link.type = "button";
     link.textContent = line.link.label;
@@ -886,12 +1041,7 @@ function aLine(request, line) {
     link.addEventListener("click", () =>
       line.link.act.startsWith(WHICH_ONES)
         ? theNamesAreShownUnder(p, request.id, line.link.act)
-        : // **Settings, at the download folder**: the way to choose another
-          // folder from a trouble line (`Design/Transfers § When a download
-          // meets trouble`, 2026-11-11).
-          line.link.act === "the-download-folder-setting"
-          ? theSettingsSectionIsOpened(TRANSFERS_SECTION)
-          : theActIsTaken(line.link.act, request.id),
+        : theActIsTaken(line.link.act, request.id),
     );
     p.appendChild(link);
   }
@@ -969,7 +1119,9 @@ function aFile(request, file) {
   row.dataset.file = file.path || "";
   const name = el("span", "tn", "mono");
   // The file's path, in the order its bytes run (X9, `web/the-value-drawn.js`).
-  theValueIsDrawnInto(name, file.path);
+  const path = el("span", "tn-text");
+  theValueIsDrawnInto(path, file.path);
+  name.appendChild(path);
   // **Cut at its start, the whole path on hover** (the UI at every size,
   // C-19): the end is what tells frames apart.
   name.title = file.path || "";
@@ -1009,7 +1161,7 @@ function aFile(request, file) {
     row.dataset.stops = "";
     row.addEventListener("contextmenu", (press) => {
       press.preventDefault();
-      theMenuIsShown(row, file.stop, request.id, file.path);
+      theMenuIsShown(row, file.stop, request.id, file.path, press);
     });
   }
 
@@ -1058,25 +1210,37 @@ function aFile(request, file) {
 // **The one file's Stop names the file** — its landing path, as the row
 // shows it — so the application stops that file and no other
 // (`Design/Transfers § Stopping one file`; step 10c's transfer wave piece 7).
-function theMenuIsShown(row, label, request, path) {
+function theMenuIsShown(row, label, request, path, press) {
   theMenuGoes();
   const menu = el("div", "ctx", "transfers-ctx");
+  menu.setAttribute("role", "menu");
   menu.dataset.request = request;
   menu.dataset.file = path || "";
   const stop = el("button");
   stop.type = "button";
   stop.textContent = label;
+  stop.setAttribute("role", "menuitem");
+  stop.tabIndex = -1;
   stop.addEventListener("click", () => {
     theMenuGoes();
     theActIsTaken("stop-one-file", request, path);
   });
   menu.appendChild(stop);
-  // **Inside its row, over the rows under it** — the drawing's
-  // `.tf > .transfers-ctx` — so opening it moves no row (UI consistency,
-  // finding 6).
+  // Keep the menu with its file on redraw, and place it against the window.
   row.appendChild(menu);
+  const anchor = row.getBoundingClientRect();
+  const atPointer = press.clientX || press.clientY;
+  const x = atPointer ? press.clientX : anchor.left;
+  const y = atPointer ? press.clientY : anchor.bottom;
+  const { left, top } = thePointerMenuPlace(x, y, menu.getBoundingClientRect(), atPointer ? y : anchor.top);
+  menu.style.setProperty("--transfer-menu-x", `${left}px`);
+  menu.style.setProperty("--transfer-menu-y", `${top}px`);
   theOpenMenu = menu;
-  theFocusMovesTo(stop);
+  menu.addEventListener("keydown", (key) => theMenuKeyIsPressed(menu, key, () => theMenuGoes(true)));
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) theMenuGoes();
+  });
+  theFocusMovesTo(stop, { preventScroll: true });
 }
 
 // **The open menu goes back on its file's row** once the list is drawn
@@ -1136,9 +1300,19 @@ function theFocusIsPutBack(was) {
   if (found && found.isConnected) theFocusMovesTo(found, { preventScroll: true });
 }
 
-function theMenuGoes() {
-  if (theOpenMenu) theOpenMenu.remove();
+function theMenuGoes(restore = false) {
+  if (!theOpenMenu) return;
+  const row = theOpenMenu.parentElement;
+  theOpenMenu.remove();
   theOpenMenu = null;
+  if (restore && row?.isConnected) {
+    row.tabIndex = -1;
+    theFocusMovesTo(row, { preventScroll: true });
+  }
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => theMenuGoes(true));
 }
 
 document.addEventListener("click", (press) => {

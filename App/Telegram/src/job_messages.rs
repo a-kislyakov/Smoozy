@@ -1124,17 +1124,29 @@ pub fn what_the_group_says(server: &(impl TheServersName + ?Sized), the_groups_l
         _ => None,
     });
     let any_came_up_short = the_files.clone().any(|(written, owed)| written < owed);
+    // **The count covers the scenes that have one, and says so** where that is
+    // not every finished scene (2026-12-18).
+    let counted = the_files.clone().count();
+    let unknown = finished.len() - counted;
+    let a_few = |n: usize| format!("{n} {}", if n == 1 { "scene" } else { "scenes" });
+    let the_unknown_in_words = (any_came_up_short && unknown > 0)
+        .then(|| format!(" File count unknown for {}.", a_few(unknown)))
+        .unwrap_or_default();
     let the_files_in_words = any_came_up_short
         .then(|| the_files.fold((0, 0), |(written, owed), one| (written + one.0, owed + one.1)))
         .and_then(|sum| a_short_count_in_words(Some(sum)))
-        .map(|words| format!(", {words}"))
+        .map(|words| match unknown {
+            0 => format!(", {words}"),
+            _ => format!(", {words} across {}", a_few(counted)),
+        })
         .unwrap_or_default();
     if finished.is_empty() {
         return None;
     }
     let scenes = match (finished.len(), members.len()) {
-        (f, n) if f == n => format!("{n} {}", if n == 1 { "scene" } else { "scenes" }),
-        (f, n) => format!("{f} of {n} scenes"),
+        (f, n) if f == n => format!("Finished. {},", a_few(n)),
+        // **A batch some of which did not finish leads with the fraction.**
+        (f, n) => format!("{f} of {n} scenes finished."),
     };
     let first = members.iter().filter_map(|m| m.started).min();
     let last = members.iter().filter_map(|m| m.ended).max();
@@ -1143,7 +1155,7 @@ pub fn what_the_group_says(server: &(impl TheServersName + ?Sized), the_groups_l
         _ => None,
     };
     Some(a_user_message(server, the_groups_label, "", &format!(
-        "Finished. {scenes}, {}{the_files_in_words}{}.",
+        "{scenes} {}{the_files_in_words}{}.{the_unknown_in_words}",
         frames_in_words(finished.iter().sum()),
         took.unwrap_or_default()
     )))
@@ -2401,7 +2413,7 @@ mod tests {
         let mixed = vec![member(finished, 0, 600), member(Some(AMembersEnding::LeftStopped), 0, 60), member(Some(AMembersEnding::GivenUp), 0, 60)];
         assert_eq!(
             what_the_group_says("Vast 5060", "Product spins", &mixed).unwrap(),
-            "Vast 5060\nProduct spins\nFinished. 1 of 3 scenes, 120 frames in 10 minutes."
+            "Vast 5060\nProduct spins\n1 of 3 scenes finished. 120 frames in 10 minutes."
         );
     }
 
@@ -2483,7 +2495,7 @@ mod tests {
         let finished = |frames, files| member(Some(AMembersEnding::Finished { frames, files }), 0, 600);
         assert_eq!(
             what_the_group_says("Vast 5060", "Spins", &[finished(120, Some((120, 120))), finished(60, Some((60, 120))), finished(40, None)]).unwrap(),
-            "Vast 5060\nSpins\nFinished. 3 scenes, 220 frames, 180 of 240 files written in 10 minutes."
+            "Vast 5060\nSpins\nFinished. 3 scenes, 220 frames, 180 of 240 files written across 2 scenes in 10 minutes. File count unknown for 1 scene."
         );
         assert_eq!(
             what_the_group_says("Vast 5060", "Spins", &[finished(120, Some((120, 120))), finished(60, None)]).unwrap(),

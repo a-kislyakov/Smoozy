@@ -102,6 +102,15 @@ const THE_SERVER_LIST_FOLDS_AT = { at: 806, mark: "folded" };
 // column's groups sit under the second's. Compared strictly, as the mockup is.
 const THE_SETTINGS_BODY_IS_TWO_COLUMNS_BELOW = { at: 916, mark: "two" };
 
+// **A panel lets go of its header and foot when its middle would be short**
+// (UI audit, 2026-12-16: at 740 × 560 Render settings showed about 140 pixels
+// of settings, and the dependency check two rows, between a pinned header and
+// a pinned foot). Where the room left between the panel's header and its foot
+// is below this many pixels, the panel scrolls as one, header and foot with
+// it. Measured, not taken from the window: the header and the foot each grow
+// with what they say.
+const THE_PANEL_SCROLLS_AS_ONE_BELOW = { room: 220, mark: "short" };
+
 const app = document.querySelector(".app");
 
 // ── The mark ────────────────────────────────────────────────────────────────
@@ -171,11 +180,63 @@ export function thePagesAreMarked() {
     else delete list.dataset.narrow;
   }
   for (const sheet of document.querySelectorAll(".sheet")) {
+    theSheetIsWatched(sheet);
     const across = sheet.clientWidth;
     if (!across) continue;
-    if (across < THE_SETTINGS_BODY_IS_TWO_COLUMNS_BELOW.at) sheet.dataset.narrow = THE_SETTINGS_BODY_IS_TWO_COLUMNS_BELOW.mark;
+    const marks = [];
+    if (across < THE_SETTINGS_BODY_IS_TWO_COLUMNS_BELOW.at) marks.push(THE_SETTINGS_BODY_IS_TWO_COLUMNS_BELOW.mark);
+    const room = theRoomForThePanelsMiddle(sheet);
+    if (room !== null && room < THE_PANEL_SCROLLS_AS_ONE_BELOW.room) marks.push(THE_PANEL_SCROLLS_AS_ONE_BELOW.mark);
+    if (marks.length) sheet.dataset.narrow = marks.join(" ");
     else delete sheet.dataset.narrow;
+    // **The list's own height while the panel scrolls as one**: the panel's
+    // height less its foot, so scrolled to its end the list and the foot fill
+    // the panel. The dependency check's list draws only the rows in its own
+    // view, so it keeps scrolling by itself (`web/the-dependency-check.js`).
+    if (room !== null) sheet.style.setProperty("--panel-room", `${Math.max(THE_PANEL_SCROLLS_AS_ONE_BELOW.room, sheet.clientHeight - theFootOf(sheet))}px`);
   }
+}
+
+// **How tall the panel's scrolling middle is with its header and foot
+// pinned**: the panel's height less everything in it that is not the middle.
+// Nothing here depends on whether the panel scrolls as one, so the mark does
+// not flip back and forth. `null` where the panel has no such middle.
+function theRoomForThePanelsMiddle(sheet) {
+  const body = Array.from(sheet.children).find((one) => one.classList.contains("suscroll"));
+  const middle = body && Array.from(body.children).find((one) => one.classList.contains("cols") || one.classList.contains("rows"));
+  if (!middle || !sheet.clientHeight) return null;
+  let taken = 0;
+  for (const one of sheet.children) if (one !== body) taken += theOuterHeightOf(one);
+  for (const one of body.children) if (one !== middle) taken += theOuterHeightOf(one);
+  const style = getComputedStyle(body);
+  taken += parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  taken += (parseFloat(style.rowGap) || 0) * Math.max(0, Array.from(body.children).filter((one) => theOuterHeightOf(one) > 0).length - 1);
+  return sheet.clientHeight - taken;
+}
+
+function theFootOf(sheet) {
+  const body = Array.from(sheet.children).find((one) => one.classList.contains("suscroll"));
+  const foot = body && Array.from(body.children).find((one) => one.classList.contains("sfoot") || one.classList.contains("cfoot"));
+  return foot ? theOuterHeightOf(foot) : 0;
+}
+
+function theOuterHeightOf(one) {
+  const style = getComputedStyle(one);
+  if (style.display === "none" || style.position === "absolute" || style.position === "fixed") return 0;
+  return one.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+}
+
+// **A panel is measured again when its own size changes** — shown, hidden or
+// its window resized — an answer to the page's layout, never a timer (P9,
+// P10). What the panel draws inside it calls `thePagesAreMarked` itself.
+const theWatchedSheets = new WeakSet();
+const theSheetsAreWatched = typeof ResizeObserver === "function"
+  ? new ResizeObserver(() => thePagesAreMarked())
+  : null;
+function theSheetIsWatched(sheet) {
+  if (!theSheetsAreWatched || theWatchedSheets.has(sheet)) return;
+  theWatchedSheets.add(sheet);
+  theSheetsAreWatched.observe(sheet);
 }
 
 theNarrowingIsMarked();

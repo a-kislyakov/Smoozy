@@ -808,8 +808,8 @@ mod tests {
             "the drawing marks an open panel on a rail row again"
         );
         assert!(
-            drawing.contains("class=\"rdot run\"") && drawing.contains("class=\"rdot\""),
-            "the drawing's rail rows no longer carry the dot that says what the server is doing"
+            drawing.contains("class=\"rstatus\"") && drawing.contains("class=\"rstatus reconnecting\""),
+            "the drawing's rail rows no longer carry the status slot"
         );
     }
 
@@ -2014,6 +2014,7 @@ mod pane_and_rail_browser {
         fs::write(folder.join("index.html"), r#"<!doctype html><link rel="stylesheet" href="the-drawing.css"><link rel="stylesheet" href="servers.css"><link rel="stylesheet" href="a-server.css"><link rel="stylesheet" href="the-rail.css"><div class="app"><div id="pane" class="pane"></div></div><pre id="out"></pre><script src="setup.js"></script><script type="module" src="walk.js"></script>"#).unwrap();
         let dump = folder.join("dump.html");
         // The test's process has one fixed deadline. No polling or wait loop.
+        let _browser = crate::surface::one_browser_at_a_time();
         let mut child = Command::new(chrome)
             .args([
                 "--headless",
@@ -2120,8 +2121,9 @@ try {
  await flush();
  rail.theCurrentPlaceIs('machineview','server-one'); await flush();
  check(!calls.some(c=>c[0]==='an_act_that_needs_a_connection'),'selection connected');
- let control=()=>document.querySelector('#machineview .mtop .cbtn');
- check(control() && control()?.textContent==='Connect','pane has no shared Connect');
+ const control=()=>document.querySelector('#machineview .mtop .cbtn');
+ const visibleLabel=()=>control()?.querySelector('.cgroup .cnow')?.textContent;
+ check(control()?.querySelector('.cgroup .cdot') && visibleLabel()==='Connect','pane has no shared Connect');
  const cases=[
   ['Connect','connect',false,false,false,'disconnected',''],
   ['Connect and set up','connect-and-set-up',false,false,false,'waiting-to-be-set-up',''],
@@ -2135,7 +2137,7 @@ try {
  for(const [label,act,unavailable,busy,repair,menu,cls] of cases){
   Object.assign(base,{the_connection:{label,act,unavailable},the_connect_is_underway:busy,the_connection_is_coming_back:repair,the_menu:menu,the_key_mark:menu.includes('key')?{lead:'Key missing',values:[]}:null});
   await tell('servers:what-is-observed',{subject:base.server}); await flush();
-  check(control()?.textContent===label,'wrong pane label '+label);
+  check(visibleLabel()===label,'wrong pane label '+label);
   check(control()?.disabled===unavailable,'wrong availability '+label);
   if(cls) check(control()?.classList.contains(cls),'missing '+cls+' on '+label);
   if(unavailable||busy){const before=calls.length;control()?.click();check(!calls.slice(before).some(c=>c[0]==='an_act_that_needs_a_connection'),'unavailable act ran');}
@@ -2149,7 +2151,7 @@ try {
 
  await tell('servers:the-answer',{said:{what:'the-connection-was-not-made',server:base.server,said:'Connection failed. Try again.'}});await flush();
  check(document.querySelector('#machineview .mconnectnote')?.textContent.includes('Connection failed'),'failure missing from pane');
- check(control()?.textContent==='Connect' && !control()?.disabled,'failure has no retry');
+ check(visibleLabel()==='Connect' && !control()?.disabled,'failure has no retry');
  servers.theConnectionFailureIsTakenAway(base.server);
  screen.the_tools_statement={lead:'SSH tools are missing.',until:'Until installed.'};
  base.the_connection.unavailable=true;

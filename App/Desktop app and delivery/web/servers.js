@@ -67,6 +67,7 @@ import {
 import { theServerWillOpenOn, SET_UP, theServersAreAskedForAgain } from "./a-server.js";
 import { aServerDialogMakesAKey, aServerDialogPicksAKey, cancelSshKeyPicker, mountSshKeysSection } from "./keys.js";
 import { anAllServersSection, theHalvesAreDrawnInto } from "./the-sections.js";
+import { theRowMenuPlace, thePointerMenuPlace, theMenuKeyIsPressed } from "./the-focus-moves.js";
 import { theCountdown, theMarkOnAControl, theMarkComesOffAControl } from "./the-underway-shape.js";
 import { theWordsPanel } from "./the-machines-own-words.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
@@ -76,7 +77,9 @@ import { theFocusMovesTo } from "./the-focus-moves.js";
 /// wider than the box right of the control, a long key name wrapping, and no
 /// lower than what the box shows, scrolling inside it. Two values the
 /// stylesheet reads (`--ddl-max-w`, `--ddl-max-h`), as this file places its
-/// menu (H33). The gap is the list's own 4 pixels, twice.
+/// menu (H33). The list opens 4 pixels under the control and stops 8 pixels
+/// above the box's bottom, so 12 come off the room below (UI review of
+/// 2026-12-17, B-1: counting only the 8 left the list 4 pixels from the edge).
 function theListStaysInsideTheBox(face, list) {
   list.style.setProperty("--ddl-max-h", "none");
   list.style.setProperty("--ddl-max-w", "none");
@@ -84,7 +87,7 @@ function theListStaysInsideTheBox(face, list) {
   const edges = box ? box.getBoundingClientRect() : { right: window.innerWidth, bottom: window.innerHeight };
   const control = face.getBoundingClientRect();
   list.style.setProperty("--ddl-max-w", `${Math.round(Math.max(edges.right - control.left - 8, control.width))}px`);
-  const room = Math.min(edges.bottom, window.innerHeight) - control.bottom - 8;
+  const room = Math.min(edges.bottom, window.innerHeight) - control.bottom - 4 - 8;
   if (list.getBoundingClientRect().height > room) list.style.setProperty("--ddl-max-h", `${Math.round(Math.max(room, 120))}px`);
 }
 
@@ -649,12 +652,12 @@ function aRow(row, screen) {
 
   const name = document.createElement("span");
   name.className = "svname";
-  if (row.badge) {
+  {
     const badge = document.createElement("span");
     // **Two names added rather than one string joined**: a class list is the
     // one place the page may put a value, and the application already checked
     // this one against the drawing's eight.
-    badge.classList.add("badge", row.badge);
+    badge.classList.add("badge", row.badge || "neutral");
     name.appendChild(badge);
   }
   // A value: the server's own name, which the user can copy — **or the field
@@ -666,6 +669,7 @@ function aRow(row, screen) {
   } else {
     const label = document.createElement("span");
     label.className = "svrow-name";
+    label.title = row.name;
     label.appendChild(theValueDrawn(row.name));
     name.appendChild(label);
   }
@@ -939,7 +943,7 @@ function theWorkColumn(row) {
   }
   // **One line per row** (`Design/Servers § The All servers redesign,
   // 2026-12-06`): what used to sit beneath — how many wait — follows on the
-  // same line in the grey, after a middle dot, and wraps rather than cuts.
+  // same line in the grey, after a middle dot.
   if (beneath.length) {
     const sub = document.createElement("span");
     sub.className = "sub";
@@ -961,6 +965,7 @@ function theWorkColumn(row) {
       }),
     );
   }
+  work.title = work.textContent;
   return work;
 }
 
@@ -976,19 +981,29 @@ function theHardware(row) {
   // card line.
   const short = hardware.in_the_list;
   if (hardware.nothing_to_show || !hardware.cards) drawn.classList.add("none");
-  saidInto(drawn, short);
+  const cards = document.createElement("span");
+  cards.className = "svcards";
+  saidInto(cards, short);
+  cards.title = cards.textContent;
+  drawn.appendChild(cards);
   // **The mark is the desktop's own moment** and the granularity is this
-  // side's — `Servers` H2a. It follows on the same line, in the grey.
+  // side's — `Servers` H2a. It follows in the grey, after a middle dot on the
+  // same line where both fit and under the GPUs where not; the dot is the
+  // stylesheet's, so it goes with the line break (UI review of 2026-12-17,
+  // O-1 and W-3: the moment had pushed the GPUs out of sight).
   if (hardware.last_seen) {
     const sub = document.createElement("span");
     sub.className = "sub";
-    sub.appendChild(textNode(" · "));
     saidInto(sub, {
       lead: hardware.last_seen.lead,
       values: hardware.last_seen.values.map(theMomentReads),
       rest: hardware.last_seen.rest,
-    }, "mono");
+    });
+    sub.title = sub.textContent;
     drawn.appendChild(sub);
+    drawn.title = `${cards.textContent} · ${sub.textContent}`;
+  } else {
+    drawn.title = drawn.textContent;
   }
   return drawn;
 }
@@ -1010,43 +1025,34 @@ function theConnectControl(row, screen) {
   const control = document.createElement("button");
   control.type = "button";
   control.className = "cbtn";
+  const group = document.createElement("span");
+  group.className = "cgroup";
   const dot = document.createElement("span");
   dot.className = "cdot";
-  control.appendChild(dot);
-  // **`Design/Servers` as added 2026-11-11: *Connected* and *Reconnecting…*
-  // read *Disconnect* under the pointer or with focus**, the act a press
-  // takes; the words come from the application. The four questions, scout 1.10.
-  // **And the control keeps one width, and *Disconnect* is red** (added
-  // 2026-11-13, the Creator's notes on the test copy of 2026-11-12, note 7):
-  // both labels are laid in one cell, unseen, and the one showing over them —
-  // the drawing's `.cwords` — and the red is the drawing's `.cstop`, the
-  // Queue's *Stop*'s.
+  group.appendChild(dot);
+  const label = document.createElement("span");
+  label.className = "cnow";
+  label.textContent = row.the_connection.label;
+  group.appendChild(label);
+  control.appendChild(group);
   if (row.the_connection.on_hover) {
-    const words = document.createElement("span");
-    words.className = "cwords";
-    for (const said of [row.the_connection.label, row.the_connection.on_hover]) {
-      const ghost = document.createElement("span");
-      ghost.className = "cghost";
-      ghost.setAttribute("aria-hidden", "true");
-      ghost.textContent = said;
-      words.appendChild(ghost);
-    }
-    const label = document.createElement("span");
-    label.className = "cnow";
-    label.textContent = row.the_connection.label;
-    words.appendChild(label);
-    control.appendChild(words);
-    const reads = (said, stops) => () => {
+    // **The act shows while the pointer is over it or the focus is on it**,
+    // either one: the pointer leaving a focused control keeps *Disconnect*,
+    // and so does the focus leaving one under the pointer (UI review of
+    // 2026-12-17, P-1: a focused *Disconnect* turned back into a green
+    // *Connected* as the pointer passed over and left).
+    let pointed = false;
+    let focused = false;
+    const reads = () => {
       if (control.classList.contains("uway")) return;
-      label.textContent = said;
+      const stops = pointed || focused;
+      label.textContent = stops ? row.the_connection.on_hover : row.the_connection.label;
       control.classList.toggle("cstop", stops);
     };
-    control.addEventListener("mouseenter", reads(row.the_connection.on_hover, true));
-    control.addEventListener("mouseleave", reads(row.the_connection.label, false));
-    control.addEventListener("focus", reads(row.the_connection.on_hover, true));
-    control.addEventListener("blur", reads(row.the_connection.label, false));
-  } else {
-    control.appendChild(textNode(row.the_connection.label));
+    control.addEventListener("mouseenter", () => { pointed = true; reads(); });
+    control.addEventListener("mouseleave", () => { pointed = false; reads(); });
+    control.addEventListener("focus", () => { focused = true; reads(); });
+    control.addEventListener("blur", () => { focused = false; reads(); });
   }
   if (row.the_connection.unavailable) {
     control.disabled = true;
@@ -1201,6 +1207,15 @@ document.addEventListener("smoozy:the-rail-was-drawn", () => {
   theOutlineGoesOn(menuContext);
 });
 
+// **A resized window closes the open menu** and hands the focus back to its
+// opener, as a key's ⋯ menu closes: left open, it kept its old place, outside
+// a smaller window (UI review of 2026-12-17, W-2).
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => {
+    if (menuContext) theMenuIsClosed(true);
+  });
+}
+
 // The rail asks for the existing menu without importing a screen into the shell.
 document.addEventListener("servers:menu-requested", async (press) => {
   theMenuIsClosed();
@@ -1310,10 +1325,11 @@ function thePanelIsShown(slots, taken, busy, context) {
   (rail || !host ? document.body : host).appendChild(panel);
   const anchor = beside.getBoundingClientRect();
   const room = panel.getBoundingClientRect();
-  const wanted = rail ? anchor.right : press ? press.clientX : anchor.left - room.width;
-  const below = press ? press.clientY : anchor.top;
-  const left = Math.max(8, Math.min(Math.round(wanted), window.innerWidth - room.width - 8));
-  const top = Math.max(8, Math.min(Math.round(below), window.innerHeight - room.height - 8));
+  const { left, top } = rail
+    ? thePointerMenuPlace(anchor.right, press ? press.clientY : anchor.top, room)
+    : press
+      ? thePointerMenuPlace(press.clientX, press.clientY, room)
+      : theRowMenuPlace(anchor, room);
   panel.style.setProperty("--svctx-x", `${left}px`);
   panel.style.setProperty("--svctx-y", `${top}px`);
   openMenu = panel;
@@ -1321,29 +1337,14 @@ function thePanelIsShown(slots, taken, busy, context) {
     if (panel.contains(elsewhere.target) || theMenusOpener(menuContext)?.contains(elsewhere.target)) return;
     theMenuIsClosed(true);
   };
-  const keys = (key) => {
-    const items = Array.from(panel.querySelectorAll('[role="menuitem"]')).filter((one) => !one.disabled);
-    // **The menu key, or Shift+F10, closes the menu it opened**, as Escape
-    // does (note 5: the outline goes by every way the menu closes).
-    if (key.key === "Escape" || key.key === "Tab" || key.key === "ContextMenu" || (key.shiftKey && key.key === "F10")) {
-      key.preventDefault(); key.stopPropagation(); theMenuIsClosed(true);
-    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key.key)) {
-      key.preventDefault(); key.stopPropagation();
-      const at = items.indexOf(document.activeElement);
-      const next = key.key === "Home" ? 0 : key.key === "End" ? items.length - 1 : (at + (key.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
-      theFocusMovesTo(items[next]);
-    } else if ((key.key === "Enter" || key.key === " ") && items.includes(document.activeElement)) {
-      key.preventDefault(); key.stopPropagation();
-      document.activeElement.click();
-    }
-  };
+  const keys = (key) => theMenuKeyIsPressed(panel, key, () => theMenuIsClosed(true));
   menuContext = { ...context, away, keys, outlined: null };
   theMenusOpener(menuContext)?.setAttribute("aria-expanded", "true");
   theOutlineGoesOn(menuContext);
   document.addEventListener("mousedown", away, true);
   document.addEventListener("keydown", keys, true);
   const items = Array.from(panel.querySelectorAll('[role="menuitem"]')).filter((one) => !one.disabled);
-  theFocusMovesTo(items.find((one) => one.dataset.act === focused) || items[0]);
+  theFocusMovesTo(items.find((one) => one.dataset.act === focused) || items[0], { preventScroll: true });
 }
 
 // ── What the list's menu does ───────────────────────────────────────────────
@@ -1669,7 +1670,11 @@ function theDialogsAreReady(into = null) {
   if (dialogs.parentNode !== parent) parent.appendChild(dialogs);
 }
 
-function aDialog(tag = "div") {
+/// **Every box covers the window**, the sidebar with it, and hangs from the
+/// top every box uses — a key's boxes on All servers the same (UI review of
+/// 2026-12-17, C-3). `serverForm` marks Add and Edit, whose buttons stay in view
+/// while their fields scroll (M-2, O-2).
+function aDialog(tag = "div", serverForm = false) {
   theDialogsAreReady();
   dialogs.textContent = "";
   cancelSshKeyPicker();
@@ -1677,7 +1682,8 @@ function aDialog(tag = "div") {
   // **Whatever box was on screen is replaced**, a changed host key's too.
   theChangedIdentityOnScreen = null;
   const modal = document.createElement("div");
-  modal.className = "modal";
+  modal.className = "modal over-window";
+  if (serverForm) modal.classList.add("sv-form-overlay");
   const box = document.createElement(tag);
   box.className = "mbox";
   box.setAttribute("role", "dialog");
@@ -2276,7 +2282,7 @@ function theAddDialogIsOpened(selected = null) {
   const where = theCurrentPlace();
   shell.core.invoke("the_add_dialog").then((said) => {
     if (opening !== theLastAddOpening || where !== theCurrentPlace()) return;
-    const box = aDialog("form");
+    const box = aDialog("form", true);
     box.classList.add("svserver-form");
     const heading = document.createElement("h3");
     heading.textContent = said.heading;
@@ -2349,6 +2355,8 @@ function theAddDialogIsOpened(selected = null) {
     frm.appendChild(nameHolder);
 
     const colourLabel = document.createElement("label");
+    // Level with the swatches, not with the note's room under them.
+    colourLabel.className = "swlabel";
     colourLabel.textContent = said.colour;
     frm.appendChild(colourLabel);
     const group = document.createElement("span");
@@ -2356,6 +2364,13 @@ function theAddDialogIsOpened(selected = null) {
     const swatches = document.createElement("span");
     swatches.className = "swatches";
     let picked = said.picked_for_you;
+    const note = document.createElement("em");
+    note.className = "swnote";
+    note.textContent = said.the_swatch_note;
+    const theNoteFollowsTheColour = () => {
+      note.setAttribute("aria-hidden", String(!said.already_used.includes(picked)));
+    };
+    theNoteFollowsTheColour();
     for (const badge of said.the_eight) {
       const one = document.createElement("button");
       one.type = "button";
@@ -2366,6 +2381,7 @@ function theAddDialogIsOpened(selected = null) {
         picked = badge;
         for (const other of swatches.children) other.classList.remove("on");
         one.classList.add("on");
+        theNoteFollowsTheColour();
       });
       one.addEventListener("keydown", (press) => {
         if (press.key !== "Enter" || press.isComposing) return;
@@ -2375,9 +2391,6 @@ function theAddDialogIsOpened(selected = null) {
       swatches.appendChild(one);
     }
     group.appendChild(swatches);
-    const note = document.createElement("em");
-    note.className = "swnote";
-    note.textContent = said.the_swatch_note;
     group.appendChild(note);
     frm.appendChild(group);
     box.appendChild(frm);
@@ -2761,10 +2774,10 @@ function theEditIsOpened(server) {
 }
 
 function theEditDialogIsDrawn(server, said) {
-  const box = aDialog();
+  const box = aDialog("div", true);
   box.classList.add("svserver-form");
   const heading = document.createElement("h3");
-  saidInto(heading, said.heading, "mono");
+  saidInto(heading, said.heading);
   box.appendChild(heading);
 
   const frm = document.createElement("div");
@@ -2999,7 +3012,10 @@ function theEditDialogIsDrawn(server, said) {
 // `Servers` D3a: retain the Edit form as it stands while the picker is open.
 function theFallbackPickerControl(box, server, field, fallback, said, connectionIsUnchanged) {
   const words = said.fallback_picker;
-  const choose = aFolderPickerButton(words.choose, "btn", true);
+  // **Every folder field's Choose… is the small button** — Settings'
+  // download folder and Report a problem's Save in draw the same (UI review
+  // of 2026-12-17, C-6).
+  const choose = aFolderPickerButton(words.choose, "mini");
   choose.setAttribute("aria-haspopup", "dialog");
   field.appendChild(choose);
 
