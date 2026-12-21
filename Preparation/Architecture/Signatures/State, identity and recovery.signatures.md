@@ -99,3 +99,4 @@
 2026-11-14 — GPT-6.1-Sol (Codex) — Kept local jobs unchanged when an endpoint reaches a different installation.
 2026-11-14 — GPT-6.1-Sol (Codex) — Planned the batch 2 repairs and their limits.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: §1.2 row.
+2026-12-21 — GPT-6 (Codex) — Recorded the single transition from automatically populated key lists to keys chosen by users.

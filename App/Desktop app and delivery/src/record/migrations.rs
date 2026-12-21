@@ -325,6 +325,10 @@ pub const ALL: &[Migration] = &[
         produces: 69,
         what_it_runs: WhatItRuns::TheseStatements(schema::VERSION_69),
     },
+    Migration {
+        produces: 70,
+        what_it_runs: WhatItRuns::TheseStatements(schema::VERSION_70),
+    },
 ];
 
 /// Free-and-open-source migration. The fixed subject also covers a crash
@@ -2251,6 +2255,207 @@ mod tests {
         assert_eq!(cam, None);
         drop(record);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn version_70_keeps_every_saved_fingerprint_match_and_only_queues_departing_subjects() {
+        use smoozy_state::identities::{Identity, IdentityKind};
+        let path = scratch("version-70");
+        let c = a_record_left_at(&path, 69);
+        let server = Identity::issue(IdentityKind::LocalServer).unwrap().as_text();
+        let old_key = Identity::issue(IdentityKind::LocalKey).unwrap().as_text();
+        c.execute(
+            "INSERT INTO server_row (identifier, host, port, username, key_identifier,
+                key_fingerprint, label, remembered_setup)
+             VALUES (?1, '203.0.113.7', 22, 'root', ?2, 'SHA256:used', 'Saved', 0)",
+            [&server, &old_key],
+        ).unwrap();
+        let servers = every_row_of(&c, "server_row");
+        for half in ["public", "private"] {
+            c.execute(
+                "INSERT INTO key_row (identifier, path, fingerprint, fingerprint_read_from,
+                    name, was_default_at_entry, store_subject)
+                 VALUES (?1, ?2, 'SHA256:used', ?3, 'Work', 1, ?3)",
+                rusqlite::params![
+                    Identity::issue(IdentityKind::LocalKey).unwrap().as_text(),
+                    path.with_file_name(half).to_string_lossy(), half
+                ],
+            ).unwrap();
+        }
+        let kept = every_row_of(&c, "key_row");
+        let file = path.with_file_name("unused");
+        std::fs::write(&file, b"fixture").unwrap();
+        c.execute(
+            "INSERT INTO key_row (identifier, path, fingerprint, fingerprint_read_from,
+                was_default_at_entry, store_subject)
+             VALUES (?1, ?2, 'SHA256:Used', 'private', 0, 'old-subject')",
+            rusqlite::params![old_key, file.to_string_lossy()],
+        ).unwrap();
+        c.execute_batch(
+            "INSERT INTO key_row (identifier, path, was_default_at_entry, store_subject)
+             VALUES ('unknown', 'missing', 0, 'already-owed'), ('bare', 'other', 0, NULL);
+             INSERT INTO owed_erase VALUES ('key passphrase', 'already-owed'),
+                 ('bot token', 'old-subject'), ('machine password', 'old-subject');
+             INSERT INTO suppressed_warning VALUES ('keep');
+             INSERT INTO history_tombstone VALUES ('job', 1, 'gone');",
+        ).unwrap();
+        let mut debts = every_row_of(&c, "owed_erase");
+        let before = protected_counts(&c).unwrap();
+        drop(c);
+
+        let record = LocalRecord::open_at(&path).unwrap();
+        let c = record.connection();
+        assert_eq!(record.schema_version().unwrap(), BINARY_KNOWS);
+        assert_eq!(the_version_in_the_copy(&path), 69);
+        assert_eq!(every_row_of(c, "server_row"), servers);
+        assert_eq!(every_row_of(c, "key_row"), kept);
+        assert_eq!(crate::record::key_rows::all(c).unwrap().len(), 2);
+        debts.push(vec![String::from("key passphrase").into(), String::from("old-subject").into()]);
+        assert_eq!(every_row_of(c, "owed_erase"), debts);
+        assert_eq!(std::fs::read(file).unwrap(), b"fixture");
+        nothing_protected_was_lost(c, &before).unwrap();
+    }
+
+    #[test]
+    fn version_70_rolls_back_both_the_debts_and_the_removal_on_failure() {
+        let path = scratch("version-70-rollback");
+        let c = a_record_left_at(&path, 69);
+        c.execute_batch(
+            "INSERT INTO key_row (identifier, path, was_default_at_entry, store_subject)
+             VALUES ('old', 'missing', 0, 'subject');
+             CREATE TRIGGER refuse BEFORE INSERT ON smoozy_schema_version
+             WHEN NEW.version = 70 BEGIN SELECT RAISE(ABORT, 'cannot advance'); END;",
+        ).unwrap();
+        let keys = every_row_of(&c, "key_row");
+        let debts = every_row_of(&c, "owed_erase");
+        drop(c);
+        assert!(LocalRecord::open_at(&path).is_err());
+        let c = rusqlite::Connection::open(&path).unwrap();
+        assert_eq!(schema::version_in(&c).unwrap(), 69);
+        assert_eq!(every_row_of(&c, "key_row"), keys);
+        assert_eq!(every_row_of(&c, "owed_erase"), debts);
+        c.execute_batch("DROP TRIGGER refuse").unwrap();
+        drop(c);
+        let record = LocalRecord::open_at(&path).unwrap();
+        assert!(every_row_of(record.connection(), "key_row").is_empty());
+        assert_eq!(every_row_of(record.connection(), "owed_erase").len(), debts.len() + 1);
+    }
+
+    fn no_passphrase_store_is_opened(c: &rusqlite::Connection) {
+        let (opened, check) = std::sync::mpsc::channel();
+        crate::record::key_rows::retry_the_detached_passphrases(c, move || {
+            let _ = opened.send(());
+            None
+        }, std::time::Duration::from_secs(1));
+        assert_eq!(
+            check.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected),
+            "the store must stay closed without a committed detached mark"
+        );
+    }
+
+    /// `Keys` U1b and `Security and licence` E4. Stop inside the upgrade
+    /// transaction, when the new debt is visible but can still roll back.
+    #[test]
+    fn version_70_retries_only_committed_detached_passphrases_until_confirmed() {
+        use crate::record::key_rows::retry_the_detached_passphrases;
+        use smoozy_security_and_licence::{held::*, plaintext::Plaintext, secret_store::*};
+        use std::{sync::mpsc, time::Duration};
+
+        struct Store {
+            attempts: mpsc::Sender<HeldSecret>,
+            locked: bool,
+        }
+        impl SecretStore for Store {
+            fn put(&self, _: &HeldSecret, _: Plaintext, _: Duration) -> Result<(), StoreFailure> {
+                unreachable!()
+            }
+            fn get(&self, _: &HeldSecret, _: Duration) -> Result<Plaintext, GetFailure> {
+                unreachable!()
+            }
+            fn erase(&self, item: &HeldSecret, _: Duration) -> Result<(), StoreFailure> {
+                self.attempts.send(item.clone()).unwrap();
+                if self.locked {
+                    return Err(StoreFailure::LockedOrRefused);
+                }
+                Ok(())
+            }
+            fn probe(&self, _: Duration) -> ProbeOutcome {
+                unreachable!()
+            }
+            fn enumerate(&self, _: Duration) -> Result<Vec<HeldSecret>, StoreFailure> {
+                Ok(vec![HeldSecret::new(
+                    StoredKind::KeyPassphrase,
+                    Subject::issued_by_the_local_record("unmarked"),
+                )])
+            }
+        }
+
+        let mut c = a_record_left_at(&scratch("version-70-retry"), 69);
+        c.execute_batch(
+            "INSERT INTO server_row (identifier, host, port, username, key_identifier,
+                key_fingerprint, label, remembered_setup)
+             VALUES ('server', '203.0.113.7', 22, 'root', 'kept', 'SHA256:used', 'Saved', 0);
+             INSERT INTO key_row (identifier, path, fingerprint, fingerprint_read_from,
+                was_default_at_entry, store_subject)
+             VALUES ('kept', 'kept-file', 'SHA256:used', 'private', 0, 'attached'),
+                    ('old', 'old-file', NULL, NULL, 0, 'departed');
+             INSERT INTO owed_erase VALUES ('key passphrase', 'attached'),
+                 ('bot token', 'departed'), ('machine password', 'departed');",
+        ).unwrap();
+        let untouched = every_row_of(&c, "owed_erase");
+        let tx = c.transaction().unwrap();
+        for statement in schema::VERSION_70 {
+            tx.execute_batch(statement).unwrap();
+        }
+        schema::set_version(&tx, 70).unwrap();
+        let pending = every_row_of(&tx, "owed_erase");
+        assert_eq!(pending.len(), untouched.len() + 1);
+        no_passphrase_store_is_opened(&tx);
+        tx.commit().unwrap();
+
+        let retained = every_row_of(&c, "key_row");
+        assert_eq!(retained.len(), 1);
+        let retry = |locked| {
+            let (attempts, calls) = mpsc::channel();
+            retry_the_detached_passphrases(
+                &c,
+                move || Some(Box::new(Store { attempts, locked })),
+                Duration::from_secs(2),
+            );
+            assert_eq!(
+                calls.try_iter().collect::<Vec<_>>(),
+                vec![HeldSecret::new(
+                    StoredKind::KeyPassphrase,
+                    Subject::issued_by_the_local_record("departed"),
+                )]
+            );
+            assert_eq!(every_row_of(&c, "key_row"), retained);
+        };
+        retry(true);
+        assert_eq!(every_row_of(&c, "owed_erase"), pending);
+        retry(false);
+        assert_eq!(every_row_of(&c, "owed_erase"), untouched);
+        no_passphrase_store_is_opened(&c);
+    }
+
+    #[test]
+    fn version_70_leaves_a_clean_install_empty_and_never_rechecks_new_keys() {
+        let path = scratch("version-70-fresh");
+        let record = LocalRecord::open_at(&path).unwrap();
+        let c = record.connection();
+        assert!(every_row_of(c, "key_row").is_empty());
+        assert!(every_row_of(c, "owed_erase").is_empty());
+        no_passphrase_store_is_opened(c);
+        c.execute_batch(
+            "INSERT INTO key_row (identifier, path, was_default_at_entry, store_subject)
+             VALUES ('chosen', 'chosen-file', 0, 'new-subject');",
+        ).unwrap();
+        let chosen = every_row_of(c, "key_row");
+        drop(record);
+        let record = LocalRecord::open_at(&path).unwrap();
+        assert_eq!(every_row_of(record.connection(), "key_row"), chosen);
+        assert!(every_row_of(record.connection(), "owed_erase").is_empty());
     }
 
     /// **The migration list ends at the version the binary knows**, so a

@@ -69,8 +69,7 @@ const ENOUGH_FOR_A_HEADER: usize = 4096;
 /// **It carries Smoozy's own temporary area**, because one of the three
 /// readings needs somewhere to put a derived public half for one call. The
 /// area is swept at application start (`Desktop app and delivery` L3a) and is
-/// never a directory any
-/// module scans for keys (`Security and licence` §7).
+/// separate from the key location (`Security and licence` §7).
 pub struct OnThisComputer {
     pub temporary_area: PathBuf,
     /// **`Keys` G6's answer for this reader, taken once and then held.**

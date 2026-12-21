@@ -622,8 +622,7 @@ pub fn ensure_directory_at_mode(path: &Path, mode: u32) -> Result<(), Failure> {
 }
 
 /// The canonical form of a path — symbolic links followed, `.` and `..`
-/// collapsed — as `Keys` L3 records it and as `Keys` W1's ownership derivation
-/// compares it.
+/// collapsed — as `Keys` L3 records it.
 ///
 /// **On Windows the extended-length prefix is taken off a plain drive path,
 /// and that is a Build decision with a reason.** The system's own

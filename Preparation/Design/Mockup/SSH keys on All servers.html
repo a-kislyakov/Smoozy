@@ -200,6 +200,7 @@
               <button type="button" class="preview-button" data-action="new">New key…</button>
             </div>
           </header>
+          <p class="preview-meta">Only keys you create or add here are available to Smoozy.</p>
           <div class="preview-grid" id="preview-keys"></div>
         </section>
 
@@ -239,9 +240,9 @@
     const keyField = byId("draft-key");
     const setup = byId("draft-setup");
     const exampleKeys = [
-      { id: "vast", name: "Vast", fingerprint: "o1P3H2Dk", use: "Lighting box", managed: true, passphrase: true },
+      { id: "vast", name: "Vast", fingerprint: "o1P3H2Dk", use: "Lighting box", passphrase: true },
       { id: "runpod", name: "RunPod", fingerprint: "cW72w8cN", use: "4x4090" },
-      { id: "hyperstack", name: "Hyperstack", fingerprint: "ZA6hQv4Y", use: "Spare GPU", managed: true },
+      { id: "hyperstack", name: "Hyperstack", fingerprint: "ZA6hQv4Y", use: "Spare GPU" },
     ];
     const sampleServers = [
       { name: "Lighting box", host: "root@203.0.113.59:40122", status: "Rendering", job: "kitchen_final", gpu: "8 × NVIDIA RTX PRO 6000, 96 GB each", specs: "2015 GB RAM · 30214 GB free disk", badge: "b1" },
@@ -286,7 +287,7 @@
               <button type="button" class="preview-button" data-action="details" data-key="${key.id}">Details</button>
               ${key.missing ? `<button type="button" class="preview-button" data-action="replace" data-key="${key.id}">Choose a replacement…</button>` : ""}
               ${key.passphrase ? `<button type="button" class="preview-button" data-action="forget" data-key="${key.id}">Clear remembered passphrase</button>` : ""}
-              <button type="button" class="preview-button danger" data-action="remove" data-key="${key.id}">${key.managed ? "Delete key…" : "Remove from Smoozy…"}</button>
+              <button type="button" class="preview-button" data-action="remove" data-key="${key.id}">Remove from Smoozy</button>
             </div>
           </details>
         </div>
@@ -408,7 +409,7 @@
           const suppliedName = byId("new-key-name")?.value.trim();
           const name = action === "import" ? "Imported key" : suppliedName || "New key";
           const id = `example-${keys.length + 1}`;
-          keys.push({ id, name, fingerprint: "eXmP4NFA", use: "", managed: action === "create" });
+          keys.push({ id, name, fingerprint: "eXmP4NFA", use: "" });
           drawKeys();
           finishKeyWork(id);
           break;
@@ -435,12 +436,18 @@
               <button type="button" class="preview-button primary" data-action="close">Clear</button></div>`);
           break;
         case "remove":
-          showDialog(key.managed ? `Delete ${key.name}?` : `Remove ${key.name} from Smoozy?`, `<p>${key.managed
-            ? "The key files will be deleted from your computer."
-            : "The key files will stay on your computer."}</p>
-            ${key.use ? `<p><strong>${key.use}</strong> uses this key.</p>` : ""}
-            <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
-              <button type="button" class="preview-button" data-action="close">${key.managed ? "Delete" : "Remove"}</button></div>`);
+          if (key.use) {
+            showDialog(`Remove ${key.name} from Smoozy?`, `<p><strong>${escapeText(key.use)}</strong> will need a key to reconnect.</p>
+              <p>The key files stay on your computer.</p>
+              <div class="preview-dialog-footer"><button type="button" class="preview-button" data-action="close">Cancel</button>
+                <button type="button" class="preview-button" data-action="confirm-remove" data-key="${key.id}">Remove</button></div>`);
+            break;
+          }
+          // Unused keys need no confirmation.
+        case "confirm-remove":
+          if (dialog.open) dialog.close();
+          keys = keys.filter(item => item.id !== keyId);
+          drawKeys();
           break;
       }
     });

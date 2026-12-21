@@ -1,8 +1,8 @@
 //! *Usable*, composed — `Keys` §4.2 to §4.5.
 //!
 //! **U10: the check is one function — U4's five clauses evaluated fresh
-//! against the row at the moment of the call — and the standalone keys view,
-//! the server list draw and the connection attempt all call that one
+//! against the row at the moment of the call — and the SSH keys grid,
+//! the server list, the key picker and the connection attempt call that one
 //! function.** Nothing watches keys in the background; nothing caches a
 //! verdict. It is a local read that never reaches a machine (`Servers` P14)
 //! and it runs once per key per ask.
@@ -426,7 +426,7 @@ pub struct WhatTheToolSaid {
 }
 
 /// **U7: where the private file's fingerprint read fails without prompting and
-/// a `.pub` sits beside it by W5's naming rule, the fingerprint is read from
+/// a `.pub` sits beside it by W7's naming rule, the fingerprint is read from
 /// the public half instead** — the two halves of one pair are identical
 /// (Fact 76) — **which is the ordinary reading for every key that carries a
 /// passphrase, and a rare exception for nothing**.
@@ -903,14 +903,8 @@ mod tests {
         assert_eq!(checked.why_it_would_not_read, None);
     }
 
-    /// **F-12: a damaged private key file in the usual place is a key, and it
-    /// is listed as unusable with the reason.**
-    ///
-    /// U2 makes the armour line the discriminator and nothing else. Turning a
-    /// body the reader could not make sense of into *this is not a key* kept
-    /// such a file — a copy that failed part-way — out of the list entirely,
-    /// where U1 and U3 want everything found there, usable or not. It fails
-    /// clause 4a instead.
+    /// U2 recognises the damaged file's armour. The saved row stays
+    /// visible and fails U4 clause 4a.
     #[test]
     fn a_damaged_container_is_listed_as_unusable_rather_than_not_being_a_key_at_all() {
         let bench = Bench {

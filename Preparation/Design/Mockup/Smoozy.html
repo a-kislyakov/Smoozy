@@ -3329,7 +3329,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .about .ab-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; }
 .about .ab-link { border: 0; background: none; padding-block: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
 .about .ab-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.about .upd-new { align-self: flex-start; }
+.about .upd-new { padding-inline: 0; align-self: flex-start; }
 .about .ab-reading { width: min(850px, 100%); }
 .about .ab-text { max-height: calc(100vh - 220px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-sm); font-family: var(--face-mono); line-height: 1.5; text-align: left; }
 .ax-bad {
@@ -4216,7 +4216,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
       <div class="ctx">
         <button type="button" data-go="about">About Smoozy</button>
         <button type="button" data-go="set">Settings…<span class="k mono">⌘,</span></button>
-        <button type="button" data-go="about-check">Check for updates…</button>
+        <button type="button" data-go="upd-check">Check for updates…</button>
         <hr>
         <!-- Report a problem lives here and in no other menu. The spec names two
              places and no third, and this is the one that does not depend on a
@@ -4511,6 +4511,10 @@ over its gap. Each line is marked third builder in the stylesheet. -->
         </optgroup>
         <optgroup label="The whole app">
           <option value="note">What a notification says</option>
+          <option value="upd-check">Checking for updates</option>
+          <option value="upd-current">Smoozy is up to date</option>
+          <option value="upd-fail">The update check failed</option>
+          <option value="upd-unavailable">Updates are unavailable</option>
           <option value="upd">A new version, ready to install</option>
           <option value="upd-running">&#8230;while jobs are running</option>
           <option value="upd-setup">&#8230;while a server is being set up</option>
@@ -4524,7 +4528,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="about-licence">About: the licence</option>
           <option value="about-notices">About: third-party licences</option>
           <option value="about-source-fail">About: source code could not be opened</option>
-          <option value="about-check">Checking for updates</option>
+          <option value="about-check">About during a check</option>
           <option value="about-new">…and there is a new one</option>
           <option value="about-fail">…and it could not be reached</option>
           <option value="about-install-fail">…and installation failed</option>
@@ -5145,12 +5149,9 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
     </div>
   </div>
 
-  <!-- ══ A new version, on every system (the twenty-eighth notes, note 4,
-          2026-11-09). Smoozy finds and downloads new versions itself, and
-          the user chooses whether to install each one; it never restarts
-          itself without Install now. Once per version, after the new
-          version is downloaded and checked; on Linux once it is found, the
-          package coming after Install now.
+  <!-- The same dialog shows progress, the result and the offer.
+          On Mac the download precedes the offer. Windows and Linux
+          download after Install now.
 
           What's new opens the release's own page in the browser. The
           sentence about jobs is shown only while a job is running or a
@@ -5163,7 +5164,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
           alone, with Not now and Install; until 2026-11-11 the button read
           Later (Sol's S3 in the four questions). ══ -->
   <div class="modal top about upd" id="updbox" hidden>
-    <div class="mbox">
+    <div class="mbox" data-offer>
       <h3>Smoozy 2.5.0 is ready to&nbsp;install</h3>
       <a class="ab-link upd-new" href="https://github.com/a-kislyakov/Smoozy/releases/tag/v2.5.0" target="_blank" rel="noopener noreferrer">What&#8217;s new</a>
       <p class="msub">Installing restarts&nbsp;Smoozy.<span data-ub="running" hidden> Jobs keep rendering on their servers. Uploads and downloads in progress&nbsp;stop. Auto-downloads resume on the next connection. Other transfers do&nbsp;not.</span><span data-ub="setup" hidden> Server setups in progress&nbsp;stop.</span></p>
@@ -5172,6 +5173,18 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
       <div class="mact">
         <button type="button" class="btn quiet" data-close>Skip this version</button>
         <button type="button" class="btn" data-close>Install now</button>
+      </div>
+    </div>
+    <div class="mbox" data-check hidden>
+      <h3 data-result="check"><span class="ckdot"></span>Checking for updates…</h3>
+      <h3 data-result="current">Smoozy is up to date</h3>
+      <p class="msub" data-result="current">Version 2.4.1</p>
+      <h3 data-result="fail unavailable">Software update</h3>
+      <p class="ax-bad" data-result="fail"><span class="fdot"></span><b>Could not reach the update service.</b></p>
+      <p class="msub" data-result="unavailable">Automatic updates aren't available in this version.</p>
+      <div class="mact">
+        <button type="button" class="btn quiet" data-close>Close</button>
+        <button type="button" class="btn" data-result="fail" data-go="upd-check">Retry</button>
       </div>
     </div>
   </div>
@@ -8638,6 +8651,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <button type="button" role="menuitem">Add existing key…</button>
         </div>
         <div class="as-body" id="as-keys">
+        <p class="svfoot">Only keys you create or add here are available to Smoozy.</p>
 
         <div class="ky-list ky-lines">
           <div class="ky-none" data-ky="empty" hidden><p><span class="half">No SSH keys yet.</span> <span class="half">Make one for each provider you rent&nbsp;from.</span></p></div>
@@ -8673,7 +8687,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="ky-acts">
               <button type="button" class="mini choose" hidden>Use this key</button>
               <span class="ky-copy"></span>
-              <button type="button" class="mini ky-go" title="Removes the key from Smoozy. Its files are not deleted.">Remove</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer.">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8697,7 +8711,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             </span>
             <span class="ky-acts">
               <span class="ky-copy"></span>
-              <button type="button" class="mini ky-go" title="Removes the key from Smoozy. Its files are not deleted.">Remove</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer.">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8711,7 +8725,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="ky-acts">
               <button type="button" class="mini choose" hidden>Use this key</button>
               <button type="button" class="mini ky-copy">Copy public key</button>
-              <button type="button" class="mini danger ky-go" title="Deletes the key files from your .ssh folder." data-modal="keydel">Delete</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer." data-modal="keyrm">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8734,7 +8748,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="ky-acts">
               <button type="button" class="mini choose" hidden>Use this key</button>
               <button type="button" class="mini ky-copy">Copy public key</button>
-              <button type="button" class="mini danger ky-go" title="Deletes the key files from your .ssh folder.">Delete</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer.">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8750,7 +8764,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="ky-acts">
               <button type="button" class="mini choose" hidden>Use this key</button>
               <button type="button" class="mini ky-copy">Copy public key</button>
-              <button type="button" class="mini danger ky-go" title="Deletes the key files from your .ssh folder." data-modal="keydel">Delete</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer." data-modal="keyrm">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8768,7 +8782,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="ky-acts">
               <button type="button" class="mini choose" hidden>Use this key</button>
               <button type="button" class="mini ky-copy">Copy public key</button>
-              <button type="button" class="mini ky-go" title="Removes the key from Smoozy. Its files are not deleted." data-modal="keyrm">Remove</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer." data-modal="keyrm">Remove from Smoozy</button>
             </span>
           </div>
 
@@ -8791,14 +8805,14 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             </span>
             <span class="ky-acts">
               <span class="ky-copy"></span>
-              <button type="button" class="mini ky-go" title="Removes the key from Smoozy. Its files are not deleted.">Remove</button>
+              <button type="button" class="mini ky-go" title="The key files stay on your computer.">Remove from Smoozy</button>
             </span>
           </div>
 
         </div>
 
         <div class="svfoot" id="keysfoot">Copy a public key and paste it at your&nbsp;provider.</div>
-        <!-- Copy public key pressed on the managed Studio MacBook Pro key,
+        <!-- Copy public key pressed on the Studio MacBook Pro key,
              whose passphrase is remembered. Drawn 2026-10-16 (owed piece 9 of
              Build step 10c) from the words the app already shows. Smoozy cannot
              read such a key's own fingerprint, so it cannot check that the file
@@ -9018,37 +9032,16 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
              a box over the key list is that question with no context. It is
              drawn over the Servers list instead, beside #svsc. -->
 
-        <!-- Taking one away. The servers are named, then the sentence that
-             admits the warning cannot cover everything. -->
-        <div class="modal over-window" id="keydel" hidden>
-          <div class="mbox">
-            <h3>Delete this key?</h3>
-            <p class="msub">These servers use it and will each need a new&nbsp;key.</p>
-            <p class="mlist"><span class="badge sm b1"></span>RunPod 4090<span class="badge sm b7"></span>Overnight box</p>
-            <p class="msub">Other apps and computers may also use this&nbsp;key.</p>
-            <p class="msub">These files are deleted:</p>
-            <p class="msub"><button type="button" class="lnkb mono ky-path" title="Show in folder">~/.ssh/hyperstack</button><br><button type="button" class="lnkb mono ky-path" title="Show in folder">~/.ssh/hyperstack.pub</button></p>
-            <div class="mact">
-              <button type="button" class="btn quiet" data-close="keydel">Cancel</button>
-              <button type="button" class="btn danger" data-close="keydel">Delete</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Remove does not ask, except where a server relies on the key: then
-             it still shows the warning, because nothing is destroyed but
-             something breaks. The sentence about files being deleted is not
-             here — removing leaves every file where it sits — and the control
-             is not red for the same reason. -->
+        <!-- Only removal from the list is offered. -->
         <div class="modal over-window" id="keyrm" hidden>
           <div class="mbox">
-            <h3>Remove this key?</h3>
-            <p class="msub">One server uses it and will need a new&nbsp;key.</p>
+            <h3>Remove this key from Smoozy?</h3>
+            <p class="msub">This server will need a key to reconnect.</p>
             <p class="mlist"><span class="badge sm b3"></span>Hetzner box</p>
-            <p class="msub">Other apps and computers may also use this&nbsp;key.</p>
+            <p class="msub">Open connections will stay open.</p>
             <div class="mact">
               <button type="button" class="btn quiet" data-close="keyrm">Cancel</button>
-              <button type="button" class="btn" data-close="keyrm">Remove</button>
+              <button type="button" class="btn" data-close="keyrm">Remove from Smoozy</button>
             </div>
           </div>
         </div>
@@ -12764,7 +12757,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
     </ul>
 
     <h3>About</h3>
-    <p>The version, copyright, free-software notice and three links share the update box. Licence and Third-party licences open complete, selectable offline texts in this box; Close or Escape returns to About. Source code keeps About open. A refused request uses the ordinary failure shape. Donate appears only after an address is chosen.</p>
+    <p>The version, copyright, free-software notice and three links appear in About. Licence and Third-party licences open complete, selectable offline texts in this box; Close or Escape returns to About. Source code keeps About open. A refused request uses the ordinary failure shape. Donate appears only after an address is chosen.</p>
 
     <h3>The phone</h3>
     <p><b>Nothing here imitates Telegram.</b> It is somebody else's app, so what is drawn is the shape of what Smoozy sends&nbsp;— bubbles, buttons under a message, a note pinned at the top&nbsp;— and the phone drawn around them carries no design decisions of its&nbsp;own.</p>
@@ -12839,11 +12832,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
     <p><b>The operating system draws a notification, so only two things here are ours</b>&nbsp;— what each one says, and what clicking it does. Clicking brings Smoozy forward and opens the thing it is about: a job's entry, a server's row. It goes where the user would have had to go anyway, so none of them is a dead&nbsp;end.</p>
     <p><b>A finished job says two figures</b>, how many frames and how long, because those are what a user wants before deciding whether to go and look. <b>A failure names where it stopped and nothing about why</b>&nbsp;— what Smoozy knows about the cause is on the entry, and a notification is not a place to start&nbsp;reading.</p>
     <p><b>The finished-job switch in Settings no longer promises the frame outright.</b> The picture is absent four ways that are none of them faults: too large for the system to attach, dropped by a system that gives no signal, refused by a system whose own pages contradict each other, or not on this computer yet at the moment of posting. So it reads <i>with the frame, where the job has&nbsp;one</i>.</p>
-    <p><b>Updates are the user's choice, on every system.</b> Smoozy finds and downloads a new version itself, checks it, and then asks once, in one box: the version, <b>What&#8217;s new</b> opening the release's own page, <i>Installing restarts Smoozy.</i>, and <b>Skip this version</b> and <b>Install now</b>. <b>Smoozy never restarts itself without that press.</b> On the Creator's twenty-eighth notes, 2026-11-09; until then Mac and Windows showed nothing and installed by&nbsp;themselves.</p>
+    <p><b>Updates are the user's choice, on every system.</b> Smoozy offers each new version automatically once. Mac downloads before the offer. Windows and Linux download after <b>Install now</b>. The offer shows the version, <b>What&#8217;s new</b> opening the release's own page, <i>Installing restarts Smoozy.</i>, and <b>Skip this version</b> and <b>Install now</b>. <b>Smoozy never restarts itself without that press.</b> On the Creator's twenty-eighth notes, 2026-11-09; until then Mac and Windows showed nothing and installed by&nbsp;themselves.</p>
     <p><b>While a job is running or a transfer is under way, the box says what installing does to them</b>&nbsp;— jobs keep rendering on their servers, uploads and downloads stop. A job waiting in line or on the user's answer counts. Nothing waits for the jobs to end any more, because nothing installs on its&nbsp;own.</p>
-    <p><b>Skipping is not a failure.</b> The box does not come back for that version, About keeps <b>Install now…</b>, and the next version brings the box again. <b>On Linux the box also says the system will ask for the computer password</b>, because a password box arriving out of nowhere is a thing a user is right to&nbsp;refuse.</p>
+    <p><b>Skipping is not a failure.</b> A manual check can offer that version again. About keeps <b>Install now…</b>, and the next version brings the box again. <b>On Linux the box also says the system will ask for the computer password</b>, because a password box arriving out of nowhere is a thing a user is right to&nbsp;refuse.</p>
     <p><b>A new version that could not start is said on Linux, and so is the way back.</b> Where the system will not let Smoozy put the previous version back without asking, that box is all the window shows; the system asks only once Reinstall is pressed, and a declined or failed attempt says <i>Reinstall failed.</i> in the same box. Smoozy went quiet at both moments before (step 11 D6b, 2026-10-26).</p>
-    <p><b>Check for updates stays</b>, on the Creator's ruling. It was taken out earlier the same day on the belief that no spec gave the user an update action, and put back on the Creator&#8217;s ruling &#8212; and the belief was wrong as well as overruled: <span class="mono">Preparation/Specs/Whole app.md</span> grants the user the act outright, written in on&nbsp;2026-08-25. <b>It does its work in About</b>, which is where the version already lives and where an update is the only thing that ever surfaces&nbsp;— four readings in one box: the version and when it was last checked, <i>Checking…</i>, a new version found, and a check that could not be reached. <b>About is also the only thing in the app that names the&nbsp;version.</b>
+    <p><b>Check for updates…</b> uses the update dialog. A fast check shows its result directly. After 300 milliseconds a slower check shows <i>Checking for updates…</i> until the result replaces it. The user can retry a failed check. About remains available separately.</p>
 
     <h3>Being asked for a password</h3>
     <p><b>One dialog, and it names the step that was refused</b> rather than asking for a password out of nowhere. The three choices for how long Smoozy keeps it sit under the field, because that is the moment the user is deciding&nbsp;it.</p>
@@ -13136,7 +13129,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     if (replacement) replacement.className = '';
     if (away) {
       menu.appendChild(document.createElement('hr'));
-      away.className = away.classList.contains('danger') ? 'dg ky-go' : 'ky-go';
+      away.className = 'ky-go';
       menu.appendChild(away);
     }
     var addCell = document.createElement('span');
@@ -13438,6 +13431,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
                      t: 'Blender output', u: 'Hall \u2014 lighting test \u00b7 Hetzner box \u00b7 5 Aug 08:30' }
   };
   var wholeApp = { 'note': 'notestack', 'upd': 'updbox', 'about': 'aboutbox',
+                   'upd-check': 'updbox', 'upd-current': 'updbox', 'upd-fail': 'updbox', 'upd-unavailable': 'updbox',
                    'upd-running': 'updbox', 'upd-setup': 'updbox', 'upd-linux': 'updbox', 'upd-pagefail': 'updbox',
                    'upd-rollback': 'rollbox', 'upd-rollback-fail': 'rollbox',
                    'upd-rollback-unread': 'rollunread',
@@ -13499,6 +13493,13 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     text.textContent = reading ? JSON.parse(document.getElementById(v === 'about-licence' ? 'ablicence' : 'abnotices').textContent).join('') : '';
     text.scrollTop = 0;
     document.getElementById('absourcefail').hidden = v !== 'about-source-fail';
+    var check = document.querySelector('#updbox [data-check]');
+    var result = v.slice(4);
+    check.hidden = !['upd-check', 'upd-current', 'upd-fail', 'upd-unavailable'].includes(v);
+    document.querySelector('#updbox [data-offer]').hidden = !check.hidden;
+    check.querySelectorAll('[data-result]').forEach(function (el) {
+      el.hidden = !el.dataset.result.split(' ').includes(result);
+    });
     // The update box: the jobs sentence while something runs, the password
     // sentence on Linux, and the failure line where What's new did not open.
     document.querySelectorAll('#updbox [data-ub]').forEach(function (el) {
@@ -13511,7 +13512,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
   }
 
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || document.getElementById('aboutbox').hidden) return;
+    if (e.key !== 'Escape' || (document.getElementById('aboutbox').hidden && document.getElementById('updbox').hidden)) return;
     var state = document.getElementById('state');
     var back = state.value === 'about-licence' || state.value === 'about-notices' ? aboutHomeState : 'q';
     state.value = back; setState(back);

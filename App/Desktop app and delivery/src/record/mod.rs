@@ -1219,8 +1219,13 @@ mod tests {
                 let the_paid_cleanup = migration.produces == 53
                     && (statement == format!("INSERT OR IGNORE INTO owed_erase (kind, subject) VALUES ('licence key', '{}')", key_rows::LEGACY_LICENCE_KEY_SUBJECT)
                         || statement == "DELETE FROM told_entry WHERE thing = 'the lock policy'");
+                // `Keys` U1b permits just this removal, after carrying the
+                // subjects into the erase register.
+                let the_old_key_cleanup = migration.produces == 70
+                    && statement == "DELETE FROM key_row
+     WHERE NOT EXISTS (SELECT 1 FROM server_row WHERE key_fingerprint = key_row.fingerprint)";
                 assert!(
-                    a_shape || carries_the_record_forward || the_paid_cleanup,
+                    a_shape || carries_the_record_forward || the_paid_cleanup || the_old_key_cleanup,
                     "a migration statement is neither a shape nor a carry: {statement}"
                 );
             }

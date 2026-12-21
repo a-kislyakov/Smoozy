@@ -780,6 +780,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&area);
     }
 
+    /// `Keys` §11: a verified pair left before the row write needs an
+    /// explicit selection. A subsequent list read cannot bring it back.
+    #[test]
+    fn a_pair_left_without_a_row_can_be_added_explicitly() {
+        if !there_is_a_generator() {
+            return;
+        }
+        let area = scratch("unsaved");
+        let location = locations::usual_key_location(&area);
+        let connection = a_record();
+        connection.execute_batch(
+            "CREATE TEMP TRIGGER fail_add BEFORE INSERT ON key_row
+             BEGIN SELECT RAISE(ABORT, 'row refused'); END;"
+        ).unwrap();
+        let record = crate::keys::TheRecordItself::over(&connection);
+        let made = generate(
+            &an_ask(&location, &area, None),
+            &record,
+            &a_store(true),
+            Duration::from_secs(5),
+            &crate::the_store_standing::TheProbeThisRun::new(),
+        )
+        .expect("the act ran");
+        assert!(made.row.is_none());
+        let ThePair::Made { at } = made.pair else {
+            panic!("the tool should have written a verified pair");
+        };
+        connection.execute_batch("DROP TRIGGER fail_add").unwrap();
+        let rows = crate::record::key_rows::all(&connection).unwrap();
+        assert!(smoozy_keys::listing::from_the_record(&rows).is_empty());
+        assert!(locations::companions(&at).public_half.exists());
+        let added = crate::keys::acts::point_at_a_key(&at, "someone@their-mac", &record, &area)
+            .expect("the verified pair can still be selected");
+        assert_eq!(crate::record::key_rows::all(&connection).unwrap(), vec![added]);
+        let _ = std::fs::remove_dir_all(&area);
+    }
+
     /// Makes one key named `typed` in `location` with the real tool, and says
     /// where its private half went.
     fn make_one(

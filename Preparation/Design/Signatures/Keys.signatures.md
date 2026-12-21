@@ -71,3 +71,4 @@
 2026-12-06 — Gemini 4 Neon (Antigravity) — *The SSH keys section*: unusable keys show their reason in column 3 (in place of the short fingerprint) and Locate… in the button column (Creator-approved Option B).
 
 2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *All servers, keys and server boxes consistent, 2026-12-17* (UI review).
+2026-12-21 — GPT-6 (Codex) — Show which keys Smoozy can use under the heading and offer Remove from Smoozy for every key. Warn about affected servers before removal.

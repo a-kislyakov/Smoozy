@@ -26,17 +26,14 @@ use crate::usable::{a_passphrase_is_available_without_asking, Verdict};
 /// mark — and **none is blocked by the store failing**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EraseTrigger {
-    /// 1. The key deleted — the passphrase item, the fingerprint, the path and
-    ///    the local key row.
-    TheKeyDeleted,
-    /// 2. The key removed from Smoozy — the same, files untouched.
+    /// 1. Removing a key forgets its passphrase and its row, leaving all files intact.
     TheKeyRemovedFromSmoozy,
-    /// 3. **The file swapped at the same path, detected by the fingerprint
+    /// 2. **The file swapped at the same path, detected by the fingerprint
     ///    changing** (F2/U4 clause **4b**, and never by 4a failing); and the
     ///    replacement offer's deliberate re-point raises the same trigger for
     ///    the same reason.
     TheFileSwappedAtTheSamePath,
-    /// 4. The user clearing the remembered passphrase — that item and nothing
+    /// 3. The user clearing the remembered passphrase — that item and nothing
     ///    else.
     TheUserClearedIt,
     /// §2 item 2's last column: **the passphrase ceasing to work**, which S4
@@ -44,7 +41,7 @@ pub enum EraseTrigger {
     ThePassphraseStoppedWorking,
 }
 
-/// **S3 item 3 and U4 clause 4b, joined in one place** so no caller has to
+/// **S3 item 2 and U4 clause 4b, joined in one place** so no caller has to
 /// remember which failure costs the passphrase.
 pub fn what_a_verdict_raises(verdict: &Verdict) -> Option<EraseTrigger> {
     verdict

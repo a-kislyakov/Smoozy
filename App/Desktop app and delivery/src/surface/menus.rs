@@ -237,16 +237,19 @@ pub fn the_item_was_chosen<R: Runtime>(
         // one outcome nobody could see.
         Act::OnWhateverHasFocus(_) => TheChoice::ItWasCarriedOut,
         Act::AGoing => {
-            // ***Check for updates…* is Z26's act reached a second way**: the
-            // press goes to the run's one check, which starts it or joins the
-            // one under way (Z27), and About opens on the reading the press
-            // left — *Checking…* from the press (Z30).
             if id == THE_CHECK_ITEM {
-                if let Some(check) = app.try_state::<Arc<TheUpdateCheck>>() {
-                    check.the_user_asks();
+                let snapshot = match app.try_state::<Arc<TheUpdateCheck>>() {
+                    Some(check) => check.ask_for_dialog().1,
+                    None => Some((TheReading::ThisBuildCannotUpdate, 0)),
+                };
+                if let Some((reading, number)) = snapshot {
+                    let _ = the_going_with(queue, id, &|| WhatAboutReads {
+                        reading: reading.clone(), number, last_checked: None,
+                    });
                 }
+            } else {
+                let _ = the_going_with(queue, id, &|| what_about_reads_here(app));
             }
-            let _ = the_going_with(queue, id, &|| what_about_reads_here(app));
             TheChoice::ItWasCarriedOut
         }
     }
@@ -412,6 +415,7 @@ pub fn the_update_box_is_answered<R: Runtime>(app: AppHandle<R>, choice: Option<
         "install" => {
             check.answer_offer(&choice.version, true);
         }
+        "unshown" => check.offer_was_not_shown(&choice.version),
         "decline" => {
             check.answer_offer(&choice.version, false);
         }
@@ -669,7 +673,7 @@ fn the_going_with(
     queue.read_then_post(
         || {
             let item = menus::the_item(id).ok_or(())?;
-            let reads = the_box_it_opens(item.id).map(|TheBox::About| about());
+            let reads = matches!(item.id, "smoozy.about" | THE_CHECK_ITEM).then(about);
             Ok((item, reads))
         },
         |(item, reads)| {
@@ -680,6 +684,14 @@ fn the_going_with(
                 // Prose: the same label the menu drew, through the point (K8).
                 .saying("label", Said::Prose(item.label()));
             match reads {
+                Some(reads) if item.id == THE_CHECK_ITEM => {
+                    let dialog = going
+                        .saying("checkingForUpdates", Said::Prose(Prose::new(words::CHECKING_FOR_UPDATES)))
+                        .saying("softwareUpdate", Said::Prose(Prose::new(words::SOFTWARE_UPDATE)))
+                        .saying("current", Said::Prose(Prose::new(words::CURRENT)))
+                        .saying("retry", Said::Prose(Prose::new(words::RETRY)));
+                    status_is_said(dialog, reads.clone())
+                }
                 Some(reads) => about_is_said(going, reads.clone()),
                 None => going,
             }
@@ -687,24 +699,9 @@ fn the_going_with(
     )
 }
 
-// ── The two items that open About ──────────────────────────────────────────
-//
-// **The 38, piece 12.** *About Smoozy*, *Check for updates…* and *Report a
-// problem…* posted a going that nothing drew, so pressing any of them did
-// nothing and said nothing — and Rule 8 makes Smoozy going quiet a fault
-// however small the thing. **The going now says the box each opens**, and
-// `web/menus.js` draws it from what the going says and from nothing else (P6).
-//
-// ***Report a problem…* left this list at step 11's piece R4**: it opens the
-// report box itself, `crate::surface::reporting`, and the stand-in box that
-// said *not built yet* went with it.
-//
-// **About, from step 11's check piece** — `Design/Whole app`, *Checking for
-// updates*: five readings, one box — the version and when it was last
-// checked; checking; a new version found; a check that could not be reached;
-// and a found update that could not be installed. Both failures name no
-// cause. **Both items open the same box** — *"It does its work in About, and
-// there is no second box"* — and *Check for updates…* asks for a check first.
+// Design/Whole app, Checking for updates (Desktop app and delivery
+// Z26–Z30). About and the manual dialog share numbered status readings.
+// Only About needs the licence texts and the last completed check's time.
 //
 // **The third, from 2026-11-09 (Z33, the twenty-eighth notes, note 4)**, is
 // *Smoozy 2.5.0 is available.* on Windows and *is ready.* elsewhere, with *Install now…* which opens
@@ -741,6 +738,10 @@ pub(crate) mod words {
     /// checked 25 Aug 13:52.*
     pub const UP_TO_DATE_LAST_CHECKED: &str = "Up to date, last checked";
     /// The second reading.
+    pub const CHECKING_FOR_UPDATES: &str = "Checking for updates…";
+    pub const CURRENT: &str = "Smoozy is up to date";
+    pub const SOFTWARE_UPDATE: &str = "Software update";
+    pub const RETRY: &str = "Retry";
     pub const CHECKING: &str = "Checking\u{2026}";
     /// The third, before the version: the drawing's *Smoozy 2.5.0 is ready.*
     pub const BEFORE_THE_NEW_VERSION: &str = "Smoozy";
@@ -831,19 +832,6 @@ pub(crate) mod words {
     pub const NO_AUTOMATIC_UPDATES: &str = "Automatic updates aren't available in this version.";
 }
 
-/// **Which box an item opens**, for the two that open one here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TheBox {
-    About,
-}
-
-fn the_box_it_opens(id: &str) -> Option<TheBox> {
-    match id {
-        "smoozy.about" | THE_CHECK_ITEM => Some(TheBox::About),
-        _ => None,
-    }
-}
-
 /// **About's reading, as the page is told it when it changes** — the whole
 /// box, so the page can draw whichever of two readings is the newer.
 pub fn abouts_reading(reading: &TheReading, number: u64, last_checked: Option<SystemTime>) -> Event {
@@ -892,9 +880,7 @@ const THE_THIRD_PARTY_NOTICES: &str = include_str!(concat!(env!("OUT_DIR"), "/TH
 /// by the verbatim route (X7, X9) — a user copies a version into a report.
 fn about_is_said(event: Event, reads: WhatAboutReads) -> Event {
     let prose = |words: &str| Said::Prose(Prose::new(words));
-    let which = which_reading(&reads.reading);
-    let mut about = event
-        .saying("close", prose(words::CLOSE))
+    let about = event
         .saying("copyright", prose(words::COPYRIGHT))
         .saying("freeSoftware", prose(words::FREE_SOFTWARE))
         .saying("licence", prose(words::LICENCE))
@@ -903,7 +889,15 @@ fn about_is_said(event: Event, reads: WhatAboutReads) -> Event {
         .saying("sourceFailed", prose(words::SOURCE_FAILED))
         .saying("licenceText", Said::Value(Verbatim::new(THE_LICENCE)))
         .saying("thirdPartyText", Said::Value(Verbatim::new(THE_THIRD_PARTY_NOTICES)))
-        .saying("heading", prose(words::ABOUTS_HEADING))
+        .saying("heading", prose(words::ABOUTS_HEADING));
+    status_is_said(about, reads)
+}
+
+fn status_is_said(event: Event, reads: WhatAboutReads) -> Event {
+    let prose = |words: &str| Said::Prose(Prose::new(words));
+    let which = which_reading(&reads.reading);
+    let mut about = event
+        .saying("close", prose(words::CLOSE))
         .saying("beforeTheVersion", prose(words::BEFORE_THE_VERSION))
         .saying("version", Said::Value(Verbatim::new(env!("CARGO_PKG_VERSION"))))
         .saying("reading", Said::Value(Verbatim::new(which)))
@@ -1385,7 +1379,7 @@ for (const [system, bar] of Object.entries(bars)) {
             number: 7,
             last_checked,
         };
-        the_going_with(&queue, THE_CHECK_ITEM, &|| reads.clone()).expect("the item is the menus'");
+        the_going_with(&queue, "smoozy.about", &|| reads.clone()).expect("the item is the menus'");
         let mut seen = seen.lock().expect("the list is held");
         assert_eq!(seen.len(), 1);
         seen.remove(0)
@@ -1615,8 +1609,7 @@ for (const [system, bar] of Object.entries(bars)) {
     }
 
     /// **Design's five readings and the held form, each said in its own
-    /// words** — and a copy that never checks. *Check for updates…* opens About
-    /// and no second box, carrying the version as About does.
+    /// words** — and a copy that never checks.
     ///
     /// **The first reading names a moment and never an age** (Z23a): the
     /// stored moment crosses as seconds on the verbatim route, and nothing
@@ -1740,25 +1733,20 @@ for (const [system, bar] of Object.entries(bars)) {
         );
     }
 
-    /// **The press reaches the run's one check before About is told**, and
-    /// About opens on what the press left.
     #[test]
-    fn the_press_asks_the_runs_check_before_about_is_drawn() {
-        let (working, _) = include_str!("menus.rs")
-            .split_once("#[cfg(test)]")
-            .expect("the tests are the last thing in this file");
-        let route = working
-            .split_once("Act::AGoing => {")
-            .and_then(|(_, rest)| rest.split_once("TheChoice::ItWasCarriedOut"))
-            .map(|(route, _)| route)
-            .expect("the going's route is here");
-        let asks = route
-            .find("check.the_user_asks();")
-            .expect("the press asks for no check");
-        let told = route
-            .find("the_going_with(queue, id, &|| what_about_reads_here(app))")
-            .expect("About is not told what the run's check reads");
-        assert!(asks < told);
+    fn a_manual_check_has_its_own_dialog_and_never_asks_for_about() {
+        let check = TheUpdateCheck::new(false, std::time::Duration::from_secs(60));
+        let (reading, number) = check.ask_for_dialog().1.unwrap();
+        assert_eq!(reading, TheReading::Checking);
+        assert_eq!(check.ask_for_dialog().1, Some((reading.clone(), number)));
+        let going = a_going(THE_CHECK_ITEM, reading, number, None);
+        let said = &going["said"];
+        for key in ["heading", "copyright", "licenceText", "thirdPartyText"] {
+            assert!(said.get(key).is_none(), "{key}");
+        }
+        for key in ["checkingForUpdates", "current", "retry", "close", "version"] {
+            assert!(said.get(key).is_some(), "{key}");
+        }
     }
 
     /// **The page draws the box from the going and from nothing else** — P6,
@@ -2072,15 +2060,17 @@ for (const [system, bar] of Object.entries(bars)) {
             })
         };
         let deliveries = serde_json::json!({
+            "manual": a_going(THE_CHECK_ITEM, TheReading::Checking, 12, None),
+            "unavailable": a_going(THE_CHECK_ITEM, TheReading::ThisBuildCannotUpdate, 30, None),
             "idle": a_going("smoozy.about", TheReading::UpToDate, 1, Some(at)),
             "checking": a_reading(TheReading::Checking, 2, Some(at)),
             "new": a_reading(newer, 3, Some(at)),
             "fail": a_reading(TheReading::CouldNotBeReached, 5, Some(at)),
             "installFail": a_reading(TheReading::CouldNotInstall(TheStepThatFailed::Installation, None), 6, Some(at)),
             "whileShut": a_reading(TheReading::UpToDate, 7, Some(at)),
-            "crossed": a_going(THE_CHECK_ITEM, TheReading::Checking, 5, Some(at)),
+            "crossed": a_going("smoozy.about", TheReading::Checking, 5, Some(at)),
             "never": a_going("smoozy.about", TheReading::ThisCopyNeverChecks, 8, None),
-            "noUpdates": a_going(THE_CHECK_ITEM, TheReading::ThisBuildCannotUpdate, 10, None),
+            "noUpdates": a_going("smoozy.about", TheReading::ThisBuildCannotUpdate, 10, None),
             "versionAlone": a_going("smoozy.about", TheReading::NoneYet, 9, None),
             "box": the_box(false, TheUpdateBoxSystem::Mac),
             "boxRunning": the_box(true, TheUpdateBoxSystem::Mac),
@@ -2218,6 +2208,7 @@ for (const [system, bar] of Object.entries(bars)) {
         for (width, out) in &answers {
             assert!(out["error"].is_null(), "{width}: the page stopped: {} {}", out["error"], out["troubles"]);
             assert_eq!(out["troubles"], serde_json::json!([]), "{width}: the page reported trouble");
+            assert_eq!(out["manualChecks"], true, "{width}: manual checks did not finish");
             assert_eq!(flat(&out["notices"]["copyright"]), "Copyright © 2026 Alexander Kislyakov");
             assert_eq!(out["notices"]["links"], serde_json::json!([Prose::new(words::LICENCE).as_str(), Prose::new(words::THIRD_PARTY).as_str(), Prose::new(words::SOURCE_CODE).as_str()]));
             assert_eq!(flat(&out["notices"]["notice"]), words::FREE_SOFTWARE);
@@ -2299,8 +2290,7 @@ for (const [system, bar] of Object.entries(bars)) {
             // A copy that never checks, and the version alone.
             assert_eq!(lines("never"), serde_json::json!(["never"]), "{width}");
             assert_eq!(flat(&at("never")["line"]), plain(words::THIS_COPY_NEVER_CHECKS));
-            // **E10b: a build with no update key, opened from *Check for
-            // updates…***: one plain line, no red dot, no failure words.
+            // **E10b: a build with no update key**: one plain line, no red dot, no failure words.
             assert_eq!(lines("noUpdates"), serde_json::json!(["no-updates"]), "{width}");
             assert_eq!(flat(&at("noUpdates")["line"]), plain(words::NO_AUTOMATIC_UPDATES));
             assert_eq!(at("noUpdates")["dot"], false, "{width}: nothing failed, yet a red dot");
@@ -2642,6 +2632,7 @@ try {
   await tell(deliveries.never); look("never");
   await tell(deliveries.versionAlone); look("versionAlone");
   await tell(deliveries.noUpdates); look("noUpdates");
+  root().querySelector(".mact button").click();
   const theUpdateBox = () => document.querySelector(".update-box:not(.linux-rollback) .mbox");
   const lookAtTheBox = () => {
     const b = theUpdateBox();
@@ -2706,6 +2697,111 @@ try {
   await tell(deliveries.downloadEnded);
   out.boxWindowsEnded = document.querySelectorAll(".update-box:not(.linux-rollback)").length;
   await tell(deliveries.windowsDownloadFailed); look("windowsDownloadFailed");
+  // Z26–Z30, Z33. Drive only the dialog deadline by hand. A late
+  // callback or a crossed result must never open or replace another box.
+  root().querySelector(".mact button").click();
+  const expect = (ok, message) => { if (!ok) throw Error(message); };
+  const send = (event, n) => tell({ ...event, said: { ...event.said, readingNumber: String(n) } });
+  const realTimeout = window.setTimeout, realClear = window.clearTimeout;
+  const timers = new Map();
+  let time = 0, id = 0;
+  window.setTimeout = (fn, delay, ...args) => {
+    if (delay !== 300) return realTimeout(fn, delay, ...args);
+    timers.set(--id, { fn, due: time + delay });
+    return id;
+  };
+  window.clearTimeout = key => { if (!timers.delete(key)) realClear(key); };
+  const advance = ms => {
+    time += ms;
+    for (const [key, timer] of timers) {
+      if (timer.due <= time) { timers.delete(key); timer.fn(); }
+    }
+  };
+  const text = el => el.textContent.replace(/\u00a0/g, " ");
+  const closeCheck = () => theUpdateBox().querySelector(".mact button").click();
+  const escape = el => el.dispatchEvent(new KeyboardEvent("keydown", { key:"Escape", bubbles:true, cancelable:true }));
+  const current = () => {
+    const b = theUpdateBox();
+    expect(text(b.querySelector("h3")) === "Smoozy is up to date", "not current");
+    expect(text(b.querySelector("p")) === "Version " + deliveries.manual.said.version, "wrong installed version");
+    expect(!shown(root()) && b.querySelectorAll("button").length === 1 && text(document.activeElement) === "Close", "About or wrong focus");
+  };
+  await tell(deliveries.manual);
+  advance(299);
+  expect(!theUpdateBox() && !shown(root()), "early spinner or About");
+  await send(deliveries.whileShut, 13);
+  current();
+  advance(1);
+  current();
+  closeCheck();
+
+  await send(deliveries.manual, 14);
+  advance(200);
+  await send(deliveries.manual, 14);
+  advance(100);
+  const dialog = theUpdateBox(), backdrop = dialog.parentNode;
+  expect(dialog.querySelector(".ckdot") && text(dialog.querySelector("h3")) === "Checking for updates…", "joined check reset deadline");
+  await send(deliveries.fail, 15);
+  const retry = dialog.querySelector(".mact button + button");
+  expect(dialog === theUpdateBox() && dialog.contains(document.activeElement) && text(retry) === "Retry", "failure changed dialog");
+  const previous = text(dialog);
+  window.__sourceChoices = [];
+  retry.click(); retry.click();
+  expect(window.__sourceChoices.length === 1 && window.__sourceChoices[0].args.item === "smoozy.check-for-updates", "retry command");
+  expect(retry.disabled && text(dialog) === previous, "retry flashed intermediate content");
+  // The result beats the retry's going. The cached result is drawn once
+  // its menu event supplies the words, even with an older failure in flight.
+  await send(deliveries.whileShut, 17);
+  await send(deliveries.fail, 15);
+  await send(deliveries.manual, 16);
+  current();
+  expect(dialog === theUpdateBox() && !timers.size, "fast retry replaced the dialog or left a timer");
+  await send(deliveries.manual, 18);
+  advance(300);
+  await send(deliveries.new, 19);
+  expect(dialog.querySelector(".ckdot"), "a finding alone opened the offer");
+  await send(deliveries.boxRunning, 19);
+  expect(theUpdateBox() === dialog && dialog.parentNode === backdrop && dialog.querySelector(".upd-new"), "offer replaced dialog");
+  expect(text(document.activeElement) === "Skip this version", "offer lost focus");
+  escape(dialog);
+  expect(!theUpdateBox() && window.__linuxChoices.pop().action === "decline", "offer Escape did not skip");
+
+  await send(deliveries.manual, 20);
+  advance(300);
+  escape(theUpdateBox());
+  await send(deliveries.new, 21);
+  await send(deliveries.box, 21);
+  expect(!theUpdateBox() && window.__linuxChoices.pop().action === "unshown", "closed check opened or skipped an offer");
+  await send(deliveries.checking, 22);
+  advance(300);
+  await send(deliveries.fail, 23);
+  expect(!theUpdateBox() && !shown(root()), "automatic failure opened a dialog");
+  await send(deliveries.manual, 24);
+  await send(deliveries.new, 25);
+  await send(deliveries.installFail, 26);
+  expect(text(theUpdateBox()).includes("Update installation failed."), "preparation failure missing");
+  closeCheck();
+  await send(deliveries.idle, 27);
+  await send(deliveries.new, 28);
+  await send(deliveries.box, 28);
+  expect(shown(root()) && !theUpdateBox() && window.__linuxChoices.pop().action === "unshown", "automatic switch from About");
+  root().querySelector(".mact button + button").click();
+  expect(window.__linuxChoices.pop().action === "offer" && !shown(root()), "About lost Install now");
+  await send(deliveries.box, 28);
+  expect(theUpdateBox().querySelector(".upd-new"), "About did not reach the offer");
+  escape(theUpdateBox());
+  window.__linuxChoices = [];
+  await tell(deliveries.unavailable);
+  const unavailable = theUpdateBox();
+  expect(unavailable, "unavailable: no dialog, About " + (shown(root()) ? "shown" : "hidden"));
+  expect(text(theUpdateBox()).includes("Automatic updates aren’t available in this version.") &&
+    !theUpdateBox().querySelector(".fdot") && theUpdateBox().querySelectorAll("button").length === 1, "unavailable: " + text(unavailable));
+  closeCheck();
+  expect(!timers.size && !shown(root()), "pending timer or About after Close");
+  window.setTimeout = realTimeout;
+  window.clearTimeout = realClear;
+  out.manualChecks = true;
+
   const theRollbackBox = () => document.querySelector(".linux-rollback .mbox");
   const lookAtTheRollback = () => {
     const b = theRollbackBox();

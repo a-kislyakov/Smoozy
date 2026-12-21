@@ -18,7 +18,7 @@ They give:
 
 - **The connection details** — the server's host, its port, the username to log in as, and which key to connect with. The port field starts at 22, the standard SSH port. *(documented — see [Sources](Sources/Servers.sources.md))* All four must be filled in before the server can be saved, on an add and on an edit alike. The port is required like the rest: clearing it puts 22 back rather than leaving it empty. Design will decide how a blank required field looks and what message it shows.
 
-  The key is chosen from the usable keys Smoozy knows about. The user can also make a new key or point Smoozy at a key kept elsewhere from the dialog. The key they choose returns **selected** and the draft keeps their other entries and choices. Cancelling key work keeps the other draft fields and choices and rereads the held key. If the chosen key becomes unusable before saving, the draft stays open and asks for a usable key. The [Keys spec](Keys.md) defines when a key is usable.
+  The key is chosen from the usable keys Smoozy knows about. The user can also make a new key or point Smoozy at an existing key from the dialog. The key they choose returns **selected** and the draft keeps their other entries and choices. Cancelling key work keeps the other draft fields and choices and rereads the held key. If the chosen key becomes unusable before saving, the draft stays open and asks for a usable key. The [Keys spec](Keys.md) defines when a key is usable.
 
   The dialog checks these details against the *other* servers already saved, and flags a **possible duplicate**: an existing server with the same **host and port**. Host and port together name what Smoozy is reaching; the username and the key only settle who logs in once it is reached, so neither is compared. A different port therefore means a different server. The case that makes this matter is one rented machine handing out several containers, each on its own port. *(an assumption — see [Sources](Sources/Servers.sources.md))*
 
@@ -126,7 +126,7 @@ While Smoozy is trying to restore a dropped connection, the server reads as neit
 
 Neither **disconnected** nor **reconnecting** carries any claim about *why* the machine cannot be reached. Smoozy cannot tell, and says only what it knows about the connection — a whole-app rule, owned by the failures concern (see [Whole app](Whole%20app.md)).
 
-**Connected and needing a new key can both be true.** A server's key can stop being usable while the user is connected to it — they delete it in Keys, or its file moves. Smoozy does not close the connection over it: the connection is already open, and the key was only ever needed to open it. The server stays **connected** and shows **needing a new key** alongside. The mark applies to the *next* connection, not this one. It appears the next time the server list is on screen, which includes while the server is connected — nothing watches keys in the background, and the check runs when the list is shown (see [When a server's key is gone or unusable](#when-a-servers-key-is-gone-or-unusable)).
+**Connected and needing a new key can both be true.** A server's key can stop being usable while the user is connected to it — they remove it from Smoozy, or its file moves. Smoozy does not close the connection over it: the connection is already open, and the key was only ever needed to open it. The server stays **connected** and shows **needing a new key** alongside. The mark applies to the *next* connection, not this one. It appears the next time the server list is on screen, which includes while the server is connected — nothing watches keys in the background, and the check runs when the list is shown (see [When a server's key is gone or unusable](#when-a-servers-key-is-gone-or-unusable)).
 
 Keeping an open connection alive through this is a promise this spec makes and Architecture has to deliver. If it ever proves undeliverable, that comes back here as a fault in the plan, not something quietly reinterpreted.
 
@@ -240,7 +240,7 @@ Declining is not final. Any later connection that finds that work still sitting 
 
 ## When a server's key is gone or unusable
 
-A saved server connects with a key from Keys. If that key becomes unavailable — the user deletes it, removes it from Smoozy, or its file goes missing or no longer matches what Keys knew — the server is **not** removed with it. It stays in the list, **marked as needing a new key**.
+A saved server connects with a key from Keys. If that key becomes unavailable — the user removes it from Smoozy, or its file goes missing or no longer matches what Keys knew — the server is **not** removed with it. It stays in the list, **marked as needing a new key**.
 
 The user has three ways out, and can take whichever suits: give the server a working key (an edit, pointing it at a different one), mend the key itself in Keys (pointing Smoozy at where the file now lives, or putting the file back), or remove the server like any other.
 
@@ -254,7 +254,7 @@ Each saved server remembers the **fingerprint** of the key it uses, and matches 
 
 If a key goes unusable while the user is connected to that server, the connection is left alone and the mark simply shows alongside it (see [Connecting](#connecting)).
 
-Keys warns before a relied-on key is deleted or removed from Smoozy, naming the servers that depend on it, and lets the user proceed anyway (see the [Keys spec](Keys.md)). This section is what those named servers do once the key is gone.
+Keys warns before a relied-on key is removed from Smoozy, naming the servers that depend on it, and lets the user proceed anyway (see the [Keys spec](Keys.md)). This section is what those named servers do once the key is gone.
 
 ## What Servers does not do
 
@@ -274,7 +274,7 @@ Keys warns before a relied-on key is deleted or removed from Smoozy, naming the 
 - **The exact wording of the two setup options**, and **the wording of a connect action that carries a remembered setup with it, and how a remembered setup is dropped** — *Connect without setup*, settled as one act said as one act. *Words changed 2026-10-28 (was *Connect without setting it up, and forget the setup*): Creator-stated, the final words sweep. No auditor has seen it.*
 - **How the removal warning's turn-it-off choice is offered and worded** — and that it covers every disconnected server at once, which the line says.
 - **How the identity-changed warning is shown and worded, including its accept and decline paths** — including that accepting trusts the server without verifying it, and that no fingerprint is shown anywhere. *Words changed 2026-10-28 (was *accepting is a decision to trust the server rather than a check that it passed*): Creator-stated, the final words sweep. No auditor has seen it.*
-- **How the duplicate-name, remove-with-jobs, edit-with-jobs and key-deletion warnings are shown and worded** — each settled there, with the duplicate-name one deliberately not reading like the duplicate-address one.
+- **How the duplicate-name, remove-with-jobs, edit-with-jobs and key-removal warnings are shown and worded** — each settled there, with the duplicate-name one deliberately not reading like the duplicate-address one.
 - **How a machine's hardware is shown, and how last-seen hardware is marked as such**, and **how the list shows that a machine is rendering, has work waiting, or is idle** — both in the row's two columns.
 
 

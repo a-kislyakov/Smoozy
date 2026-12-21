@@ -73,11 +73,7 @@ Three plans, in this order, and none of them touches a server.
 
 ### Step 3 — keys
 
-`Keys`. Discovery, generation, validation, fingerprinting, copying, deletion, and how a passphrase is kept and genuinely forgotten. It leans on the spine and on nothing else, and the connection waits on it.
-
-**At the end of step 3 a key is made on the user's own computer with a passphrase on it, Smoozy reads back its fingerprint and that it is protected, and deleting it takes the files it named off the disk and the passphrase out of the secret store.** Every act this module has is local — copying the public half is a copy to the clipboard rather than to a machine — so the whole of it is watched at the desk, with nothing rented. **The step as built meets it, in its tests rather than in one sitting's run**: the generation with a passphrase goes end to end through the real `ssh-keygen` and the real askpass helper, and the erase is proved against a stand-in for the secret store rather than against the store itself, which step 2 proved separately.
-
-*(Written 2026-09-07, with the milestones of steps 5, 9 and 11. Those four steps each had no milestone sentence, so the Plan's own test — each step ends in something that works and can be watched working — was unmet on paper for all four. The reading at `Audits/Build/The interface/Which step builds the screens.md` found them, as the reading before step 10 had found step 10's the day before.)*
+**Keys.** Create a key or add an existing file, check it, identify it by fingerprint and copy its public half. Remove it from Smoozy and forget its saved passphrase. Verify that every file stays intact, the key stays off the list after restart and the same key can be added again. Test the [one-time upgrade](../Specs/Keys.md#where-keys-fits) with shared, missing and unused keys. The connection depends on this step. *Creator-approved change, 2026-12-21. No auditor has seen it.*
 
 ### Step 4 — the connection, and what rides on it
 
@@ -295,6 +291,7 @@ Built on 2026-09-07, withdrawn by the Creator’s free-and-open-source decision 
 
 - **`Reporting a problem`'s surfaces** — the report cut from the diary, the crash mark and how a crash is recognised at the next launch, the machine-side journal tail, and the reveal. Its first four sections were built at step 2; see there for why.
 - **Delivery** — the rest of `Desktop app and delivery`: signing, notarization, the packaged artifact for each row of the release matrix, and the update route, which is the operating system's own replacement mechanism on all three systems and no framework's updater.
+  - **Manual update checks** follow [Checking for updates](../Design/Whole%20app.md#checking-for-updates). Exercise fast and slow checks, retry, builds without updates, the transition to the install offer and dismissal. Check that the automatic route stays quiet until an offer and About remains independently available.
 
 **Added 2026-10-26 for the free-and-open-source decision:** each desktop artifact and the release carry the full licence and the third-party notices, including notices for the bundled server program. The server package format is unchanged.
 

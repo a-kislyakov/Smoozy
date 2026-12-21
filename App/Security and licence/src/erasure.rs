@@ -181,10 +181,9 @@ pub fn sweep(
 /// is what it means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErasureEvent {
-    /// E5. A key deleted, or removed from Smoozy. Both removal paths drop
-    /// everything Keys held; only the delete path touches files, which is
-    /// `Keys`'.
-    KeyDeletedOrRemoved,
+    /// E5. Removing a key from Smoozy forgets the row and saved passphrase.
+    /// All key files stay on the computer.
+    KeyRemovedFromSmoozy,
     /// E6. A key's file swapped at the same path, detected by the fingerprint
     /// changing. The passphrase belonged to the key that left.
     KeyFileSwappedAtTheSamePath,
@@ -235,7 +234,7 @@ impl ErasureEvent {
     pub fn erases_store_item(self) -> ErasesStoreItem {
         use ErasureEvent::*;
         match self {
-            KeyDeletedOrRemoved | KeyFileSwappedAtTheSamePath | UserClearedThePassphrase => {
+            KeyRemovedFromSmoozy | KeyFileSwappedAtTheSamePath | UserClearedThePassphrase => {
                 ErasesStoreItem::OfKind(StoredKind::KeyPassphrase)
             }
             ServerUsernameChanged | UserClearedTheMachinePassword | ServerRemoved => {
@@ -442,7 +441,7 @@ mod tests {
         use ErasesStoreItem::*;
         use ErasureEvent::*;
         assert_eq!(
-            KeyDeletedOrRemoved.erases_store_item(),
+            KeyRemovedFromSmoozy.erases_store_item(),
             OfKind(StoredKind::KeyPassphrase)
         );
         assert_eq!(

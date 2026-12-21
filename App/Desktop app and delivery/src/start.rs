@@ -202,6 +202,16 @@ pub fn start(queue: &crate::events::TheOneQueue) -> Started {
         });
     }
 
+    // `Keys` U1b: the migration has committed. Retry only recorded
+    // passphrase erases, without reconsidering which keys to keep.
+    if let Some(record) = record.as_ref() {
+        crate::record::key_rows::retry_the_detached_passphrases(
+            record.connection(),
+            crate::surface::keys::the_store_for_this_system,
+            std::time::Duration::from_secs(1),
+        );
+    }
+
     // The migration records the retired key's erase once. A failure leaves
     // its debt standing, and a settled debt never opens the store again.
     if let Some(record) = record.as_ref() {

@@ -378,6 +378,8 @@ check(getComputedStyle(count).color!==getComputedStyle(note).color,'the countdow
 
 /// The SSH keys section, drawn by `web/keys.js` in a pane of the given width.
 const THE_KEYS: &str = r#"
+const keyWords={keyScope:'Only keys you create or add here are available to Smoozy.',
+    remove:'Remove from Smoozy',removeOnHover:'The key files stay on your computer.'};
 const theKeys=(width,said)=>{
     host.style.display='none';
     const view=document.createElement('section');view.className='ky-section';
@@ -388,8 +390,18 @@ const theKeys=(width,said)=>{
         return Promise.resolve(null);
     };
     keys.mountSshKeysSection(view).itIsCurrentNow();
-    tell('keys:the-screen',{ask,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',whatGoesToAProvider:'Copy a public key and paste it at your provider.',rowCount:'0',...said});
+    tell('keys:the-screen',{ask,...keyWords,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',whatGoesToAProvider:'Copy a public key and paste it at your provider.',rowCount:'0',...said});
     return view;
+};
+const checkKeyScope=view=>{
+    const scope=view.querySelector('.ky-scope'), fold=view.querySelector('.as-fold');
+    check(scope.textContent===keyWords.keyScope,'missing key guidance');
+    check(box(scope).height>0&&box(scope).top>=box(view.querySelector('.as-head')).bottom&&box(scope).bottom<=box(view.querySelector('.ky-list')).top,'key guidance is out of place');
+    check(scope.scrollWidth<=scope.clientWidth,'key guidance overflows');
+    fold.click();
+    check(!scope.getClientRects().length,'key guidance is visible when folded');
+    fold.click();
+    check(box(scope).height>0,'key guidance disappeared on reopening');
 };
 "#;
 
@@ -415,10 +427,77 @@ fn b28_an_empty_ssh_keys_section_says_so() {
     // and no note under an empty list.
     draw("B-28", (1180, 760), &format!("{THE_KEYS}{}", r#"
 const view=theKeys(966,{noSshKeysYetSentence:'No SSH keys yet.',makeOneForEachProvider:'Make one for each provider you rent from.'});
+checkKeyScope(view);
 const list=view.querySelector('.ky-list'), foot=view.querySelector('.svfoot');
 check(list.textContent.trim()==='No SSH keys yet. Make one for each provider you rent from.','the empty list reads '+JSON.stringify(list.textContent.trim()));
 check(foot.hidden,'the note shows under an empty list');
 check(getComputedStyle(list.querySelector('.ky-none')).textAlign!=='center','the empty sentence is centred');
+"#));
+}
+
+/// `Keys` W10 to `Keys` W12. The menu and both shortcuts request the same server check.
+#[test]
+fn key_removal_asks_only_for_matching_or_unread_servers() {
+    draw("AS-KEY-REMOVE", (740, 560), &format!("{THE_KEYS}{}", r#"
+const view=theKeys(688,{
+  rowCount:'2',keyDetails:'Details',moreKeyActions:'More actions',
+  row0Identity:'a',row0Name:'Studio',row0UsedByCount:'0',
+  row1Identity:'b',row1Name:'Backup',row1UsedByCount:'0'
+});
+const [studio,backup]=view.querySelectorAll('.ky-line');
+const calls=[];
+window.__TAURI__.core.invoke=(command,args)=>{calls.push([command,args.row]);return Promise.resolve(null);};
+const expectCall=(name,id)=>{
+  check(JSON.stringify(calls)===JSON.stringify([[name,id]]),'expected only '+name+' for '+id+', got '+JSON.stringify(calls));
+  calls.length=0;
+};
+const shortcut=key=>{
+  const summary=backup.querySelector('summary');
+  summary.focus();
+  const press=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});
+  summary.dispatchEvent(press);
+  check(press.defaultPrevented,key+' was not handled');
+  expectCall('what_taking_a_key_away_costs','b');
+};
+const dialog=()=>view.querySelector('.modal:not([hidden])');
+const warn={answer:'taking-a-key-away',row:'b',itAsks:'yes',heading:'Remove this key from Smoozy?',cancel:'Cancel',theControl:keyWords.remove};
+shortcut('Delete');
+const used={theyConnectWithIt:'These servers will need a key to reconnect.',openConnectionsContinue:'Open connections will stay open.'};
+tell('keys:an-answer',{...warn,...used,usedByCount:'2',usedBy0:'Night box',usedBy1:'Day box'});
+for(const text of [warn.heading,used.theyConnectWithIt,'Night box','Day box',used.openConnectionsContinue]) {
+  check(dialog().innerText.includes(text),'missing from the warning: '+text);
+}
+dialog().querySelector('.mact .quiet').click();
+check(!dialog()&&!calls.length,'cancelling removed a key or left the dialog open');
+shortcut('Backspace');
+const unread='Could not check which servers use this key.';
+tell('keys:an-answer',{...warn,usedByCount:'0',couldNotCheckTheSavedServers:unread});
+check(!calls.length&&dialog().innerText.includes(unread)&&!dialog().innerText.includes('Night box'),'failed server check did not replace the previous warning');
+const confirm=dialog().querySelector('.mact button:not(.quiet):not([hidden])');
+check(confirm.textContent===warn.theControl&&!confirm.classList.contains('danger'),'confirmation is not neutral removal');
+confirm.click();
+expectCall('a_key_is_taken_away','b');
+tell('keys:an-answer',{answer:'taken-away',row:'b'});
+check(!dialog(),'the confirmation stayed open after removal');
+studio.querySelector('summary').click();
+await new Promise(done=>setTimeout(done,30));
+const menu=studio.querySelector('.ky-tile-menu');
+check([...menu.querySelectorAll('button:not([hidden])')].map(b=>b.textContent).join('|')==='Details|Remove from Smoozy','unexpected key actions');
+menu.querySelector('.ky-go').click();
+expectCall('what_taking_a_key_away_costs','a');
+tell('keys:an-answer',{answer:'taking-a-key-away',row:'a',itAsks:'no',usedByCount:'0'});
+expectCall('a_key_is_taken_away','a');
+check(!dialog(),'unused key asked for confirmation');
+const theKeyWasNotRemoved='The key was not removed.', thePassphraseWasNotCleared='The saved passphrase was not cleared.';
+for (const failures of [{theKeyWasNotRemoved},{thePassphraseWasNotCleared},{theKeyWasNotRemoved,thePassphraseWasNotCleared}]) {
+  tell('keys:an-answer',{answer:'taken-away',row:'a',...failures,done:'Done'});
+  const lines=[...dialog().querySelectorAll('.mwarn')].map(line=>line.textContent);
+  check(JSON.stringify(lines)===JSON.stringify(Object.values(failures))&&!dialog().innerText.includes(unread),'missing or stale removal warnings: '+JSON.stringify(lines));
+  const buttons=dialog().querySelectorAll('.mact button:not([hidden])');
+  check(buttons.length===1&&buttons[0].textContent==='Done','the warning still offers removal');
+  buttons[0].click();
+  check(!dialog(),'Done left the warning open');
+}
 "#));
 }
 
@@ -433,8 +512,9 @@ const servers=document.createElement('section');servers.className='as-sec sv-sec
 const list=document.createElement('div');list.className='svlist';servers.append(list);
 const r=document.createElement('div');r.className='svrow';list.append(r);
 r.innerHTML='<span class="svmain"><span class="svname"><span class="badge b1"></span><span class="svrow-name">Night box</span></span></span><span class="svwork"><b>Rendering</b> kitchen_final</span><span class="svhw">8 × RTX PRO 6000</span><span class="svacts"><button type="button" class="cbtn live"><span class="cdot"></span>Connected</button><button type="button" class="more svmore">⋯</button></span>';
-const view=theKeys(100,{rowCount:'1',row0Identity:'k',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k',row0Kind:'managed',row0UsedByCount:'0',notUsedYet:'Not used yet',addServerWithKey:'Add server',copyPublicKey:'Copy public key',moreKeyActions:'More actions'});
+const view=theKeys(100,{rowCount:'1',row0Identity:'k',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k',row0UsedByCount:'0',notUsedYet:'Not used yet',addServerWithKey:'Add server',copyPublicKey:'Copy public key',moreKeyActions:'More actions'});
 view.style.width='';cat.append(view);
+checkKeyScope(view);
 const key=view.querySelector('.ky-line');
 check(!!key,'the key is not drawn as a line');
 if (key) {
@@ -469,9 +549,9 @@ const shell=app('');
 const cat=document.createElement('div');cat.className='sv-catalogue';shell.append(cat);
 const view=theKeys(100,{
   rowCount:'2',
-  row0Identity:'k0',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k0',row0Kind:'managed',row0UsedByCount:'0',
-  row1Identity:'k1',row1Name:'Farm',row1Fingerprint:'SHA256:cW72w8cN9xY2',row1Path:'/k1',row1Kind:'managed',row1UsedByCount:'0',
-  notUsedYet:'Not used yet',addServerWithKey:'Add server',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details',delete:'Delete'
+  row0Identity:'k0',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k0',row0UsedByCount:'0',
+  row1Identity:'k1',row1Name:'Farm',row1Fingerprint:'SHA256:cW72w8cN9xY2',row1Path:'/k1',row1UsedByCount:'0',
+  notUsedYet:'Not used yet',addServerWithKey:'Add server',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details'
 });
 view.style.width='';cat.append(view);
 const list=view.querySelector('.ky-list');
@@ -512,13 +592,13 @@ window.__TAURI__.core.invoke=(command,args)=>{
 };
 keys.mountSshKeysSection(view).itIsCurrentNow();
 tell('keys:the-screen',{
-  ask,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',
+  ask,...keyWords,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',
   whatGoesToAProvider:'Copy a public key and paste it at your provider.',
   rowCount:'3',
-  row0Identity:'k0',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k0',row0Kind:'managed',row0UsedByCount:'1',row0UsedByCountSaid:'1 server',
-  row1Identity:'k1',row1Name:'HS Norway',row1Fingerprint:'SHA256:pfr5Zgxb1111',row1Path:'/k1',row1Kind:'managed',row1UsedByCount:'0',
-  row2Identity:'k2',row2Name:'vast',row2Fingerprint:'SHA256:XBQQtJA92222',row2Path:'/k2',row2Kind:'managed',row2UsedByCount:'0',
-  notUsedYet:'Not used yet',addServerWithKey:'Add server',chooseItsNewLocation:'Locate…',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details',delete:'Delete'
+  row0Identity:'k0',row0Name:'Studio',row0Fingerprint:'SHA256:o1P3H2DkqYt4',row0Path:'/k0',row0UsedByCount:'1',row0UsedByCountSaid:'1 server',
+  row1Identity:'k1',row1Name:'HS Norway',row1Fingerprint:'SHA256:pfr5Zgxb1111',row1Path:'/k1',row1UsedByCount:'0',
+  row2Identity:'k2',row2Name:'vast',row2Fingerprint:'SHA256:XBQQtJA92222',row2Path:'/k2',row2UsedByCount:'0',
+  notUsedYet:'Not used yet',addServerWithKey:'Add server',chooseItsNewLocation:'Locate…',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details'
 });
 tell('keys:a-verdict',{ask,row:'k0',verdict:'usable',thePublicHalfIsBesideIt:'yes'});
 tell('keys:a-verdict',{ask,row:'k1',verdict:'unusable',whatIsWrong:'File not found.',thePublicHalfIsBesideIt:'no'});
@@ -4035,6 +4115,7 @@ tell('menus:abouts-reading',{openAfterInstallFailure:true,heading:'About Smoozy'
 const about=document.querySelector('.about .mbox');
 const link=about.querySelector('.ab-links button');
 check(Math.abs(leftOfText(link)-leftOfText(about.querySelector('.ab-notice')))<1,'About link text is inset');
+about.querySelector('.mact button').click();
 tell('menus:update-box',{beforeVersion:'Install',version:'0.4.5',afterVersion:'?',whatsNew:'What’s new',
  restarts:'Smoozy restarts.',skip:'Skip',install:'Install'});
 const update=document.querySelector('.update-box .mbox');
@@ -4106,15 +4187,16 @@ await tick();
 screen('servers').itIsCurrentNow();
 await tick();
 const keyRows=[
- {Identity:'k0',Name:'Studio',Fingerprint:'SHA256:o1P3H2DkqYt4',Path:'/Users/me/.ssh/studio',Kind:'managed',UsedByCount:'1',UsedByCountSaid:'1 server',verdict:'usable'},
- {Identity:'k1',Name:'Backup key',Fingerprint:'SHA256:pfr5Zgxb1111',Path:'/Users/me/.ssh/backup',Kind:'managed',UsedByCount:'0',verdict:'unusable',whatIsWrong:'File not found.'},
- {Identity:'k2',Name:'Spare key',Fingerprint:'SHA256:XBQQtJA92222',Path:'/Users/me/.ssh/spare',Kind:'managed',UsedByCount:'0',verdict:'unusable',whatIsWrong:'Permissions too open.',andWhatToDo:'Make the file readable only by you.'},
+ {Identity:'k0',Name:'Studio',Fingerprint:'SHA256:o1P3H2DkqYt4',Path:'/Users/me/.ssh/studio',UsedByCount:'1',UsedByCountSaid:'1 server',verdict:'usable'},
+ {Identity:'k1',Name:'Backup key',Fingerprint:'SHA256:pfr5Zgxb1111',Path:'/Users/me/.ssh/backup',UsedByCount:'0',verdict:'unusable',whatIsWrong:'File not found.'},
+ {Identity:'k2',Name:'Spare key',Fingerprint:'SHA256:XBQQtJA92222',Path:'/Users/me/.ssh/spare',UsedByCount:'0',verdict:'unusable',whatIsWrong:'Permissions too open.',andWhatToDo:'Make the file readable only by you.'},
 ];
 const keysSaid={ask:keysAsk,sshKeysHeading:'SSH keys',chooseAKey:'Add existing key…',newKey:'New key…',noSshKeysYet:'No SSH keys yet',
  whatGoesToAProvider:'Copy a public key and paste it at your provider.',notUsedYet:'Not used yet',addServerWithKey:'Add server',
  chooseItsNewLocation:'Locate…',copyPublicKey:'Copy public key',moreKeyActions:'More actions',keyDetails:'Details',closeKeyDetails:'Close',
  chooseAReplacement:'Choose a replacement…',whatAReplacementCosts:'A replacement is a different key: the saved passphrase is cleared, and every server using this key needs a new key.',
- delete:'Delete',remove:'Remove',rowCount:String(keyRows.length)};
+ keyScope:'Only keys you create or add here are available to Smoozy.',
+ remove:'Remove from Smoozy',removeOnHover:'The key files stay on your computer.',rowCount:String(keyRows.length)};
 keyRows.forEach((one,at)=>{for(const [field,said] of Object.entries(one)) if(!['verdict','whatIsWrong','andWhatToDo'].includes(field)) keysSaid['row'+at+field]=said;});
 tell('keys:the-screen',keysSaid);
 for (const one of keyRows) tell('keys:a-verdict',{ask:keysAsk,row:one.Identity,verdict:one.verdict,thePublicHalfIsBesideIt:one.verdict==='usable'?'yes':'no',...(one.whatIsWrong?{whatIsWrong:one.whatIsWrong}:{}),...(one.andWhatToDo?{andWhatToDo:one.andWhatToDo}:{})});
@@ -4194,8 +4276,9 @@ check(Math.abs(box(serverMore).width-box(keySummary).width)<0.5&&Math.abs(box(se
 serverMore.click(); await tick();
 const serverMenu=document.querySelector('.svctx:not(.ky-plusmenu)');
 const look=(menu,opener)=>{const items=[...menu.querySelectorAll('button')].filter(shown);const one=items[0];
-  return {width:Math.round(box(menu).width),padding:style(menu).padding,radius:style(menu).borderRadius,height:Math.round(box(one).height*10)/10,size:style(one).fontSize,weight:style(one).fontWeight,inset:style(one).padding,border:style(one).borderTopWidth,gap:Math.round((box(opener).left-box(menu).right)*2)/2,top:Math.round(box(menu).top-box(opener).top),rules:menu.querySelectorAll('hr').length>0,red:style(items[items.length-1]).color};};
+  return {width:Math.round(box(menu).width),padding:style(menu).padding,radius:style(menu).borderRadius,height:Math.round(box(one).height*10)/10,size:style(one).fontSize,weight:style(one).fontWeight,inset:style(one).padding,border:style(one).borderTopWidth,gap:Math.round((box(opener).left-box(menu).right)*2)/2,top:Math.round(box(menu).top-box(opener).top),rules:menu.querySelectorAll('hr').length>0};};
 const serverLook=look(serverMenu,serverMore);
+check(style(serverMenu.querySelector('button.dg')).color!==style(serverMenu.querySelector('button')).color,'server removal lost its warning colour');
 check(document.activeElement===serverMenu.querySelector('button'),'the server menu does not start on its first item');
 // W-2: a resized window closes the menu and hands the focus back.
 window.dispatchEvent(new Event('resize'));
@@ -4208,6 +4291,8 @@ check(JSON.stringify(serverLook)===JSON.stringify(keyLook),'the two menus differ
 check(keyLook.gap>=3&&keyLook.gap<=4.5,'the menu stands '+keyLook.gap+' from its ⋯');
 // F-1: Tab from the key menu closes it and goes back to its ⋯.
 const last=[...keyMenu.querySelectorAll('button')].filter(shown).pop();
+check(last.previousElementSibling.matches('hr')&&last.textContent===keysSaid.remove&&last.title===keysSaid.removeOnHover,'missing removal action or tooltip after the divider');
+check(style(last).color===style(keyMenu.querySelector('button')).color,'key removal is not in normal text');
 last.focus();
 const tabbed=new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});
 last.dispatchEvent(tabbed);

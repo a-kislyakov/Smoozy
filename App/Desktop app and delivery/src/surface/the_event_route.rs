@@ -566,6 +566,13 @@ pub(crate) mod tests {
     /// - **The clause is named in the file.** P10b and M30 both, so the next
     ///   reader finds the reasoning at the code rather than here.
     ///
+    /// **`web/menus.js` holds the update dialog's one wait**, which is **Z22**
+    /// under P10b's *"a delay inside a running sequence is that sequence's and
+    /// is bounded by it"*: progress appears 300 milliseconds into a check the
+    /// press already started, and a result cancels it. It requests nothing and
+    /// cannot move the schedule. So that file may hold exactly one
+    /// `setTimeout`, must clear it, and must name both clauses.
+    ///
     /// **Every other file of the page is bound exactly as before**, which is
     /// what makes this an exemption rather than a hole.
     #[test]
@@ -573,6 +580,10 @@ pub(crate) mod tests {
         /// The repairing server countdown, bounded by P10b and M30.
         const THE_DRAWINGS_THAT_TICK: [(&str, &[&str]); 1] = [
             ("the-underway-shape.js", &["P10b", "M30"]),
+        ];
+        /// The update dialog's wait before progress, bounded by P10b and Z22.
+        const THE_WAITS_INSIDE_A_SEQUENCE: [(&str, &[&str]); 1] = [
+            ("menus.js", &["P10b", "Z22"]),
         ];
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
         for entry in std::fs::read_dir(&folder).expect("the page folder is readable") {
@@ -591,8 +602,33 @@ pub(crate) mod tests {
                 .find(|(which, _)| *which == name)
                 .map(|(_, clauses)| *clauses);
             let ticks = admitted.is_some();
+            let waits = THE_WAITS_INSIDE_A_SEQUENCE
+                .iter()
+                .find(|(which, _)| *which == name)
+                .map(|(_, clauses)| *clauses);
+            if let Some(clauses) = waits {
+                assert_eq!(
+                    text.matches("setTimeout(").count(),
+                    1,
+                    "web/{name} may hold one wait inside the update check and no other"
+                );
+                assert!(
+                    text.contains("clearTimeout("),
+                    "web/{name}'s wait is never cancelled. **Z22: a result that \
+                     arrives first cancels the pending indication**"
+                );
+                for clause in clauses {
+                    assert!(
+                        text.contains(clause),
+                        "web/{name} claims P10b's wait and does not name {clause}"
+                    );
+                }
+            }
             for repeats in ["setInterval", "requestAnimationFrame", "setTimeout"] {
                 if ticks && repeats == "setInterval" {
+                    continue;
+                }
+                if waits.is_some() && repeats == "setTimeout" {
                     continue;
                 }
                 assert!(

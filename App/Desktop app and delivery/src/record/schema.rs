@@ -42,7 +42,7 @@ use super::RecordFailure;
 /// would open a record it had not finished making; one that claimed a version
 /// below a migration it carries would run that migration and then refuse the
 /// record it had just written.
-pub const BINARY_KNOWS: u32 = 69;
+pub const BINARY_KNOWS: u32 = 70;
 
 /// The one-row table the version lives in.
 ///
@@ -2758,3 +2758,17 @@ pub const VERSION_68: &[&str] =
 /// Versions 1 to 68 are not edited.**
 pub const VERSION_69: &[&str] =
     &["ALTER TABLE job_record ADD COLUMN file_values_camera TEXT"];
+
+/// Version 70 — `Keys` U1b. Older lists did not distinguish discovered keys
+/// from chosen ones. As in Used by, only a saved fingerprint matches, even
+/// where the server's old key identifier points elsewhere. NULL matches none.
+/// Record each erase before losing its subject. The files are never consulted.
+pub const VERSION_70: &[&str] = &[
+    "INSERT INTO owed_erase (kind, subject)
+     SELECT 'key passphrase', store_subject FROM key_row
+     WHERE store_subject IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM server_row WHERE key_fingerprint = key_row.fingerprint)
+     ON CONFLICT (kind, subject) DO NOTHING",
+    "DELETE FROM key_row
+     WHERE NOT EXISTS (SELECT 1 FROM server_row WHERE key_fingerprint = key_row.fingerprint)",
+];

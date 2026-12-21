@@ -109,3 +109,4 @@
 2026-11-30 — Gemini 4 Neon at high (agy), builder — want 6 of the product review: *Asking before quitting while transfers or setups run.*. No auditor has seen it.
 
 2026-12-03 — GPT-6 (Codex) — Updated the key handoff and the first-server journey to use All servers.
+2026-12-21 — GPT-6 (Codex) — Keys warns about saved servers before removal. Key-file deletion is no longer an action.

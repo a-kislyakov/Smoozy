@@ -38,10 +38,8 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::pointing::Form;
-use crate::removal::FileUnit;
 use crate::rows::Name;
 use crate::types::KeyType;
-use crate::units::UnitRole;
 
 /// **The one kind this module declares**, and no others. Handed to `Reporting
 /// a problem`'s `Declarations` at start-up beside every other module's,
@@ -106,7 +104,7 @@ pub struct AKeyMade {
     pub name: Option<Name>,
 }
 
-/// **Act two: a key pointed at** — at a key kept elsewhere, at an unusable
+/// **Act two: a key pointed at** — at an existing key, at an unusable
 /// key's new location, or at a replacement. One act with three forms.
 ///
 /// **When the line is written:** at the row write. **A refused point writes
@@ -133,8 +131,7 @@ pub struct AKeyPointedAt {
     pub the_erasure: Option<HowTheErasureEnded>,
 }
 
-/// **Act three: a key deleted, or removed from Smoozy.** One act with two
-/// forms.
+/// **Act three: a key removed from Smoozy.**
 ///
 /// **J2a's bar was applied to this act and does not catch it, and the reason is
 /// written because it is close.** The bar excludes an act *where the subject's
@@ -145,20 +142,9 @@ pub struct AKeyPointedAt {
 /// decides them the same way the outcome record was decided: no value by which
 /// the key could be recognised.
 ///
-/// **When the line is written:** at the **local forget** — the erasure unit's
-/// removal of the row, which is the last unit of both forms. **A delete whose
-/// private half's unit failed writes no line at all**: the row stays, the key
-/// stays listed, and nothing claims it is gone.
+/// Write the line only after the local record has removed the row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AKeyRemoved {
-    /// **Which form it was**, taken from W2's derivation at the act's own
-    /// moment.
-    pub a_managed_key_was_deleted: bool,
-    /// **For a delete, each of W6's file units by role and how each ended**,
-    /// read from the durable outcome record and never composed afresh — so a
-    /// companion left behind by a failed unit is readable afterwards as well as
-    /// said at the time.
-    pub file_units: Vec<(UnitRole, FileUnit)>,
     pub the_path_the_row_held: std::path::PathBuf,
     pub name: Option<Name>,
     /// **Only where the row carried a secret-store subject reference.**
@@ -237,7 +223,7 @@ impl Act {
             Act::AKeyPointedAt(pointed) => {
                 fields.push(
                     match pointed.form {
-                        Form::AKeyKeptElsewhere => "a key kept elsewhere",
+                        Form::AnExistingKey => "an existing key",
                         Form::AnUnusableKeysNewLocation => "a new location",
                         Form::AReplacement => "a replacement",
                     }
@@ -248,17 +234,7 @@ impl Act {
                 fields.extend(erasure(pointed.the_erasure));
             }
             Act::AKeyRemoved(removed) => {
-                fields.push(
-                    if removed.a_managed_key_was_deleted {
-                        "a managed key deleted"
-                    } else {
-                        "a referenced key removed"
-                    }
-                    .to_string(),
-                );
-                for (role, ended) in &removed.file_units {
-                    fields.push(format!("{}: {}", role_name(*role), unit_ended(ended)));
-                }
+                fields.push("a referenced key removed".to_string());
                 fields.push(path(&removed.the_path_the_row_held));
                 fields.extend(name(removed.name.as_ref()));
                 fields.extend(erasure(removed.the_erasure));
@@ -318,35 +294,13 @@ fn erasure(ended: Option<HowTheErasureEnded>) -> Option<String> {
     })
 }
 
-fn role_name(role: UnitRole) -> &'static str {
-    match role {
-        UnitRole::ThePrivateHalf => "the private half",
-        UnitRole::ThePublicHalf => "the public half",
-        UnitRole::TheCertificate => "the certificate",
-        UnitRole::TheErasure => "the erasure",
-        UnitRole::TheDirectory => "the directory",
-        UnitRole::TheKeyPair => "the key pair",
-        UnitRole::TheRow => "the row",
-        UnitRole::TheStorePut => "the store put",
-    }
-}
-
-fn unit_ended(ended: &FileUnit) -> &'static str {
-    match ended {
-        FileUnit::Gone => "gone",
-        FileUnit::LeftBehind { .. } => "left behind",
-        FileUnit::NotAttempted => "not attempted",
-        FileUnit::WasAlreadyGone => "already gone",
-    }
-}
-
 /// **What this module declares no line for, each declined on the test it fails,
 /// so that each is a decision rather than a silence.**
 ///
 /// - **Copying a key's public half** (W7). **Test two.** The spec's completion
 ///   is the clipboard, which is none of the places that test names, and nothing
 ///   afterwards shows it happened.
-/// - **The user clearing a remembered passphrase** (S3 item 4). **Test two.**
+/// - **The user clearing a remembered passphrase** (S3 item 3). **Test two.**
 ///   The spec names its completion as *"the next connection asks for it
 ///   fresh"*, which is a step inside a later act. **The cost is stated rather
 ///   than hidden:** a report shows a passphrase Smoozy forgot because it
@@ -443,8 +397,6 @@ mod tests {
                 the_erasure: Some(HowTheErasureEnded::Confirmed),
             }),
             Act::AKeyRemoved(AKeyRemoved {
-                a_managed_key_was_deleted: true,
-                file_units: vec![(UnitRole::ThePrivateHalf, FileUnit::Gone)],
                 the_path_the_row_held: PathBuf::from("/k/.ssh/smoozy_rsa"),
                 name: None,
                 the_erasure: None,
@@ -485,30 +437,6 @@ mod tests {
             the_erasure: Some(HowTheErasureEnded::LeftAsARecordedDebt),
         });
         assert!(act.text().contains("owed to the sweep"));
-    }
-
-    #[test]
-    fn a_delete_line_names_each_file_unit_by_role_and_how_it_ended() {
-        let act = Act::AKeyRemoved(AKeyRemoved {
-            a_managed_key_was_deleted: true,
-            file_units: vec![
-                (UnitRole::ThePrivateHalf, FileUnit::Gone),
-                (
-                    UnitRole::ThePublicHalf,
-                    FileUnit::LeftBehind {
-                        reported: "permission refused".into(),
-                    },
-                ),
-            ],
-            the_path_the_row_held: PathBuf::from("/k/.ssh/smoozy_rsa"),
-            name: None,
-            the_erasure: Some(HowTheErasureEnded::Confirmed),
-        });
-        let text = act.text();
-        assert!(text.contains("the private half: gone"));
-        assert!(text.contains("the public half: left behind"));
-        // The machine's own words stay off the line.
-        assert!(!text.contains("permission refused"));
     }
 
     #[test]

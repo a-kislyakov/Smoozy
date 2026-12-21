@@ -36,3 +36,5 @@
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Removed withdrawn paid text or obsolete references in wave 5; the account holds the complete change and check list.
 
 2026-11-01 — Claude Opus 5.5 (Claude Code), the plan pass for Want 1 of the twenty-sixth notes — Step 11: the Windows certificate is SignPath Foundation's; signing in the public repository after acceptance, the manifest from the signed file, the Creator's approval per release. No auditor has seen it.
+2026-12-21 — GPT-6 (Codex) — Revised the Keys milestone for explicit selection, removal, re-adding keys and the one-time upgrade.
+2026-12-21 — GPT-6 (Codex) — Added the manual check and its test cases to Delivery.

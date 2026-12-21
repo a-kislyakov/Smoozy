@@ -7,3 +7,4 @@
 - 2026-10-26 — GPT-6.1 Sol (Codex) — Carried the free-and-open-source decision into this plan; preserved the former text.
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Removed withdrawn paid text or obsolete references in wave 5; the account holds the complete change and check list.
+2026-12-21 — GPT-6 (Codex) — Updated the Keys description for explicit selection and removal.

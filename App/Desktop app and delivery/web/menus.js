@@ -405,32 +405,13 @@ async function theMenusAreDrawn() {
 // route watchable at the desk — the attribute says which item arrived — **and
 // draws the one box the menus own, About.**
 //
-// **The 38, piece 12.** *About Smoozy*, *Check for updates…* and *Report a
-// problem…* posted a going nothing drew, and Rule 8 makes a menu item that does
-// nothing and says nothing a fault. The application now says, on the going
-// itself, the box each opens — `src/surface/menus.rs`, *the two items that
-// open About*, carries which and why. **Every word arrives on the going and
-// none is written here.**
-//
-// ***Report a problem…* is not one of them any more.** From step 11's piece
-// R4 it opens the report box itself — `web/reporting.js`, told by the box's own
-// event.
-//
-// **About's readings, from step 11's check piece** — Design's five and the
-// held form of the third, as the drawing draws them (`box-about`): the version
-// and when the last check completed; *Checking…* with the turning mark, the
-// line itself carrying the underway shape because the menu item that started
-// it is gone; a new version found; and a check that could not be reached, in
-// the failure shape; and a found update that could not be installed. **The moment is written here in this computer's own way
-// from a value, and never as an age** (Z23a). *Install…* is not drawn: it
-// arrives with the act behind it. **The held form's *Install now* is drawn
-// where the going says it** — every system, from step 11's Mac, Linux and
-// Windows update pieces (Z32) —
-// under the sentence that says what it does, and its press goes to the
-// application and to nothing here.
+// Desktop app and delivery Z26–Z30. Only the explicit About command
+// carries its heading and licence texts. A check has its own dialog.
+const checkItem = "smoozy.check-for-updates";
 whenTold(THE_USER_CHOSE_A_GOING, (delivery) => {
   document.documentElement.dataset.went = delivery.said.item || "";
-  if (delivery.said.heading) theBoxOpens(theNewerOf(delivery.said));
+  if (delivery.said.item === checkItem) beginCheck(delivery.said);
+  else if (delivery.said.heading) theBoxOpens(theNewerOf(delivery.said));
 });
 
 // **About's reading changed** — a check began or ended. A failed Windows
@@ -439,7 +420,9 @@ const THE_ABOUTS_READING = "menus:abouts-reading";
 
 whenTold(THE_ABOUTS_READING, (delivery) => {
   const said = theNewerOf(delivery.said);
-  if (said === delivery.said && said.openAfterInstallFailure) theBoxOpens(said);
+  if (said !== delivery.said) return;
+  updateCheck(said);
+  if (said.openAfterInstallFailure) theBoxOpens(said);
   else if (theBox && !theBox.root.hidden && theBox.text.hidden) theReadingIsDrawn(said);
 });
 
@@ -529,6 +512,7 @@ function theBoxIsMade() {
   installNow.hidden = true;
   installNow.addEventListener("click", () => {
     shut();
+    manualCheck = null;
     shell.core.invoke("the_update_box_is_answered", { choice: { version: "", action: "offer" } });
   });
   box.addEventListener("keydown", (press) => {
@@ -641,6 +625,8 @@ function theReadingIsDrawn(said) {
 }
 
 function theBoxOpens(said) {
+  if (theUpdateBox?.offered) return;
+  closeCheck();
   if (!theBox) theBox = theBoxIsMade();
   theBox.text.hidden = true;
   theBox.box.classList.remove("ab-reading");
@@ -759,6 +745,157 @@ whenTold("menus:help-could-not-be-opened", (delivery) => {
   theFocusMovesTo(close);
 });
 
+// Design/Whole app, Checking for updates. Keep the backdrop, dialog
+// and its keyboard handling through every change, including the offer.
+let theUpdateBox = null;
+let manualCheck = null;
+
+function updateDialog() {
+  if (theUpdateBox) return theUpdateBox;
+  const root = document.createElement("div");
+  root.className = "modal top update-box";
+  const box = document.createElement("div");
+  box.className = "mbox";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.tabIndex = -1;
+  box.addEventListener("keydown", (press) => {
+    if (press.defaultPrevented) return;
+    if (press.key === "Escape") {
+      press.preventDefault();
+      root.escape();
+    } else if (press.key === "Tab") {
+      press.preventDefault();
+      const controls = [...box.querySelectorAll("button")].filter((one) => !one.disabled);
+      if (!controls.length) return;
+      const at = controls.indexOf(press.target);
+      const step = press.shiftKey ? controls.length - 1 : 1;
+      theFocusMovesTo(controls[((at < 0 ? 0 : at) + step) % controls.length], { byTab: true });
+    }
+  });
+  root.appendChild(box);
+  (document.querySelector(".app") || document.body).appendChild(root);
+  theUpdateBox = root;
+  return root;
+}
+
+function closeCheck() {
+  if (theUpdateBox?.offered) return;
+  if (manualCheck) {
+    clearTimeout(manualCheck.timer);
+    manualCheck.closed = true;
+  }
+  theUpdateBox?.remove();
+  theUpdateBox = null;
+}
+
+// Keep the previous answer intact for a fast retry. Only the spinner or
+// the result replaces it. Close and Escape keep working during the wait.
+function waitInPlace() {
+  if (!theUpdateBox) return;
+  const [close, retry] = theUpdateBox.querySelectorAll("button");
+  if (retry) {
+    retry.disabled = true;
+    theFocusMovesTo(close);
+  }
+}
+
+function beginCheck(words) {
+  if (theUpdateBox?.offered) return;
+  const number = Number(words.readingNumber);
+  if (manualCheck && number < manualCheck.number) return;
+  if (manualCheck && !manualCheck.closed && number === manualCheck.number) return;
+  // A retry can be closed before its menu event makes the round trip.
+  const closed = manualCheck?.retrying && manualCheck.closed;
+  clearTimeout(manualCheck?.timer);
+  const check = { words, number, closed };
+  manualCheck = check;
+  if (!closed && theBox) theBox.root.hidden = true;
+  if (!closed) {
+    waitInPlace();
+    // Z22 under P10b: a wait inside the check the press started. A result
+    // that arrives first clears it. It requests nothing.
+    check.timer = setTimeout(() => {
+      if (manualCheck === check && !check.closed) drawCheck(words, null);
+    }, 300);
+  }
+  // The result and the menu event can cross on their way to the page.
+  updateCheck(theNewest && Number(theNewest.readingNumber) > number ? theNewest : words);
+}
+
+function updateCheck(said) {
+  const check = manualCheck;
+  // While Retry awaits its own menu event, theNewerOf caches any
+  // result that got here first. Only beginCheck has the dialog words.
+  if (!check || check.retrying || Number(said.readingNumber) < check.number) return;
+  // A newer version is only a finding. Preparation can still fail before
+  // the platform sends the actual offer (Z33).
+  if (said.reading === "checking" || said.reading === "new") return;
+  clearTimeout(check.timer);
+  manualCheck = null;
+  if (!check.closed) drawCheck(check.words, said);
+}
+
+function updateHeading(box) {
+  const heading = document.createElement("h3");
+  heading.id = "update-box-heading";
+  box.setAttribute("aria-labelledby", heading.id);
+  return heading;
+}
+
+function drawCheck(words, result) {
+  const root = updateDialog();
+  root.escape = closeCheck;
+  const box = root.firstElementChild;
+  const heading = updateHeading(box);
+  const lines = [heading];
+  const failure = result?.couldNotReach || result?.couldNotInstall;
+  if (!result) {
+    heading.append(aSpan("", "ckdot"), aSpan(words.checkingForUpdates));
+  } else if (result.reading === "idle") {
+    heading.textContent = words.current;
+    const version = document.createElement("p");
+    version.className = "msub";
+    const installed = aSpan(words.version, "selectable");
+    version.append(aSpan(words.beforeTheVersion), document.createTextNode(" "), installed);
+    lines.push(version);
+  } else {
+    heading.textContent = words.softwareUpdate;
+    const message = document.createElement("p");
+    message.className = failure ? "ax-bad" : "msub";
+    if (failure) {
+      const bold = document.createElement("b");
+      bold.textContent = failure;
+      message.append(aSpan("", "fdot"), bold);
+    } else {
+      message.textContent = result.neverChecks || result.noUpdates;
+    }
+    lines.push(message);
+  }
+  const actions = document.createElement("div");
+  actions.className = "mact";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "btn quiet";
+  close.textContent = words.close;
+  close.addEventListener("click", closeCheck);
+  actions.appendChild(close);
+  if (failure) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn";
+    retry.textContent = words.retry;
+    retry.addEventListener("click", () => {
+      waitInPlace();
+      manualCheck = { retrying: true, number: Number(result.readingNumber) };
+      shell.core.invoke("a_menu_item_was_chosen", { item: checkItem });
+    });
+    actions.appendChild(retry);
+  }
+  box.replaceChildren(...lines, actions);
+  theFocusMovesTo(close);
+}
+
 // **The update box, on every system** (Z33, the twenty-eighth notes, note 4):
 // the version, *What's new*, what installing does, the password sentence on
 // Linux, *Skip this version* and *Install now*. *Skip this version* and Escape are sent to Rust as the
@@ -766,20 +903,21 @@ whenTold("menus:help-could-not-be-opened", (delivery) => {
 // press that installs. *What's new* asks the application to open the release
 // page of the version on screen, and a refusal is said in the box. No password
 // field exists in this page. Tab stays on the box's own three controls.
-let theUpdateBox = null;
 whenTold("menus:update-box", (delivery) => {
   const said = delivery.said;
-  if (theUpdateBox) theUpdateBox.remove();
-  if (theBox) theBox.root.hidden = true;
-  const root = document.createElement("div");
-  root.className = "modal top about update-box";
-  const box = document.createElement("div");
-  box.className = "mbox";
-  box.setAttribute("role", "dialog");
-  box.setAttribute("aria-modal", "true");
-  const heading = document.createElement("h3");
-  heading.id = "update-box-heading";
-  box.setAttribute("aria-labelledby", heading.id);
+  if (theUpdateBox?.offered) return;
+  const check = manualCheck;
+  clearTimeout(check?.timer);
+  manualCheck = null;
+  if ((theBox && !theBox.root.hidden) || (check?.closed && Number(said.readingNumber) <= check.number + 1)) {
+    // No offer was shown. Release it without recording a skip (Z10b).
+    shell.core.invoke("the_update_box_is_answered", { choice: { version: said.version, action: "unshown" } });
+    return;
+  }
+  const root = updateDialog();
+  root.offered = true;
+  const box = root.firstElementChild;
+  const heading = updateHeading(box);
   const version = aSpan(said.version);
   version.className = "selectable";
   heading.append(aSpan(said.beforeVersion), document.createTextNode(" "), version, document.createTextNode(" "), aSpan(said.afterVersion));
@@ -843,6 +981,7 @@ whenTold("menus:update-box", (delivery) => {
       downloading.appendChild(aSpan(said.downloading));
       box.appendChild(downloading);
       root.theDownloadLine = downloading;
+      theFocusMovesTo(box);
     } else {
       root.remove();
       theUpdateBox = null;
@@ -851,21 +990,9 @@ whenTold("menus:update-box", (delivery) => {
   };
   skip.addEventListener("click", () => answer("decline"));
   install.addEventListener("click", () => answer("install"));
-  const controls = [whatsNew, skip, install];
-  box.addEventListener("keydown", (press) => {
-    if (press.key === "Escape" && !press.defaultPrevented) { press.preventDefault(); answer("decline"); }
-    if (press.key === "Tab") {
-      press.preventDefault();
-      const at = controls.indexOf(press.target);
-      const step = press.shiftKey ? controls.length - 1 : 1;
-      theFocusMovesTo(controls[((at < 0 ? 0 : at) + step) % controls.length], { byTab: true });
-    }
-  });
+  root.escape = () => answer("decline");
   actions.append(skip, install);
-  box.append(...lines, actions);
-  root.appendChild(box);
-  (document.querySelector(".app") || document.body).appendChild(root);
-  theUpdateBox = root;
+  box.replaceChildren(...lines, actions);
   theFocusMovesTo(skip);
 });
 
@@ -876,7 +1003,8 @@ whenTold("menus:update-download", (delivery) => {
   if (!theUpdateBox) return;
   const said = delivery.said || {};
   const line = theUpdateBox.theDownloadLine;
-  if (!said.downloading || !line) {
+  if (!line) return;
+  if (!said.downloading) {
     theUpdateBox.remove();
     theUpdateBox = null;
     return;

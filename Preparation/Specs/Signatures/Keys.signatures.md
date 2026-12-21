@@ -31,3 +31,4 @@
 2026-12-03 — GPT-6 (Codex) — Put key management on All servers, even with no saved servers. Kept local key work, recovery and full key details available.
 
 2026-12-03 — GPT-6 (Codex) — Clarified the reread of the held key on return to a draft.
+2026-12-21 — GPT-6 (Codex) — Only explicit creation or selection adds a key. Removal forgets its passphrase and leaves files intact. On upgrade, keep keys used by saved servers and forget other entries once.

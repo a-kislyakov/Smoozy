@@ -1,19 +1,11 @@
-//! The acts that touch this computer — `Keys` §5.3, §5.5, §9.5, §9.6 and §9.7.
+//! The acts that touch this computer — `Keys` §5.3, §5.5, §9.5 and §9.7.
 //!
-//! **Making a key is next door** at [`super::making`], because it is the one
-//! act with a tool run in it. What is here is everything else the user presses:
+//! **Making a key is next door** at [`super::making`]. This file handles
 //! pointing at a key, mending an unusable one in its two forms, copying the
-//! public half, deleting a managed key, and removing one from Smoozy.
+//! public half and removing a key from Smoozy.
 //!
 //! **`Keys` decides and this file acts.** Every judgement is a call into
-//! `smoozy_keys`; what is here is the readings, the file adapter, the local
-//! record and the store.
-//!
-//! **Every local write and deletion goes through the platform file adapter**
-//! (`Keys` §12, `Desktop app and delivery` F10a). **The readings do not**,
-//! and that is the plan's own split: F10a is a rule about writes, and the
-//! readings are `Keys` §4.3's,
-//! taken by [`super::readings`].
+//! `smoozy_keys`. This adapter supplies the readings, local record and store.
 //!
 //! **How a clause marker is written in this crate, and it is a rule rather than
 //! a habit.** A marker with no document beside it means a clause of this crate's
@@ -25,30 +17,23 @@
 //! real and wrong clause.
 //!
 //! **Markers used below that belong to another document, each with the document
-//! it belongs to.** `Keys` U4, U6, U7, U7b, U9, U10, W7a, W8, W9, W10.
+//! it belongs to.** `Keys` U4, U6, U7, U7b, U9, U10, W7a, W10.
 //! `Reporting a problem` J2a.
 //!
 //! **A marker this crate's own plan also defines is deliberately not listed
 //! above, whichever document is meant, and is written out with its document
 //! at every site instead** — the header list cannot tell the two apart, and a
 //! bare one would resolve to a real and wrong clause.
-//!
-//! *(`Keys` W3 was on this list until 2026-09-04, when the one site citing it
-//! turned out to mean `Keys` W6 and was corrected.)* **That the document is
-//! written out includes the F11 inside a test's own assertion message**,
-//! written out there on 2026-09-04 so the message a failing test prints names
-//! the document as well as the marker.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use smoozy_keys::diary::{AKeyPointedAt, AKeyRemoved, Act};
 use smoozy_keys::fingerprint::{Fingerprint, PublicKeyBlob, ReadFrom};
 use smoozy_keys::locations;
 use smoozy_keys::naming;
-use smoozy_keys::ownership::FileSet;
 use smoozy_keys::pointing::{self, Form, Offered, Picked};
-use smoozy_keys::removal::{self, Copy, Deleted, Unlinks};
+use smoozy_keys::removal::{self, Copy};
 use smoozy_keys::rows::KeyRow;
 use smoozy_keys::usable::{self, Checked, Readings, ToolAnswer};
 use smoozy_security_and_licence::erasure::Erasure;
@@ -58,39 +43,6 @@ use smoozy_state::identities::{Identity, IdentityKind};
 use super::readings::OnThisComputer;
 use crate::platform::files;
 use crate::record::key_rows;
-
-/// The file adapter, as `Keys`' delete asks for it.
-///
-/// **`Desktop app and delivery` F1's discipline: gone is the outcome**,
-/// established by re-reading the path after the unlink and never by the call's
-/// return value. Written out in full because this file's header names `Keys`,
-/// and a bare `F1` here would read as that document's.
-pub struct TheFileAdapter;
-
-impl Unlinks for TheFileAdapter {
-    fn unlink_and_recheck(&self, path: &Path) -> Result<bool, String> {
-        let was_there = !matches!(
-            files::outside_program_wrote(path),
-            files::Recheck::Absent
-        );
-        if let Err(failure) = files::remove_file(path) {
-            // **What the system reported, in its own words** — never the
-            // adapter's own class written out the way this language renders a
-            // value for a programmer, which is what the rest of this match
-            // already does with `CouldNotLook`.
-            return Err(failure.reported);
-        }
-        match files::outside_program_wrote(path) {
-            files::Recheck::Absent => Ok(was_there),
-            // Anything still at the path is the file left behind, whatever its
-            // length reads as.
-            files::Recheck::Present { .. } | files::Recheck::ShortOrDifferent { .. } => {
-                Err("the file is still there".to_string())
-            }
-            files::Recheck::CouldNotLook { reported } => Err(reported),
-        }
-    }
-}
 
 /// **`Desktop app and delivery` K13: whatever the picker returns is a path
 /// from the user, judged like any other name** — so a picked file is read by U10's one function, over a row
@@ -104,10 +56,7 @@ pub fn read_a_picked_file(
     temporary_area: &Path,
 ) -> Option<(Identity, Picked, Checked)> {
     let identifier = Identity::issue(IdentityKind::LocalKey).ok()?;
-    // The recorded path is canonical and resolved at entry (`Keys` L3), which
-    // is what ownership is derived from later. **The adapter owns what
-    // canonical means on each system**, which is where Windows'
-    // extended-length prefix is dealt with.
+    // `Keys` L3: resolve the selected path at entry, using the platform adapter.
     let path = files::canonical(path).unwrap_or_else(|| path.to_path_buf());
     let standing_for = KeyRow::entering(identifier.clone(), path.clone(), None, None, false)?;
     let checked = usable::check(
@@ -197,7 +146,7 @@ pub fn point_at_a_key(
     // returns above.
     record_lender.write_a_diary_line(
         &Act::AKeyPointedAt(AKeyPointedAt {
-            form: Form::AKeyKeptElsewhere,
+            form: Form::AnExistingKey,
             the_path_the_row_took: row.path.clone(),
             name: row.name.clone(),
             // **The erasure field is the replacement's alone.** A first point
@@ -330,7 +279,7 @@ pub fn point_a_row_at(
         }
         // A first point cannot come out of a mending offer, and if it did it
         // would be this function writing a row it was not asked to write.
-        Form::AKeyKeptElsewhere => Err(pointing::Refused::NotThisKey),
+        Form::AnExistingKey => Err(pointing::Refused::NotThisKey),
     }
 }
 
@@ -366,88 +315,6 @@ fn the_value_of(answer: ToolAnswer, from: ReadFrom) -> Option<Fingerprint> {
     usable::parse_the_tools_line(&line, from).map(|said| said.reading.value)
 }
 
-/// **W8: delete a managed key**, performed.
-///
-/// **`Keys` W2 re-derives ownership at the act's own moment** rather than
-/// trusting the control that called it, and the file set is taken at this
-/// moment too, so the confirmation named what is really there.
-///
-/// **The record is lent for each read and each write and is never held across
-/// the file work** — step 10a, the screens round's loose ends, L4.
-pub fn delete_a_managed_key(
-    row: &KeyRow,
-    user_home: &Path,
-    record_lender: &dyn super::LendsTheRecord,
-    store: &dyn SecretStore,
-    deadline: Duration,
-) -> Result<Deleted, removal::NotRun> {
-    let mut records = super::TheOutcomeRecordsLent(record_lender);
-    let mut marks = super::TheMarksLent(record_lender);
-    // **`Keys` W1's derivation takes the home directory**, and composes the
-    // usual key location itself — handing it the location instead would apply
-    // `.ssh` twice and call every managed key borrowed.
-    let ownership = smoozy_keys::ownership::ownership(&row.path, user_home, &Canonical);
-    let set = the_file_set_now(&row.path);
-
-    let deleted = removal::delete(
-        row,
-        ownership,
-        &set,
-        &TheFileAdapter,
-        &mut records,
-        &mut marks,
-        store,
-        deadline,
-    )?;
-    if deleted.the_row_is_removed {
-        record_lender.lend(&mut |connection| {
-            let _ = key_rows::remove(connection, &row.identifier);
-        });
-        // **§12 act three, first form: a managed key deleted.** Written **at
-        // the local forget** — the erasure unit's removal of the row, which is
-        // the last unit of both forms — so the line records the act completed
-        // and never the act asked for. **A delete whose private half's unit
-        // failed writes no line at all** (W9): `the_row_is_removed` is false
-        // there, the row stays, the key stays listed, and nothing claims it is
-        // gone.
-        record_lender.write_a_diary_line(
-            &Act::AKeyRemoved(AKeyRemoved {
-                // **Taken from `Keys` W2's derivation at the act's own
-                // moment**, which is the one the act itself re-derived above.
-                a_managed_key_was_deleted: ownership == smoozy_keys::ownership::Ownership::Managed,
-                file_units: the_file_units(&deleted),
-                the_path_the_row_held: row.path.clone(),
-                name: row.name.clone(),
-                the_erasure: deleted.erasure.as_ref().and_then(|erasure| {
-                    super::how_the_erasure_ended(row.passphrase.is_some(), erasure)
-                }),
-            }),
-        );
-    }
-    Ok(deleted)
-}
-
-/// **`Keys` W6's file units by role and how each ended**, for §12 act three's
-/// line.
-///
-/// **These are the very outcomes this act wrote into `State, identity and
-/// recovery` §9.4's record a moment ago**, held in hand rather than read back
-/// through a second query of the record the act just wrote — which is what §12
-/// means by *never composed afresh*: nothing here re-reads the filesystem, so a
-/// companion left behind by a failed unit is what the line names, exactly as
-/// the record holds it.
-fn the_file_units(deleted: &Deleted) -> Vec<(smoozy_keys::units::UnitRole, removal::FileUnit)> {
-    use smoozy_keys::units::UnitRole;
-    let mut units = vec![(UnitRole::ThePrivateHalf, deleted.private_half.clone())];
-    if let Some(ended) = &deleted.public_half {
-        units.push((UnitRole::ThePublicHalf, ended.clone()));
-    }
-    if let Some(ended) = &deleted.certificate {
-        units.push((UnitRole::TheCertificate, ended.clone()));
-    }
-    units
-}
-
 /// **W10: remove from Smoozy is the erasure unit alone, and no file is
 /// touched, ever.** It is one unit and writes no outcome record.
 pub fn remove_from_smoozy(
@@ -459,18 +326,37 @@ pub fn remove_from_smoozy(
     let the_row_carried_a_reference = row.passphrase.is_some();
     let mut marks = super::TheMarksLent(record_lender);
     let erasure = removal::remove_from_smoozy(row, &mut marks, store, deadline);
-    // **A store failure never blocks the removal** (§5.1): the row goes, the
-    // mark stays, and the sweep retries.
+    if erasure == Erasure::NothingDoneTheMarkWouldNotWrite {
+        return erasure;
+    }
+
+    // A failed store erase leaves a durable mark for the sweep. A failed
+    // local write must instead report failure and leave no removal line.
+    // Recheck the row under the same lock as the write: a replacement or a
+    // new passphrase saved while the store answered must not be discarded.
+    let mut removed = false;
     record_lender.lend(&mut |connection| {
-        let _ = key_rows::remove(connection, &row.identifier);
+        let Ok(rows) = key_rows::all(connection) else {
+            return;
+        };
+        let Some(current) = rows.iter().find(|key| key.identifier == row.identifier) else {
+            return;
+        };
+        if current.fingerprint != row.fingerprint
+            || (current.passphrase.is_some() && current.store_item() != row.store_item())
+        {
+            return;
+        }
+        removed = key_rows::remove(connection, &row.identifier).is_ok()
+            && connection.changes() == 1;
     });
-    // **§12 act three, second form: a referenced key removed.** Written at the
-    // local forget, which for this form is the whole act. **No file unit is
-    // named**, W10 touching no file at all.
+    if !removed {
+        // The surface uses the one record-failure result even if the
+        // passphrase was already erased before the row write failed.
+        return Erasure::NothingDoneTheMarkWouldNotWrite;
+    }
     record_lender.write_a_diary_line(
         &Act::AKeyRemoved(AKeyRemoved {
-            a_managed_key_was_deleted: false,
-            file_units: Vec::new(),
             the_path_the_row_held: row.path.clone(),
             name: row.name.clone(),
             the_erasure: super::how_the_erasure_ended(the_row_carried_a_reference, &erasure),
@@ -479,7 +365,7 @@ pub fn remove_from_smoozy(
     erasure
 }
 
-/// **`Keys` S3 item 4: the user clearing a remembered passphrase, performed.**
+/// **`Keys` S3 item 3: the user clearing a remembered passphrase, performed.**
 ///
 /// **The row stays.** That is the whole of the difference from
 /// [`remove_from_smoozy`], which runs the same §5.1 erasure and then drops the
@@ -499,42 +385,17 @@ pub fn clear_a_remembered_passphrase(
     removal::clear_a_remembered_passphrase(row, marks, store, deadline)
 }
 
-/// **`Keys` W6: delete's file set is exactly the members of
-/// `{path, path.pub, path-cert.pub}` that exist at the moment of the act, and
-/// the confirmation names exactly those, by full path.** Nothing wider and
-/// nothing narrower — the private half is in the set always.
-///
-/// **The marker was `Keys` W3 until 2026-09-04 and it was wrong.**
-/// `Keys` W3 is that
-/// document's ownership rule — *location decides, not the route in* — and this
-/// function derives no ownership; it takes a path already fixed and reports
-/// which of the three files are there. **The two companion names it composes
-/// are `Keys` W5's rule, kept in that crate at `smoozy_keys::locations::companions`**,
-/// so nothing of `Keys` W5 is kept here.
-pub fn the_file_set_now(private_half: &Path) -> FileSet {
-    let beside = locations::companions(private_half);
-    FileSet::at_this_moment(
-        private_half,
-        beside.public_half.exists(),
-        beside.certificate.exists(),
-    )
-}
-
-/// The canonical-path reading ownership is derived from (§9.1).
-pub struct Canonical;
-
-impl smoozy_keys::ownership::CanonicalPaths for Canonical {
-    fn canonical(&self, path: &Path) -> Option<PathBuf> {
-        files::canonical(path)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smoozy_keys::rows::PassphraseReference;
     use smoozy_keys::types::KeyType;
+    use smoozy_security_and_licence::erasure::EraseMarks;
+    use smoozy_security_and_licence::held::{HeldSecret, Subject};
     use smoozy_security_and_licence::plaintext::Plaintext;
     use smoozy_security_and_licence::secret_store::{GetFailure, ProbeOutcome, StoreFailure};
+    use std::cell::RefCell;
+    use std::path::PathBuf;
 
     fn scratch(name: &str) -> PathBuf {
         let mut path = std::env::temp_dir();
@@ -574,12 +435,16 @@ mod tests {
         connection
     }
 
-    struct NoStore;
+    #[derive(Default)]
+    struct TestStore {
+        erase_requests: RefCell<Vec<HeldSecret>>,
+        unavailable: bool,
+    }
 
-    impl SecretStore for NoStore {
+    impl SecretStore for TestStore {
         fn put(
             &self,
-            _item: &smoozy_security_and_licence::held::HeldSecret,
+            _item: &HeldSecret,
             _value: Plaintext,
             _deadline: Duration,
         ) -> Result<(), StoreFailure> {
@@ -587,16 +452,16 @@ mod tests {
         }
         fn get(
             &self,
-            _item: &smoozy_security_and_licence::held::HeldSecret,
+            _item: &HeldSecret,
             _deadline: Duration,
         ) -> Result<Plaintext, GetFailure> {
             Err(GetFailure::NotThere)
         }
-        fn erase(
-            &self,
-            _item: &smoozy_security_and_licence::held::HeldSecret,
-            _deadline: Duration,
-        ) -> Result<(), StoreFailure> {
+        fn erase(&self, item: &HeldSecret, _deadline: Duration) -> Result<(), StoreFailure> {
+            self.erase_requests.borrow_mut().push(item.clone());
+            if self.unavailable {
+                return Err(StoreFailure::StoreUnavailable);
+            }
             Ok(())
         }
         fn probe(&self, _deadline: Duration) -> ProbeOutcome {
@@ -605,12 +470,12 @@ mod tests {
         fn enumerate(
             &self,
             _deadline: Duration,
-        ) -> Result<Vec<smoozy_security_and_licence::held::HeldSecret>, StoreFailure> {
+        ) -> Result<Vec<HeldSecret>, StoreFailure> {
             Ok(Vec::new())
         }
     }
 
-    /// Makes a real key pair with the real tool, outside any Smoozy location.
+    /// Makes a throwaway key pair in the test directory.
     fn a_real_key(at: &Path, name: &str) -> PathBuf {
         let path = at.join(name);
         let printed = super::super::readings::run(&[
@@ -628,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_kept_elsewhere_is_pointed_at_and_rowed_once() {
+    fn a_selected_key_is_added_once() {
         if !there_is_a_generator() {
             return;
         }
@@ -677,7 +542,7 @@ mod tests {
             &Offered::ANewLocationFor(row.identifier.clone()),
             "someone@their-mac",
             &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
+            &TestStore::default(),
             Duration::from_secs(2),
             &area,
         )
@@ -708,7 +573,7 @@ mod tests {
             &Offered::ANewLocationFor(one_row.identifier.clone()),
             "someone@their-mac",
             &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
+            &TestStore::default(),
             Duration::from_secs(2),
             &area,
         );
@@ -733,7 +598,7 @@ mod tests {
             &Offered::AReplacementFor(before.identifier.clone()),
             "somebody@else",
             &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
+            &TestStore::default(),
             Duration::from_secs(2),
             &area,
         )
@@ -783,87 +648,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&area);
     }
 
-    /// **`Keys` W2 and W8: a borrowed key is never deleted**, and the refusal
-    /// is the act's own re-derivation rather than the caller's word.
-    #[test]
-    fn a_borrowed_key_is_refused_and_its_files_stand() {
-        if !there_is_a_generator() {
-            return;
-        }
-        let area = scratch("borrowed");
-        let home = area.join("home");
-        std::fs::create_dir_all(&home).unwrap();
-        // The key sits outside the usual key location, so it is borrowed.
-        let path = a_real_key(&area, "theirs");
-        let connection = a_record();
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
-
-        let refused = delete_a_managed_key(
-            &row,
-            &home,
-            &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
-            Duration::from_secs(2),
-        );
-        assert_eq!(refused, Err(removal::NotRun::TheKeyIsNotSmoozysToDelete));
-        assert!(path.exists(), "a borrowed key's file is never destroyed");
-        assert_eq!(key_rows::all(&connection).unwrap().len(), 1);
-        let _ = std::fs::remove_dir_all(&area);
-    }
-
-    /// **W8 and W9, on real files**: the three units run in order, the private
-    /// half first, and the record says so.
-    #[test]
-    fn a_managed_key_is_deleted_with_its_companions_and_its_row() {
-        if !there_is_a_generator() {
-            return;
-        }
-        let area = scratch("delete");
-        let home = area.join("home");
-        let location = locations::usual_key_location(&home);
-        std::fs::create_dir_all(&location).unwrap();
-        let path = a_real_key(&location, "smoozy_ed25519");
-        let connection = a_record();
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
-
-        let deleted = delete_a_managed_key(
-            &row,
-            &home,
-            &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
-            Duration::from_secs(2),
-        )
-        .expect("a delete");
-        use smoozy_state::outcomes::Keeps;
-        let records = crate::record::outcome_records::OutcomeRecords::over(&connection);
-
-        assert!(deleted.the_key_is_gone());
-        assert!(!row.path.exists());
-        assert!(!locations::companions(&row.path).public_half.exists());
-        assert!(key_rows::all(&connection).unwrap().is_empty());
-
-        let record = records.read(&deleted_record(&connection)).unwrap().unwrap();
-        assert_eq!(
-            record.units.iter().map(|(role, _)| role.as_str()).collect::<Vec<_>>(),
-            vec!["the private half", "the public half", "the erasure"]
-        );
-        assert_eq!(
-            record.the_actions_outcome(),
-            Some(smoozy_state::outcomes::ActionOutcome::Whole)
-        );
-        let _ = std::fs::remove_dir_all(&area);
-    }
-
-    /// The one outcome record the act wrote, found by asking the record rather
-    /// than by the act handing its identity back — which it does not, the
-    /// delete's own answer being what the user is shown.
-    fn deleted_record(connection: &rusqlite::Connection) -> Identity {
-        let text: String = connection
-            .query_row("SELECT identity FROM outcome_record", [], |row| row.get(0))
-            .expect("one record");
-        Identity::read_back(IdentityKind::Operation, &text).expect("it reads back")
-    }
-
     /// **F-10: an act writes a diary line, and it writes it through the
     /// declaration.**
     ///
@@ -898,14 +682,15 @@ mod tests {
             module: crate::keys::THE_MODULE,
         };
 
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection).with_the_diary(&diary), &area)
-            .expect("a point");
-        remove_from_smoozy(
-            &row,
-            &crate::keys::TheRecordItself::over(&connection).with_the_diary(&diary),
-            &NoStore,
-            Duration::from_secs(2),
-        );
+        let record = crate::keys::TheRecordItself::over(&connection).with_the_diary(&diary);
+        let row = point_at_a_key(&path, "someone@their-mac", &record, &area).expect("a point");
+        let store = TestStore::default();
+        let remove = || remove_from_smoozy(&row, &record, &store, Duration::from_secs(2));
+        // A failed attempt must not write a second removal line.
+        connection.execute_batch("PRAGMA query_only = ON").unwrap();
+        assert_eq!(remove(), Erasure::NothingDoneTheMarkWouldNotWrite);
+        connection.execute_batch("PRAGMA query_only = OFF").unwrap();
+        assert_eq!(remove(), Erasure::Done);
 
         let written: String = std::fs::read_dir(service.area())
             .expect("the diary")
@@ -915,7 +700,7 @@ mod tests {
         let lines: Vec<&str> = written.lines().collect();
         assert_eq!(lines.len(), 2, "one line per act: {lines:?}");
         assert!(lines[0].contains("key pointed at"));
-        assert!(lines[0].contains("a key kept elsewhere"));
+        assert!(lines[0].contains("an existing key"));
         assert!(lines[1].contains("key removed"));
         assert!(lines[1].contains("a referenced key removed"));
 
@@ -938,8 +723,6 @@ mod tests {
         };
         let refused = undeclared.write(
             &smoozy_keys::diary::Act::AKeyRemoved(smoozy_keys::diary::AKeyRemoved {
-                a_managed_key_was_deleted: false,
-                file_units: Vec::new(),
                 the_path_the_row_held: path.clone(),
                 name: None,
                 the_erasure: None,
@@ -959,25 +742,113 @@ mod tests {
 
     /// **W10: remove from Smoozy touches no file at all.**
     #[test]
-    fn remove_from_smoozy_leaves_every_file_where_it_is() {
+    fn removal_in_the_default_folder_keeps_every_file_and_allows_a_fresh_add() {
         if !there_is_a_generator() {
             return;
         }
         let area = scratch("remove");
-        let path = a_real_key(&area, "kept");
+        let location = locations::usual_key_location(&area);
+        std::fs::create_dir_all(&location).unwrap();
+        let path = a_real_key(&location, "kept");
+        let beside = locations::companions(&path);
+        std::fs::write(&beside.certificate, b"fixture certificate").unwrap();
+        let files = [&path, &beside.public_half, &beside.certificate];
+        let before = files.map(|file| std::fs::read(file).unwrap());
         let connection = a_record();
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+        let record = crate::keys::TheRecordItself::over(&connection);
+        let store = TestStore::default();
+        let mut row = point_at_a_key(&path, "someone@their-mac", &record, &area).unwrap();
+        row.passphrase = Some(saved_reference());
+        key_rows::write(&connection, &row).unwrap();
 
-        let erasure = remove_from_smoozy(
-            &row,
-            &crate::keys::TheRecordItself::over(&connection),
-            &NoStore,
-            Duration::from_secs(2),
-        );
+        let erasure = remove_from_smoozy(&row, &record, &store, Duration::from_secs(2));
         assert_eq!(erasure, Erasure::Done);
-        assert!(path.exists());
-        assert!(locations::companions(&path).public_half.exists());
+        assert_eq!(store.erase_requests.into_inner(), vec![row.store_item().unwrap()]);
+        assert!(key_rows::KeyRowMarks(&connection).marks().unwrap().is_empty());
         assert!(key_rows::all(&connection).unwrap().is_empty());
+        for (file, contents) in files.into_iter().zip(before) {
+            assert!(std::fs::read(file).unwrap() == contents, "a file changed");
+        }
+
+        let again = point_at_a_key(&path, "someone@their-mac", &record, &area).unwrap();
+        assert_ne!(again.identifier, row.identifier);
+        assert_eq!(again.fingerprint, row.fingerprint);
+        assert!(again.passphrase.is_none());
+        assert_eq!(key_rows::all(&connection).unwrap(), vec![again]);
         let _ = std::fs::remove_dir_all(&area);
+    }
+
+    fn saved_reference() -> PassphraseReference {
+        PassphraseReference {
+            subject: Subject::issued_by_the_local_record("test-subject"),
+            owing_an_erase: false,
+        }
+    }
+
+    fn saved_row(
+        connection: &rusqlite::Connection,
+        passphrase: Option<PassphraseReference>,
+    ) -> KeyRow {
+        let mut row = KeyRow::entering(
+            Identity::issue(IdentityKind::LocalKey).unwrap(),
+            PathBuf::from("missing"),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        row.passphrase = passphrase;
+        key_rows::add(connection, &row).unwrap();
+        row
+    }
+
+    #[test]
+    fn a_failed_store_erase_leaves_the_debt_after_the_row_goes() {
+        let connection = a_record();
+        let record = crate::keys::TheRecordItself::over(&connection);
+        let row = saved_row(&connection, Some(saved_reference()));
+        let store = TestStore { unavailable: true, ..Default::default() };
+        assert_eq!(
+            remove_from_smoozy(&row, &record, &store, Duration::from_secs(2)),
+            Erasure::ReferenceGoneAndOwedToTheSweep(StoreFailure::StoreUnavailable)
+        );
+        assert!(key_rows::all(&connection).unwrap().is_empty());
+        assert_eq!(
+            key_rows::KeyRowMarks(&connection).marks().unwrap(),
+            vec![row.store_item().unwrap()]
+        );
+    }
+
+    #[test]
+    fn a_failed_mark_keeps_the_row_and_never_touches_the_store() {
+        let connection = a_record();
+        let record = crate::keys::TheRecordItself::over(&connection);
+        let row = saved_row(&connection, Some(saved_reference()));
+        let store = TestStore::default();
+        connection.execute_batch(
+            "CREATE TEMP TRIGGER fail_mark BEFORE INSERT ON owed_erase
+             BEGIN SELECT RAISE(ABORT, 'mark refused'); END;"
+        ).unwrap();
+        assert_eq!(
+            remove_from_smoozy(&row, &record, &store, Duration::from_secs(2)),
+            Erasure::NothingDoneTheMarkWouldNotWrite
+        );
+        assert!(store.erase_requests.borrow().is_empty());
+        assert_eq!(key_rows::all(&connection).unwrap(), vec![row]);
+    }
+
+    #[test]
+    fn a_stale_removal_cannot_drop_a_new_passphrase_reference() {
+        let connection = a_record();
+        let record = crate::keys::TheRecordItself::over(&connection);
+        let row = saved_row(&connection, None);
+        let mut current = row.clone();
+        current.passphrase = Some(saved_reference());
+        key_rows::write(&connection, &current).unwrap();
+        assert_eq!(
+            remove_from_smoozy(&row, &record, &TestStore::default(), Duration::from_secs(2)),
+            Erasure::NothingDoneTheMarkWouldNotWrite
+        );
+        assert_eq!(key_rows::all(&connection).unwrap(), vec![current]);
     }
 }

@@ -66,3 +66,4 @@
 2026-12-05 — Claude Opus 5.5 (Claude Code), builder — *The server list*: the list's two acts, connect all servers and delete all servers (Mac test-copy note 6).
 
 2026-12-06 — Claude Opus 5.5 (Claude Code), builder — *Where the list's hardware is read in full* (the All servers redesign).
+2026-12-21 — GPT-6 (Codex) — A removed key affects the next connection. Existing connections stay open and a user can add the key back.

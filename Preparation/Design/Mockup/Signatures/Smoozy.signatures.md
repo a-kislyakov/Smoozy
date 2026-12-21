@@ -409,3 +409,6 @@ The mockup had no companion signatures file before this one. It is a document un
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
 
 2026-12-20 — Claude Opus 5.5 (Claude Code) — Render in Render settings keeps its width in a wider face (Linux), held by its own longest label.
+2026-12-21 — GPT-6 (Codex) — Updated the SSH guidance and removal warning in the All servers drawing.
+2026-12-21 — GPT-6 (Codex) — Drew the four manual check states alongside the install offer.
+2026-12-21 — Claude Opus 5.5 — The update box's What's new link takes no side padding, as the app's does.

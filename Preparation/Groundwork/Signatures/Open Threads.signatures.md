@@ -323,3 +323,5 @@
 2026-12-04 — GPT-6 (Codex) — Recorded the completed app change and the remaining native walk.
 2026-12-04 — GPT-6 (Codex) — Recorded that the website sweep is complete locally and ready for publication with the app.
 2026-12-04 — GPT-6 (Codex) — Closed the website follow-up after the live deployment and verification.
+2026-12-21 — GPT-6 (Codex) — Parked the update prompt question and moved the approved SSH key change into the plans and native checks.
+2026-12-21 — GPT-6 (Codex) — Closed the dialog question and listed the native check for the next test copy.

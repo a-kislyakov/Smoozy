@@ -21,11 +21,15 @@ The read happens at every **close** — a research topic closing, an audit round
 
 ## Due now
 
+### Manual update dialog
+
+**Due:** on the next native test copy. Run [Check for updates](../Design/Whole%20app.md#checking-for-updates) with fast and slow replies. Check for a single backdrop, keyboard focus inside the dialog and no flash of About. Exercise Retry and Close, and confirm a skipped offer can be requested again without starting an install.
+
 ### SSH keys on All servers
 
 *Creator-approved, 2026-12-03, note 15.* The [mockup](../Design/Mockup/SSH%20keys%20on%20All%20servers.html) and the Specs for [Keys](../Specs/Keys.md), [Servers](../Specs/Servers.md#adding-a-server), and [Whole app](../Specs/Whole%20app.md) describe the move onto All servers, including the draft that starts with a key already selected.
 
-**Due:** on the next native test copy. The grid, Add from a key, picker, and navigation are built and checked at the desk. Walk the same flows in the native window, including the system file chooser and clipboard.
+**Due:** on the next native test copy. The grid, Add from a key, picker, and navigation are built and checked at the desk. Walk the same flows in the native window, including the system file chooser and clipboard. Check the [explicit key list and one-time upgrade](../Specs/Keys.md#where-keys-fits) on a disposable profile. Confirm removal leaves the files available to add again.
 
 ### Blender 5.3's released documentation, read against the beta's
 

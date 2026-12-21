@@ -149,3 +149,4 @@
 2026-12-17 — GPT-6 (Codex) — Recorded the centred connection group with a fixed ring and label start.
 
 2026-12-18 — GPT-6 (Codex), builder — Recorded the build runner’s connection button ruling.
+2026-12-21 — GPT-6 (Codex) — The key menu ends in a neutral Remove from Smoozy action. The server menu keeps its own removal style.

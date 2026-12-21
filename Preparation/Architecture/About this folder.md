@@ -39,7 +39,7 @@
 | [File Browser](File%20Browser.md) | How the browser lists a machine and what each listed fact is worth; how a permission refusal is told apart and retried elevated; what an upload request is and what survives a drop, an app close and a fresh sitting. |
 | [Download](Download.md) | How files come back: the manual request and the auto-download arrangement; the record of what an arrangement has brought and what it survives; the watch on the job's output folder. |
 | [Render Settings](Render%20Settings.md) | The settings half of the one recorded reading of a `.blend`; the override store; frame-list tidying; the view-layer pin. |
-| [Keys](Keys.md) | How SSH keys are discovered, generated, validated, fingerprinted, copied and deleted on the user's computer, and how passphrases are kept and genuinely forgotten. |
+| [Keys](Keys.md) | How SSH keys are selected, generated, validated, fingerprinted, copied and removed from Smoozy on the user's computer, and how passphrases are kept and genuinely forgotten. |
 | [Telegram](Telegram.md) | Which single machine asks Telegram for what the user sends and how the fleet shares one pinned slot; how a tap reaches the machine that owns the job; how the conversation is proved to be the user's. |
 | [Reporting a problem](Reporting%20a%20problem.md) | The diary, the crash report, the machine-side journal tail, and the reveal action. Added to Specs on 2026-08-25 after The shape closed; belongs to no single module. |
 
@@ -98,7 +98,7 @@ The **feature modules** follow. Their mutual connections (seams) mean no linear 
 
 | Order | Document | Why it sits here |
 |---|---|---|
-| 10 | [Keys](Keys.md) | Key discovery, generation, passphrases. Consumes spine only (2, 4, 8). Servers waits on it. |
+| 10 | [Keys](Keys.md) | Key selection, generation, passphrases. Consumes spine only (2, 4, 8). Servers waits on it. |
 | 11 | [Servers](Servers.md) | Connection lifecycle, reconnect, hardware readings. Takes keys from 10 and transport from 5. Every server-using module below enters through it. |
 | 12 | [Server Setup](Server%20Setup.md) | Making a machine able to render. Needs 5, 6, 7 and 11; reads live-job use from 17 (forward reference). |
 | 13 | [File Browser](File%20Browser.md) | Remote listing, uploads, permissions. Needs 5, 6, 8 and 11. Hands files to 14 and 15. |

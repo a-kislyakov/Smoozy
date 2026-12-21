@@ -208,3 +208,4 @@
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
 2026-12-20 — GPT-6 (Codex) — Recorded the seven-entry title-bar menu and preserved keyboard routes.
+2026-12-21 — GPT-6 (Codex) — Gave manual update checks their own dialog, with delayed progress, results and retry.

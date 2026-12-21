@@ -913,7 +913,7 @@ try {
   // control stays*).
   await aBoxIsWalked('Keys, a refusal', () => { deliver('keys:an-answer', {answer: 'a-point-was-refused', heading: 'That file is not a key', thePickedPath: '/Users/a/notes.txt', back: 'Back', whatIsWrong: 'It holds no private key.'}); }, {escapes: false});
   await aBoxIsWalked('Keys, the same name', () => { deliver('keys:an-answer', {answer: 'the-same-name', anotherKeyIsAlreadyCalled: 'Another key is already called', theName: 'id_ed25519', theOneAlreadyInTheListHolds: 'It holds', theOtherFingerprint: 'SHA256:x', bothAreKept: 'Both are kept.', done: 'Done'}); }, {escapes: false});
-  await aBoxIsWalked('Keys, taking a key away', () => { deliver('keys:an-answer', {answer: 'taking-a-key-away', itAsks: 'yes', row: 'r1', heading: 'Delete id_ed25519?', cancel: 'Cancel', theControl: 'Delete', managed: 'yes'}); });
+  await aBoxIsWalked('Keys, taking a key away', () => { deliver('keys:an-answer', {answer: 'taking-a-key-away', itAsks: 'yes', row: 'r1', heading: 'Remove this key from Smoozy?', cancel: 'Cancel', theControl: 'Remove', usedByCount: '1', usedBy0: '4000ada', theyConnectWithIt: 'This server will need a key to reconnect.', openConnectionsContinue: 'Open connections will stay open.'}); });
   await aBoxIsWalked('Keys, the passphrase', () => { deliver('keys:the-passphrase-ask', {passphraseFor: 'Passphrase for', theKeyNamed: 'id_ed25519', connectingTo: 'Connecting to', theServerNamed: '4000ada', thePassphraseField: 'Passphrase', cancel: 'Cancel', connect: 'Connect', server: 's1'}); });
   // ── Files: Delete, the picture viewer ──
   await aBoxIsWalked('Files, Delete', async () => {

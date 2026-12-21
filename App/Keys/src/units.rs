@@ -8,19 +8,11 @@
 //! else, and carries no path, no fingerprint, no name and no comment.** That
 //! is what keeps R2 and W10 true across a durable, user-held record that
 //! outlives the row: it says which units were owed and how each ended, and it
-//! holds **no value by which Keys could recognise the key again**. W6's
-//! confirmation still names the three files by full path at the moment of the
-//! act — that is a sentence on screen at that instant, not a durable subject,
-//! and the two are not the same thing.
+//! holds **no value by which Keys could recognise the key again**.
 
 /// The roles a unit is enumerated by. **A role and never a value.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnitRole {
-    /// Delete's first file unit. Atomic by the platform's unlink — no
-    /// half-deleted file exists to mistake (§9.2 test 2).
-    ThePrivateHalf,
-    ThePublicHalf,
-    TheCertificate,
     /// `Security and licence` §5.1's three writes, **one ordered unit whose
     /// internal order is §5.1's own** (test 1 — the promise is about the whole
     /// forgetting).
@@ -32,7 +24,8 @@ pub enum UnitRole {
     /// the unit's outcome is the verification's, and a failed unit removes the
     /// files the act wrote).
     TheKeyPair,
-    /// The row creation.
+    /// The row creation. A verified pair left on disk by an interruption
+    /// before this write can be added later with Add existing key.
     TheRow,
     /// **An independent unit — merely later, not unsafe**; its failure is
     /// reported and stops nothing.
@@ -52,9 +45,6 @@ impl UnitRole {
     /// these are the plan's own words for its own units.
     pub fn as_role(self) -> &'static str {
         match self {
-            UnitRole::ThePrivateHalf => "the private half",
-            UnitRole::ThePublicHalf => "the public half",
-            UnitRole::TheCertificate => "the certificate",
             UnitRole::TheErasure => "the erasure",
             UnitRole::TheDirectory => "the directory",
             UnitRole::TheKeyPair => "the key pair",
@@ -67,14 +57,6 @@ impl UnitRole {
 /// Every multi-part action this document declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// **Delete a managed key.** Each named file is its own unit (test 1 — the
-    /// spec's promise names the three files severally), ordered
-    /// private-half-first, with the companions and the erasure **not
-    /// attempted** where the private half's unit fails (test 3).
-    DeleteAManagedKey {
-        there_is_a_public_half: bool,
-        there_is_a_certificate: bool,
-    },
     /// **Remove from Smoozy**, and **clear a remembered passphrase**: one
     /// partition unit each — the §5.1 ordered write set. A crash inside leaves
     /// the mark, and the sweep finishes the erase; the row removal is never
@@ -108,7 +90,6 @@ impl Action {
     /// **The act's own name in §9.4's record**, in this document's words.
     pub fn as_action(self) -> &'static str {
         match self {
-            Action::DeleteAManagedKey { .. } => "delete a managed key",
             Action::RemoveFromSmoozy => "remove from Smoozy",
             Action::ClearARememberedPassphrase => "clear a remembered passphrase",
             Action::Generation { .. } => "generate a key",
@@ -128,20 +109,6 @@ impl Action {
     /// The units, in the order they run.
     pub fn units(self) -> Vec<UnitRole> {
         match self {
-            Action::DeleteAManagedKey {
-                there_is_a_public_half,
-                there_is_a_certificate,
-            } => {
-                let mut units = vec![UnitRole::ThePrivateHalf];
-                if there_is_a_public_half {
-                    units.push(UnitRole::ThePublicHalf);
-                }
-                if there_is_a_certificate {
-                    units.push(UnitRole::TheCertificate);
-                }
-                units.push(UnitRole::TheErasure);
-                units
-            }
             Action::RemoveFromSmoozy | Action::ClearARememberedPassphrase => {
                 vec![UnitRole::TheErasure]
             }
@@ -169,78 +136,22 @@ impl Action {
     /// owed**, which that document decides by one question: are the action's
     /// units smaller than the action?
     ///
-    /// **Three of this document's acts have such units** — delete a managed
-    /// key, generation, and a passphrase that stopped working. *(This read
-    /// **two** in the plan until 2026-08-29: generation declares four ordered
-    /// units, so its record was owed all along.)*
-    ///
-    /// **A replacement's two writes are one ordered unit**, so the action is
-    /// atomic entire and owes no record — which is why it is not a fourth here.
+    /// Generation and a passphrase that stopped working have independent
+    /// units. A replacement's two writes are one ordered unit.
     pub fn owes_an_outcome_record(self) -> bool {
         matches!(
             self,
-            Action::DeleteAManagedKey { .. }
-                | Action::Generation { .. }
-                | Action::APassphraseThatStoppedWorking
+            Action::Generation { .. } | Action::APassphraseThatStoppedWorking
         )
     }
 }
-
-/// **A crash between the file units and the erasure leaves the row, and
-/// startup completes nothing.**
-///
-/// After the last unlink and before §5.1's first write, the store item stands
-/// **unmarked** — so the sweep, which acts on marks and nothing else, cannot
-/// reach it — while the private half is already destroyed. **The row
-/// persists**, honestly showing the file missing (U1 set 1, U4 clause 1
-/// failing), and the passphrase stays until the user removes the row, which
-/// runs §5.1 in full. **Nothing lies and nothing is used**: clause 1 fails, so
-/// no attempt ever supplies that passphrase.
-///
-/// **Startup does not complete the erasure from the outcome record, and that
-/// is the decision rather than an omission** — the sweep is the one thing
-/// `Security and licence` §5.1 gives for finishing an owed erase, it runs on
-/// marks, and a second driver reading outcome records would be a rule about
-/// erasing that this document does not own.
-pub const STARTUP_COMPLETES_NO_ERASURE_FROM_AN_OUTCOME_RECORD: bool = true;
-
-/// **A crash between the tool run and the row creation leaves a verified pair
-/// with no row**, which the next listing discovers as U1 set 2 — visible, not
-/// silent; the passphrase is then not held and the first connect asks, the
-/// spec's own fallback.
-pub const AN_UNROWED_PAIR_IS_DISCOVERED_RATHER_THAN_LOST: bool = true;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_delete_names_only_the_files_that_are_there_and_the_private_half_first() {
-        assert_eq!(
-            Action::DeleteAManagedKey {
-                there_is_a_public_half: true,
-                there_is_a_certificate: true
-            }
-            .units(),
-            vec![
-                UnitRole::ThePrivateHalf,
-                UnitRole::ThePublicHalf,
-                UnitRole::TheCertificate,
-                UnitRole::TheErasure
-            ]
-        );
-        assert_eq!(
-            Action::DeleteAManagedKey {
-                there_is_a_public_half: false,
-                there_is_a_certificate: false
-            }
-            .units(),
-            vec![UnitRole::ThePrivateHalf, UnitRole::TheErasure]
-        );
-    }
-
-    #[test]
-    fn the_two_removals_are_one_unit_each() {
+    fn removal_and_clearing_a_passphrase_are_one_unit_each() {
         assert_eq!(Action::RemoveFromSmoozy.units(), vec![UnitRole::TheErasure]);
         assert_eq!(
             Action::ClearARememberedPassphrase.units(),
@@ -282,9 +193,6 @@ mod tests {
     #[test]
     fn a_role_is_a_role_and_every_one_is_distinct() {
         let every = [
-            UnitRole::ThePrivateHalf,
-            UnitRole::ThePublicHalf,
-            UnitRole::TheCertificate,
             UnitRole::TheErasure,
             UnitRole::TheDirectory,
             UnitRole::TheKeyPair,
@@ -303,12 +211,8 @@ mod tests {
     }
 
     #[test]
-    fn exactly_three_acts_owe_an_outcome_record() {
+    fn exactly_two_acts_owe_an_outcome_record() {
         let every = [
-            Action::DeleteAManagedKey {
-                there_is_a_public_half: true,
-                there_is_a_certificate: true,
-            },
             Action::RemoveFromSmoozy,
             Action::ClearARememberedPassphrase,
             Action::Generation {
@@ -323,7 +227,7 @@ mod tests {
             .iter()
             .filter(|action| action.owes_an_outcome_record())
             .collect();
-        assert_eq!(owing.len(), 3);
+        assert_eq!(owing.len(), 2);
         assert!(!Action::PointAtAReplacement.owes_an_outcome_record());
         assert!(!Action::RemoveFromSmoozy.owes_an_outcome_record());
     }

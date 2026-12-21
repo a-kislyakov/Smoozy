@@ -16,7 +16,7 @@
 //! real and wrong clause.
 //!
 //! **Markers used below that belong to another document, each with the document
-//! it belongs to.** `Keys` U1, U7a, U9, U9a, W8, W10. `Security and licence`
+//! it belongs to.** `Keys` U1, U7a, U9, U9a, W10. `Security and licence`
 //! B30, E3a.
 //!
 //! **A marker this crate's own plan also defines is deliberately not listed
@@ -37,9 +37,8 @@ use smoozy_state::identities::{Identity, IdentityKind};
 
 use super::RecordFailure;
 
-/// **U1 set 1: every key row in the local record**, shown whatever the current
-/// state of its file. The order is the order they were added, which is a
-/// stable order and not a promise about how a list draws.
+/// **`Keys` U1: the saved rows are the whole list**, including unusable keys.
+/// Read them in the order they were added, before the screen sorts them.
 pub fn all(connection: &rusqlite::Connection) -> Result<Vec<KeyRow>, RecordFailure> {
     // **U9's availability answer is the row's reference taken against the
     // owed-erase register** (`Security and licence` §5.1 E3a): a subject that
@@ -159,7 +158,7 @@ pub fn write(connection: &rusqlite::Connection, row: &KeyRow) -> Result<(), Reco
     Ok(())
 }
 
-/// Removes the row — the last write of both removal forms (W8, W10).
+/// Removes the saved row without touching key files (`Keys` W10).
 pub fn remove(connection: &rusqlite::Connection, of: &Identity) -> Result<(), RecordFailure> {
     connection.execute("DELETE FROM key_row WHERE identifier = ?1", [of.as_text()])?;
     Ok(())
@@ -174,9 +173,9 @@ pub fn remove(connection: &rusqlite::Connection, of: &Identity) -> Result<(), Re
 pub struct KeyRowMarks<'a>(pub &'a rusqlite::Connection);
 
 impl EraseMarks for KeyRowMarks<'_> {
-    /// **Write 1, into the register and never into a row.** A row may be
-    /// removed by write 3 or by a delete standing over it, and `Security and
-    /// licence` E3 requires the mark to survive both.
+    /// **Write 1, into the register and never into a row.** Under
+    /// `Security and licence` E3, a failed erase must remain recorded even
+    /// after the key leaves the list.
     ///
     /// **Every stored kind is accepted here**, because the register is
     /// `Security and licence`'s rather than any module's rows — the three kinds
@@ -202,7 +201,7 @@ impl EraseMarks for KeyRowMarks<'_> {
 
     /// **Write 3: the reference and the mark together, never the mark alone**
     /// (U9a). Where the row is already gone the reference clearing touches
-    /// nothing, which is the state a delete leaves and is not a failure.
+    /// nothing. This is the expected state after removal.
     fn clear_reference_and_mark(&mut self, item: &HeldSecret) -> Result<(), EraseFailure> {
         self.the_rows_reference(item)?;
         self.0
@@ -642,8 +641,7 @@ mod the_owed_erase {
         );
     }
 
-    /// **And the delete path keeps it**, which is the direction that had no
-    /// answer at all while the mark was a column of the row delete removes.
+    /// `Keys` W10. Removing a key row leaves a failed erase registered for retry.
     #[test]
     fn removing_the_row_leaves_the_debt_standing() {
         let (connection, row) = a_record_holding_a_key_with_a_passphrase();
@@ -657,6 +655,62 @@ mod the_owed_erase {
             vec![item],
             "`Security and licence` E3 has the row removed and the subject stay \
              marked, and the register is what lets both be true"
+        );
+    }
+}
+
+/// `Keys` U1b and interrupted removals. Only detached passphrases get
+/// this retry. A subject still on a key row keeps `Security and licence` E4's
+/// ordinary timing, and a missing row without a mark never authorises an erase.
+fn detached_passphrases(connection: &rusqlite::Connection) -> rusqlite::Result<Vec<HeldSecret>> {
+    let mut query = connection.prepare(
+        "SELECT subject FROM owed_erase
+         WHERE kind = 'key passphrase'
+           AND NOT EXISTS (SELECT 1 FROM key_row WHERE store_subject = owed_erase.subject)
+         ORDER BY rowid",
+    )?;
+    let rows = query.query_map([], |row| {
+        let subject = Subject::issued_by_the_local_record(row.get::<_, String>(0)?);
+        Ok(HeldSecret::new(StoredKind::KeyPassphrase, subject))
+    })?;
+    rows.collect()
+}
+
+/// One deadline for the whole startup retry, including platforms whose
+/// store call can block past its deadline. Only the startup thread touches
+/// the record. A late answer leaves the mark for the next launch.
+pub(crate) fn retry_the_detached_passphrases(
+    connection: &rusqlite::Connection,
+    open_store: impl FnOnce() -> Option<Box<dyn smoozy_security_and_licence::secret_store::SecretStore>>
+        + Send + 'static,
+    within: std::time::Duration,
+) {
+    use std::time::Instant;
+    if !connection.is_autocommit() {
+        return;
+    }
+    let Ok(owed) = detached_passphrases(connection) else { return };
+    if owed.is_empty() {
+        return;
+    }
+    let until = Instant::now() + within;
+    let (confirmed, answers) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().spawn(move || {
+        let Some(store) = open_store() else { return };
+        for item in owed {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            if store.erase(&item, left).is_ok() && confirmed.send(item).is_err() {
+                break;
+            }
+        }
+    });
+    while let Ok(item) = answers.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        let _ = connection.execute(
+            "DELETE FROM owed_erase WHERE kind = 'key passphrase' AND subject = ?1",
+            [item.subject.as_str()],
         );
     }
 }

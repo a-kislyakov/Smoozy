@@ -247,3 +247,5 @@
 
 2026-12-16 — GPT-6 (Codex), builder — The sidebar’s one status slot, progress ring, neutral square and visible away squares; Creator choice A.
 2026-12-20 — GPT-6 (Codex) — Separated the visible title-bar menu from shortcut registration.
+2026-12-21 — GPT-6 (Codex) — Version 70 keeps key rows by saved server fingerprint and records outstanding passphrase erasures before dropping unused rows.
+2026-12-21 — GPT-6 (Codex) — Separated the immediate check from the delayed indication in Z30.

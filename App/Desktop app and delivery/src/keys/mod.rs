@@ -8,7 +8,7 @@
 //!
 //! **It lives in this crate rather than in `Keys` because the adapters do.**
 //! `Keys` §12 lists this document as a *use* rather than a supply — every local
-//! write and deletion there goes through the platform file adapter, the
+//! file write goes through the platform file adapter, the
 //! askpass helper of §9 carries both deliberate passphrase deliveries, and §10
 //! is the only source of the two names the default comment is built from.
 

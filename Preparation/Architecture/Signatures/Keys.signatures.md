@@ -65,3 +65,5 @@
 
 2026-12-03 — GPT-6 (Codex) — Scoped the grid and picker readings to their own requests and described the single return to the server draft.
 2026-12-04 — GPT-6 (Codex) — Recorded direct creation and the application’s existing reveal route for displayed key paths.
+2026-12-21 — GPT-6 (Codex) — Replaced folder discovery and ownership checks with the saved list. Recorded version 70, passphrase cleanup and the common removal path.
+2026-12-21 — Claude Opus 5.5 — Moved U1b, word for word, from the top of the document into 4.1 beside U1 and U1a, where clauses are read.

@@ -125,3 +125,4 @@
 2026-12-05 — Claude Opus 5.5 (Claude Code), builder — W19b: the list's two acts are the one-server acts, once per row (note 6).
 
 2026-12-06 — Claude Opus 5.5 (Claude Code), builder — P16c on the redesigned All servers.
+2026-12-21 — GPT-6 (Codex) — The server picker reads saved keys only. Reconnection still matches by fingerprint.

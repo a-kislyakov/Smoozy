@@ -99,11 +99,11 @@
 .update-box h3 .selectable { white-space: nowrap; }
 
 /* About's offline licence reader shares its box and keeps long text inside it. */
-.about .mbox { max-height: 100%; min-height: 0; overflow-y: auto; }
+.about .mbox, .update-box .mbox { max-height: 100%; min-height: 0; overflow-y: auto; }
 .about .ab-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; }
-.about .ab-link { border: 0; background: none; padding-block: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
-.about .ab-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.about .upd-new { align-self: flex-start; }
+.about .ab-link, .update-box .ab-link { border: 0; background: none; padding-block: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.about .ab-link:focus-visible, .update-box .ab-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.update-box .upd-new { padding-inline: 0; align-self: flex-start; }
 .about .ab-reading { width: min(850px, 100%); }
 .about .ab-text { max-height: calc(100vh - 220px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-sm); font-family: var(--face-mono); line-height: 1.5; text-align: left; }
 .ax-bad {

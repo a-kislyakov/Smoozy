@@ -201,9 +201,8 @@ pub const THE_WORK_MOVED: &str = "servers:the-work-moved";
 /// it has moved past. Added 2026-10-16, the Creator's eighth notes, piece E3.
 pub const A_DIALOG_KEYS_VERDICT: &str = "servers:a-dialog-keys-verdict";
 
-/// **`Keys` U10a's bullet of 2026-11-02: the discovery pass wrote a row while a
-/// dialog's list stood, so the list is to be asked for again.** It carries the
-/// ask it answers.
+/// A key was created or added after this draft read the saved list. Only
+/// the draft that asked for these checks should refresh (`Keys` U1, `Keys` U10a).
 pub const A_DIALOG_KEYS_LIST_GREW: &str = "servers:a-dialog-keys-list-grew";
 
 /// **`Servers` W20's suppression identity, declared there and read here.**
@@ -2186,14 +2185,6 @@ fn the_dialogs_keys_are_checked<R: Runtime>(app: &AppHandle<R>, ask: &str, asked
     let Some(area) = crate::platform::locations::smoozys_own_temporary_area() else {
         return;
     };
-    // **`Keys` U10a's bullet of 2026-11-02: `Keys` U1 set 2 here too.** It ran only
-    // when the Keys screen drew, so on a first open a key already in the usual
-    // location was not on this list. Where it wrote a row the list is asked for
-    // again, and that ask's verdicts replace this one's.
-    let _ = crate::surface::keys::the_discovery_pass(
-        app,
-        &crate::keys::readings::OnThisComputer::over(area.clone()),
-    );
     // **The rows are read under the lock and checked after it is let go** — a
     // check is a filesystem read and a tool run.
     let rows = {
@@ -2205,12 +2196,7 @@ fn the_dialogs_keys_are_checked<R: Runtime>(app: &AppHandle<R>, ask: &str, asked
         };
         the_key_rows(&started).unwrap_or_default()
     };
-    // **The list grew behind its draw whoever wrote the row** — this pass, the
-    // Keys screen's own, or the pass of an ask this one replaced. Until the
-    // twenty-eighth notes, piece 12, only a row this pass wrote said so: where
-    // another pass wrote it between the list's read and this one, the list
-    // stayed as drawn, with no verdict for the key, and the Add dialog's Key
-    // stayed empty with the one usable key in the copy.
+    // A creation or explicit addition can finish between the two requests.
     if the_list_grew_behind_its_draw(asked, &rows) {
         let event = a_dialog_keys_list_grew(ask);
         let _ = queue.read_then_post::<(), std::convert::Infallible>(|| Ok(()), |_| event.clone());
@@ -2230,10 +2216,8 @@ fn the_dialogs_keys_are_checked<R: Runtime>(app: &AppHandle<R>, ask: &str, asked
     }
 }
 
-/// **Whether the list a dialog would draw now holds a key its ask did not
-/// name** — the rows read after `Keys` U1 set 2's pass, against the keys the
-/// list was drawn with. A key gone since is not growth: its verdict reads
-/// unusable and it leaves the list.
+/// Only a newly saved offer requires a fresh list. A removed row receives
+/// an unusable verdict and leaves the list.
 pub fn the_list_grew_behind_its_draw(asked: &[String], rows_now: &[smoozy_keys::rows::KeyRow]) -> bool {
     the_keys_a_dialog_offers_from(rows_now)
         .keys
@@ -12867,21 +12851,15 @@ export function aServerDialogPicksAKey(context, handBack) {
         assert_eq!(got, wanted);
     }
 
-    /// **The twenty-eighth notes, piece 12: the dialog's list grew behind its
-    /// draw whoever wrote the row.** On a real line the copy's one key sat in
-    /// the usual location before the copy first opened, and the Add dialog's Key
-    /// stayed empty: the list was read before the key's row was written, and the
-    /// row was written by another pass than the dialog's own, so the dialog's
-    /// pass found nothing new, said nothing, and checked only the keys it had
-    /// drawn — none. Now the rows read after the pass are compared with the keys
-    /// drawn. **A key gone is not growth**, and **a row the list does not draw**
-    /// (no fingerprint) never asks again, so the asking cannot go round for good.
+    /// `Keys` U1, `Keys` U10a. Only a newly saved row with a fingerprint can add
+    /// an offer. An empty list, a removal or an unprinted row must not loop.
     #[test]
-    fn twenty_eighth_12_the_dialogs_list_grows_whoever_wrote_the_row() {
+    fn the_dialog_refreshes_only_for_a_new_saved_offer() {
+        assert!(!the_list_grew_behind_its_draw(&[], &[]));
         let only = a_named_key("live-28", Some("SHA256:P4fIUKAsqq6pZpeGop"));
         let unprinted = a_named_key("old", None);
         let id = only.identifier.as_text();
-        assert!(the_list_grew_behind_its_draw(&[], std::slice::from_ref(&only)), "a row written by another pass");
+        assert!(the_list_grew_behind_its_draw(&[], std::slice::from_ref(&only)), "a key added while the draft was open");
         assert!(!the_list_grew_behind_its_draw(std::slice::from_ref(&id), std::slice::from_ref(&only)));
         assert!(!the_list_grew_behind_its_draw(std::slice::from_ref(&id), &[]), "a key gone is not growth");
         assert!(!the_list_grew_behind_its_draw(&[], std::slice::from_ref(&unprinted)), "a row the list does not draw");
@@ -12899,8 +12877,8 @@ export function aServerDialogPicksAKey(context, handBack) {
     ///   being checked; once it reads unusable, the one left is chosen.
     /// - **Two usable keys, one the tools could not check, or one unusable**:
     ///   the field stays empty, as before.
-    /// - **A first open**: the list is drawn empty, the pass finds the key, the
-    ///   list is asked for again, and the key is chosen once it reads usable.
+    /// - **An empty record**: nothing is chosen. If a key is added while the
+    ///   draft is open, it is chosen only once it reads usable.
     /// - **A key the user chose is never replaced**: with two usable keys the
     ///   user picks one, goes to Keys and back, and the list now has the other
     ///   as its only usable key; the field keeps the user's.
@@ -13000,6 +12978,7 @@ export function aServerDialogPicksAKey(context, handBack) {
             "twoUsable": empty,
             "notChecked": empty,
             "none": empty,
+            "noSavedKeys": empty,
             "grownBeforeItsCheck": "Choose a key…",
             "grown": chosen,
             "kept": { "face": "Render box", "sent": other.identifier.as_text() },
@@ -13103,8 +13082,9 @@ verdict(ids.only, "unusable");
 await settle();
 out.none = await whatAddSends();
 
-// A first open: the list is drawn empty, then the pass finds the key.
+// No saved keys. An explicit addition after the draw requests a fresh list.
 await theAddIsOpened(theLists.none);
+out.noSavedKeys = await whatAddSends();
 theList = theLists.one;
 tell("THE_GREW", { ask: theLastAsk().ask });
 await settle();
@@ -13312,9 +13292,7 @@ out.theGoneKeyIsPressed = {
   asked: invoked.some((one) => one.command === "the_key_a_dialog_holds"),
 };
 
-// **`Keys` U10a's bullet of 2026-11-02: the pass found a key while the list was
-// drawn, so the list is asked for again.** An answer to an ask the list has
-// moved past asks nothing.
+// Only a key added during the current request causes a fresh read.
 invoked = [];
 fire(theFace(), "click");
 tell("THE_GREW", { ask: "an ask it has moved past" });

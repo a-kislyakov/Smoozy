@@ -146,7 +146,8 @@ fn the_free_drawing_walks_and_about_keeps_its_offline_texts() {
         // 426 from 2026-12-05: `sv-removeall`, Delete all servers (the
         // Creator's Mac test-copy notes, note 6). The 425th arrived unrecorded
         // with the drawing changes committed in a8b09b2ce.
-        assert_eq!(read["count"], 426);
+        // Four manual check states (Desktop app and delivery Z26–Z30).
+        assert_eq!(read["count"], 430);
         assert_eq!(read["licence"], std::fs::read_to_string(here.join("../../COPYING")).unwrap());
         assert!(read["noticesLength"].as_u64().unwrap() > 1_000_000, "complete notices, not a sample");
     }
@@ -253,9 +254,18 @@ window.addEventListener('load', ()=>{
     check(state.value==='about-new' && !Array.from(box.querySelectorAll('[data-ab="new"]')).some(e=>e.hidden),'updates retained after reader');
     for(const gone of ['about-held','about-new-linux']) check(!Array.from(state.options).some(o=>o.value===gone),'retained '+gone);
     const upd=document.getElementById('updbox');
+    const checking=upd.querySelector('[data-check]'), offer=upd.querySelector('[data-offer]');
+    for(const result of ['check','current','fail','unavailable']) {
+      go('upd-'+result);
+      check(!upd.hidden && !checking.hidden && offer.hidden && box.hidden,'manual check '+result);
+      for(const el of checking.querySelectorAll('[data-result]'))
+        check(el.hidden!==el.dataset.result.split(' ').includes(result),'wrong check content '+result);
+      const buttons=[...checking.querySelectorAll('button:not([hidden])')].map(b=>b.textContent).join(',');
+      check(buttons===(result==='fail'?'Close,Retry':'Close'),'check actions '+result);
+    }
     for(const [value, shown] of [['upd',[]],['upd-running',['running']],['upd-setup',['setup']],['upd-linux',['linux']],['upd-pagefail',['pagefail']]]) {
       go(value);
-      check(!upd.hidden && upd.querySelector('.upd-new') && upd.querySelector('h3').textContent.includes('is ready to'),'the update box '+value);
+      check(!upd.hidden && checking.hidden && !offer.hidden && offer.querySelector('.upd-new') && offer.querySelector('h3').textContent.includes('is ready to'),'the update box '+value);
       const drawn=Array.from(upd.querySelectorAll('[data-ub]')).filter(e=>!e.hidden).map(e=>e.dataset.ub);
       check(JSON.stringify(drawn)===JSON.stringify(shown),'the update box '+value+' drew '+drawn);
     }

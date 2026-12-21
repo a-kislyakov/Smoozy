@@ -16,13 +16,11 @@
 
 **Details holds the full fingerprint, path and named servers using the key.** The tile shows a short fingerprint when the name is absent or shared. Show enough characters to tell the displayed keys apart. The More actions menu holds Details and the applicable maintenance actions. The menu and dialogs use the whole-app focus rules and return focus to their opener when it is still available.
 
-**Every displayed key file path is a Show in folder button.** It opens the system file browser and selects that file. This applies to Details, the creation result, import refusals, and Delete warnings and results. If the file cannot be shown, keep the dialog and show a short message beside the path. *Added 2026-12-04, Creator-stated, Mac test-copy note 11. No auditor has seen it.*
+**Every displayed key file path is a Show in folder button.** It opens the system file browser and selects that file. This applies to Details, the creation result and import refusals. If the file cannot be shown, keep the dialog and show a short message beside the path. *Added 2026-12-04, Creator-stated, Mac test-copy note 11. No auditor has seen it.*
 
-## The two kinds, said by the control and not by a tag
+## Choosing keys
 
-**A key Smoozy manages offers Delete. A key it only references offers Remove.** Those two words are the whole difference and the [spec](../Specs/Keys.md) gives them: one takes the files, the other drops the reference and leaves the files where they sit. Each says so on hover: Delete, *Deletes the key files from your .ssh folder.*; Remove, *Removes the key from Smoozy. Its files are not deleted.* Creator-stated 2026-10-08, sixth notes, note 7. *Changed 2026-10-12, Creator-stated, the Creator's eighth notes (2026-10-11), note 1: the reason is where the key sits. The lines were* Deletes the key files from your computer. *and* Removes the key from Smoozy. Its files stay where they are. *Words changed 2026-11-01 (was *Each says so on hover, with the reason, which is where the key sits* and *Removes the key from Smoozy. Its files are outside your .ssh folder and stay.*): Creator-stated, the second words sweep. No auditor has seen it.*
-
-**Neither kind carries a badge saying which it is**, because the path already says it and the control already says it. A third way of saying the same thing is what a screen with three keys on it cannot afford.
+**Only keys you create or add here are available to Smoozy.** Show this line under the SSH keys heading whenever the section is expanded, including when empty. The **+** menu keeps **New key…** and **Add existing key…**. Open the existing-key picker in the usual SSH folder when available. The list and server picker show only saved keys, with the picker limited to usable ones. *Creator-approved, 2026-12-21. No auditor has seen this change.*
 
 ## While a key is being checked
 
@@ -176,9 +174,7 @@
 
 ## Taking a key away
 
-**The servers are named before the confirmation, and the sentence after them is the honest one.** The warning covers the servers Smoozy knows about, and a key may be used by tools and computers Smoozy cannot see — so the box names the servers, then says *Other apps and computers may also use this key.* *Words changed 2026-11-06 (was *Only Smoozy's servers are listed.* before that sentence): the last words read before the release; the list itself says which servers are Smoozy's. No auditor has seen it.*
-
-**Delete asks; Remove does not.** That follows the [spec](../Specs/Keys.md): deleting destroys files, removing drops a reference and leaves everything where it sits. Where a server relies on the key, Remove still shows the warning — nothing is destroyed, but something breaks.
+Every key offers **Remove from Smoozy** in normal text after the divider. Its tooltip explains that the files stay on the computer. Delete and Backspace on a focused key use this same action. When no server uses the key, remove it directly. Otherwise name the servers that will need a key to reconnect or say that the check failed. Confirm removal only after this warning. Keep the files, forget any saved passphrase and leave open connections alone. Report a failed removal separately from a saved passphrase that could not be cleared.
 
 ## Opened from a server dialog
 
@@ -190,7 +186,7 @@
 
 ## Keyboard shortcuts
 
-**Return activates the focused picker action.** Escape returns to the draft. In the SSH keys grid, Tab reaches each tile’s actions in order. It reaches the actions inside More only while the menu is open. Delete from a focused tile action uses that tile's Delete or Remove action with its usual warning. Text fields follow the shared [Return rule](Whole%20app.md#keyboard-shortcuts). *Changed 2026-12-05 for Mac test-copy note 4. No auditor has seen it.*
+**Return activates the focused picker action.** Escape returns to the draft. In the SSH keys grid, Tab reaches each tile’s actions in order. It reaches the actions inside More only while the menu is open. Delete from a focused tile action uses Remove from Smoozy with its usual warning. Text fields follow the shared [Return rule](Whole%20app.md#keyboard-shortcuts). *Changed 2026-12-05 for Mac test-copy note 4. No auditor has seen it.*
 
 ## What this document left open, and how it was answered
 
@@ -199,7 +195,7 @@ Every marker this document once carried is closed, and the answers are kept toge
 
 - **Settled at Design (2026-08-23).** There is nothing to show: a second key of the same name takes the next free number rather than asking, so no collision ever reaches the user. The name appears where this document already draws the path — on the row, in the fixed-width face — and the made-key dialog ends by naming the file it wrote, which is the one moment the user has any reason to know it.
 
-**A key fingerprint conflict names both keys.** The refusal says *Key fingerprint conflict*, then *Two different keys have the same fingerprint.* Key identity, Delete versus Remove and the warning about a public key that could not be checked keep their meaning.
+**A key fingerprint conflict names both keys.** The refusal says *Key fingerprint conflict*, then *Two different keys have the same fingerprint.* Key identity and the warning about a public key that could not be checked keep their meaning.
 
 ## Keeping things still, 2026-11-13
 
@@ -223,7 +219,7 @@ Creator-stated, 2026-12-06, the All servers redesign ([Servers](Servers.md#the-a
 - The name falls back to the key's path where it has none, as before.
 - The count reads *3 servers*, *1 server*, or *Not used yet* in the grey; the dash where the saved servers could not be read. Holding the pointer over it outlines those servers in the list above with the outline a server's open menu gives it.
 - The short fingerprint is the first eight characters after the hash's name, more only where two keys on the list start the same way. Copy and **Add server** show when they did before.
-- **⋯** holds what it held: Details with the full fingerprint, the path and the servers named; the maintenance acts; Delete or Remove. Its menu floats over the list rather than inside a scrolling area, stays inside the window, and shifts nothing beside it. *Added 2026-12-06, Creator-stated, fresh test copy note 4. No auditor has seen it.*
+- **⋯** holds what it held: Details with the full fingerprint, the path and the servers named; the maintenance acts and Remove from Smoozy. Its menu floats over the list rather than inside a scrolling area, stays inside the window, and shifts nothing beside it. *Added 2026-12-06, Creator-stated, fresh test copy note 4. No auditor has seen it.*
 - A key being checked shows its mark in the button column, where **Add server** will appear. An unusable key keeps its one-line shape: its reason sits in the third column in place of the short fingerprint (with any second sentence directly under it; the full fingerprint stays in **⋯ → Details**), and **Locate…** takes the button column. *Changed 2026-12-06, Creator-approved Option B. No auditor has seen it.*
 
 **Empty**, in the shape the empty Servers section takes: *No SSH keys yet. Make one for each provider you rent from.* No buttons of its own: the **+** is there.
@@ -237,7 +233,7 @@ Creator-stated, 2026-12-06, the All servers redesign ([Servers](Servers.md#the-a
 Creator-stated, from the UI review of 2026-12-17, with [Servers](Servers.md#all-servers-keys-and-server-boxes-consistent-2026-12-17). Where this section and an earlier one on this page disagree, this section wins. No auditor has seen it.
 
 - **An unusable key's name is not dimmed on All servers.** The red reason in the third column says what is wrong; the name stays readable so the user can tell which key it is. *Not used yet* is the grey of the muted words beside it, not dimmed further. This replaces the dimmed row on All servers; the picker still lists only usable keys.
-- **⋯ opens the menu a server's ⋯ opens**: the same panel, flat rows, a rule before *Delete* or *Remove* in red, placed by the same rule. Tab or Escape closes it and puts the focus back on the ⋯, so Tab never lands on *Locate…* under the open menu.
+- **⋯ opens the menu a server's ⋯ opens**: the same panel, flat rows, a rule before *Remove from Smoozy* in normal text, placed by the same rule. Tab or Escape closes it and puts the focus back on the ⋯, so Tab never lands on *Locate…* under the open menu.
 - **The + opens its menu under itself, or over itself** where only that fits near the window's foot. A resized window closes it.
 - **New key, Details and the other key boxes cover the window** and sit where Add a server sits. **Details ends with *Close* at the right**, where every box ends.
 

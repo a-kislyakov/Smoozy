@@ -88,9 +88,11 @@ pub fn the_box_is_shown<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, check: 
     let setups = crate::setting_up::a_setup_run_is_being_driven();
     if let Some(queue) = handle.try_state::<Arc<crate::events::TheOneQueue>>() {
         let version = version.to_string();
+        let (_, number) = check.the_reading();
         let _ = queue.read_then_post(
             || Ok::<_, ()>(()),
-            move |_| the_update_box(&version, running, setups, TheUpdateBoxSystem::for_this_copy()),
+            move |_| the_update_box(&version, running, setups, TheUpdateBoxSystem::for_this_copy())
+                .saying("readingNumber", crate::events::Said::Value(crate::typography::Verbatim::new(number.to_string()))),
         );
     }
 }

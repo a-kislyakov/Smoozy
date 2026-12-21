@@ -7,7 +7,7 @@
 //! returns is a path from the user, judged like any other name. What arrives
 //! here is a path that has already been through that.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use smoozy_state::identities::Identity;
 
@@ -21,8 +21,8 @@ use crate::usable::{Unusable, Verdict, WhyItWouldNotRead};
 /// decides which happened.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
-    /// A key kept elsewhere entering Smoozy for the first time.
-    AKeyKeptElsewhere,
+    /// An existing key entering Smoozy for the first time.
+    AnExistingKey,
     /// **New location:** the pointed-at file's fingerprint equals the row's —
     /// then the row's path is updated and nothing else moves. **It costs
     /// nothing, and the row states nothing ahead of it.**
@@ -98,7 +98,7 @@ pub struct Picked {
 /// same list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Offered {
-    /// A key kept elsewhere, from the standalone screen or a server dialog.
+    /// An existing key, from All servers or a server dialog.
     AFirstPoint,
     /// The unusable row's *point at its new location* control.
     ANewLocationFor(Identity),
@@ -180,7 +180,7 @@ pub fn judge(
     }
 
     match mending {
-        None => Ok(Form::AKeyKeptElsewhere),
+        None => Ok(Form::AnExistingKey),
         Some(identifier) => {
             // **The row is found by its own identity.** A caller naming a row
             // that is not in this list is naming nothing, which is refused
@@ -201,7 +201,7 @@ pub fn judge(
                 // four, and nothing is erased.
                 (Offered::AReplacementFor(_), true) => Ok(Form::AnUnusableKeysNewLocation),
                 (Offered::AReplacementFor(_), false) => Ok(Form::AReplacement),
-                (Offered::AFirstPoint, _) => Ok(Form::AKeyKeptElsewhere),
+                (Offered::AFirstPoint, _) => Ok(Form::AnExistingKey),
             }
         }
     }
@@ -390,13 +390,6 @@ impl WhatReturns {
     }
 }
 
-/// The path a picker returned, as this module records it — **L3's canonical
-/// path of the file that actually backs the key**, resolved at the moment the
-/// key entered.
-pub fn recorded_path(picked: &Path, paths: &dyn crate::ownership::CanonicalPaths) -> Option<PathBuf> {
-    paths.canonical(picked)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,11 +519,11 @@ mod tests {
     }
 
     #[test]
-    fn a_first_point_at_a_key_nobody_holds_is_a_key_kept_elsewhere() {
+    fn a_first_point_adds_an_existing_key() {
         let rows = vec![a_row("/k/id_rsa", "one", None)];
         assert_eq!(
             judge(&picked("/elsewhere/work", "two"), &Offered::AFirstPoint, &rows, &no_blob),
-            Ok(Form::AKeyKeptElsewhere)
+            Ok(Form::AnExistingKey)
         );
     }
 

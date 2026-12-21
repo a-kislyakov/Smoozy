@@ -1241,7 +1241,7 @@ Each entry names what is not established, what breaks, and what holds without it
 
 Cited, and deliberately not restated or decided here.
 
-- **What makes a key usable, what a fingerprint is and whether two can share one, how a passphrase is held, key generation, discovery, copy and deletion** — `Keys`, Rows 241 to 254 and 293.
+- **What makes a key usable, what a fingerprint is and whether two can share one, how a passphrase is held, key generation, selection, public key copy and removal** — `Keys`, Rows 241 to 254 and 293.
 - **The secret store on each system, the local record's protection, the crossing lists, the erasure order and its recorded debt, host trust's mechanism and its throwaway file, the local access boundary at the endpoint, logging redaction** — `Security and licence`, Row 278.
 - **Every identity's issuer and rules, desired against observed state, the event journal and cursors, the installation identity's four branches, reconciliation on both sides, failure records and their two kinds, the atomic-or-partial rule itself, tombstones, and the local lifetimes** — `State, identity and recovery`, Rows 285 and 292.
 - **Request framing, versioning, capability negotiation, the authentication boundary, correlation and idempotency, per-waiter deadlines, the transfer staging-and-publication contract, resume, publication, cleanup, the per-channel rate enforcement, and the free-space reading's own mechanism** — `Server protocol and transfers`, Rows 281, 287, 289, 291 and 306.

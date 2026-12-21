@@ -1,8 +1,7 @@
 //! Keys.
 //!
-//! How SSH keys are discovered, generated, validated, fingerprinted, copied
-//! and deleted on the user's computer, and how their passphrases are kept,
-//! asked for and genuinely forgotten. Its plan is
+//! How Smoozy creates, adds, validates and lists SSH keys, copies public
+//! keys and forgets saved keys and passphrases. Its plan is
 //! `Preparation/Architecture/Keys.md`.
 //!
 //! **What binds this before anything is decided** (§1). The private half is

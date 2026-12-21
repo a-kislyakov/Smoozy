@@ -110,7 +110,7 @@ pub fn default_name(login_account_name: &str, computer_name: &str) -> String {
 
 /// **N1: the reading taken is recorded-at-entry, not computed-at-question.**
 ///
-/// When a key enters Smoozy — generated, discovered, or pointed at — Keys
+/// When a key enters Smoozy — generated or selected — Keys
 /// computes G11's default string **at that moment** and records one bit on the
 /// row: *this key's name equalled the default when it entered*.
 ///

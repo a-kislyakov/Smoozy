@@ -17,7 +17,7 @@ use crate::fingerprint::Reading;
 /// identity and recovery` §1.1, §11.1).
 ///
 /// **Derived, never stored** and so absent from this type: the
-/// managed-or-borrowed kind ([`crate::ownership`]), the usable verdict
+/// usable verdict
 /// ([`crate::usable`]), and `Servers` P13's needing-a-new-key mark, which is
 /// that document's from its side.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,10 +28,7 @@ pub struct KeyRow {
     /// it.
     pub identifier: Identity,
     /// **L3: the canonical path of the file that actually backs the key**,
-    /// resolved at the moment the key entered. Every later clause composes
-    /// from this one path — the companion names, delete's file set and its
-    /// confirmation, the copy read, and the unlinks with their re-check by
-    /// path.
+    /// resolved at entry. Checks and copying use this path and its companions.
     pub path: std::path::PathBuf,
     /// The fingerprint and where it was read from. **A row that has never held
     /// one is `Keys` §13 item 6's case — a protected key with no readable
@@ -58,7 +55,7 @@ pub struct KeyRow {
 }
 
 impl KeyRow {
-    /// A row as it is written at entry — generated, discovered, or pointed at.
+    /// A row as it is written at entry — generated or selected.
     ///
     /// **The identifier's kind is named, so a comparison against a server
     /// identity or a run identity cannot compile** (`State, identity and

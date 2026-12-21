@@ -1039,22 +1039,34 @@ impl TheUpdateCheck {
     /// on nothing; the sequence then runs the check, or the press joins the one
     /// under way.
     pub fn the_user_asks(&self) -> ThePress {
-        if self.this_copy_never_checks {
-            return ThePress::ThisCopyNeverChecks;
-        }
+        self.ask_for_dialog().0
+    }
+
+    /// Z26–Z30. Take the number under the same lock as the press. The
+    /// sequence may finish even before the menu event reaches the page.
+    pub(crate) fn ask_for_dialog(&self) -> (ThePress, Option<(TheReading, u64)>) {
         let mut state = self.state();
-        if state.an_update_is_under_way {
-            return ThePress::TheUpdateIsUnderWay;
-        }
-        if state.a_check_is_running || state.the_user_asked {
+        let press = if self.this_copy_never_checks {
+            ThePress::ThisCopyNeverChecks
+        } else if state.offer.is_some() || state.an_install_is_under_way || state.answer.is_some() {
+            // The existing prompt or its download already owns the dialog.
+            return (ThePress::TheUpdateIsUnderWay, None);
+        } else if state.an_update_is_under_way || state.the_user_opens_the_box {
+            // Join preparation too. If an automatic check already read the
+            // skip mark, ask for that offer when the route comes back.
+            state.the_user_opens_the_box = true;
+            ThePress::TheUpdateIsUnderWay
+        } else if state.a_check_is_running || state.the_user_asked {
             state.the_user_joined = true;
-            return ThePress::JoinsTheCheckUnderWay;
-        }
-        state.the_user_asked = true;
-        state.the_reading = TheReading::Checking;
-        state.the_readings_number += 1;
-        self.woken.notify_all();
-        ThePress::StartsACheck
+            ThePress::JoinsTheCheckUnderWay
+        } else {
+            state.the_user_asked = true;
+            state.the_reading = TheReading::Checking;
+            state.the_readings_number += 1;
+            self.woken.notify_all();
+            ThePress::StartsACheck
+        };
+        (press, Some((state.the_reading.clone(), state.the_readings_number)))
     }
 
     /// **The run is ending**: the sequence stops at its next look, and a check
@@ -1107,6 +1119,7 @@ impl TheUpdateCheck {
                 || !state.the_start_check_was_taken
                 || state.a_check_is_running
                 || state.an_update_is_under_way
+                || state.the_user_opens_the_box
                 || state.offer.is_some()
                 || state.answer.is_some()
             {
@@ -1196,6 +1209,18 @@ impl TheUpdateCheck {
         true
     }
 
+    /// Z10b, Z33. Closing a check before the offer arrived, or reading
+    /// About instead, is not a decision to skip that version.
+    pub(crate) fn offer_was_not_shown(&self, version: &str) {
+        let mut state = self.state();
+        if state.offer.as_deref() != Some(version) || state.answer.is_some() {
+            return;
+        }
+        state.offer = None;
+        drop(state);
+        self.the_start_may_have_settled();
+    }
+
     /// An orderly quit dismisses an open box too (Z10b, on every system from
     /// Z33). A process killed without a dismissal writes no user's choice.
     pub fn dismiss_on_quit(&self, record: &rusqlite::Connection) -> Result<(), String> {
@@ -1243,7 +1268,8 @@ impl TheUpdateCheck {
                     match what_comes_next(&state, now, self.the_interval) {
                         WhatComesNext::TheRunHasEnded => return,
                         WhatComesNext::TheAnswer(install) => {
-                            state.answer = None;
+                            // Keep the answer marked until the route returns. A
+                            // repeated press cannot join an already dismissed offer.
                             state.offer = None;
                             state.an_update_is_under_way = true;
                             drop(state);
@@ -1253,6 +1279,7 @@ impl TheUpdateCheck {
                                 TheUpdatesAct::TheOfferWasDeclined
                             };
                             let reading = goes_on(act);
+                            self.state().answer = None;
                             self.the_update_has_gone_on(reading, told);
                             state = self.state();
                         }
@@ -1269,8 +1296,11 @@ impl TheUpdateCheck {
                             state.the_user_joined |= state.the_user_asked;
                             state.the_user_asked = false;
                             state.a_check_is_running = true;
-                            state.the_reading = TheReading::Checking;
-                            state.the_readings_number += 1;
+                            // A manual press already numbered this check.
+                            if state.the_reading != TheReading::Checking {
+                                state.the_reading = TheReading::Checking;
+                                state.the_readings_number += 1;
+                            }
                             break (automatic, state.the_readings_number);
                         }
                         WhatComesNext::NothingUntil(due) => {
@@ -1325,6 +1355,8 @@ impl TheUpdateCheck {
         let number = {
             let mut state = self.state();
             state.an_update_is_under_way = false;
+            // Only a suppressed automatic offer needs another pass (Z29).
+            state.the_user_opens_the_box &= matches!(reading, Some(TheReading::ANewerVersion { .. }));
             // A later check can return while the on-screen offer's accepted
             // answer is still waiting for the sequence to take it.
             state.an_install_is_under_way = state.answer == Some(true);
@@ -1974,6 +2006,22 @@ mod tests {
         let check = TheUpdateCheck::new(false, Duration::from_secs(3600));
         check.state().the_reading = TheReading::CouldNotInstall(TheStepThatFailed::Installation, None);
         assert!(!check.the_user_opens_the_box());
+    }
+
+    #[test]
+    fn an_unshown_offer_releases_startup_without_skipping_or_answering() {
+        let check = TheUpdateCheck::new(false, Duration::from_secs(3600));
+        check.state().the_start_check_was_taken = true;
+        check.state().the_reading = TheReading::ANewerVersion { version: "0.2.0".into() };
+        assert!(check.offer_version("0.2.0"));
+        assert!(check.ask_for_dialog().1.is_none());
+        check.offer_was_not_shown("0.1.9");
+        assert!(check.has_offer());
+        check.offer_was_not_shown("0.2.0");
+        assert!(!check.has_offer());
+        assert!(check.state().answer.is_none());
+        assert!(check.state().the_start_has_settled);
+        assert!(check.the_user_opens_the_box());
     }
 
     #[test]

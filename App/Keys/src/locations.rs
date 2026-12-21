@@ -1,4 +1,4 @@
-//! The key locations, and what sits beside a private key — `Keys` §3 and W5.
+//! The key locations, and what sits beside a private key — `Keys` §3, W7 and G8.
 //!
 //! **L1a: the location's path is a reading of the system and never a path this
 //! module composes.** The strings below name a *directory under the home
@@ -42,29 +42,8 @@ pub fn usual_key_location(user_home: &Path) -> PathBuf {
     user_home.join(UNDER_THE_HOME_DIRECTORY)
 }
 
-/// **L2: `C:\ProgramData\ssh` is not a usual key location and nothing in it is
-/// ever managed.**
-///
-/// Microsoft's own page names it for **host keys and server configuration**,
-/// and its `HostKey` defaults name private key files. It is machine-wide
-/// rather than the user's, and what it holds is the machine's own host keys —
-/// **treating it as managed would put delete's destroying branch under private
-/// key files that are not the user's identities at all.**
-///
-/// A key file there enters Smoozy only by pointing, as a borrowed key, exactly
-/// like any other path outside L1. This constant exists so the rule is a thing
-/// a test can assert rather than a sentence in a comment.
-pub const THE_MACHINE_WIDE_WINDOWS_DIRECTORY: &str = r"C:\ProgramData\ssh";
-
-/// **W5: the companion rule is Fact 36's, exactly** — the public half is the
-/// private key path plus `.pub`; the certificate is the private key path plus
-/// `-cert.pub`, **the `.pub` dropped rather than doubled**.
-///
-/// **L4: the rule follows the private file wherever it sits.** The path it is
-/// composed from is the row's recorded path, which L3 fixes as the canonical
-/// path of the file that actually backs the key — so the companions are looked
-/// for beside the real private half and never beside a symbolic link that
-/// pointed at it, whose neighbours are not this key's files at all.
+/// W7 reads the public half by appending `.pub` to the recorded path (L3).
+/// G8 also reserves the `-cert.pub` name when choosing a new filename.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Companions {
     pub public_half: PathBuf,
@@ -110,10 +89,10 @@ mod tests {
 
     #[test]
     fn the_companions_follow_the_private_file_wherever_it_sits() {
-        let beside = companions(Path::new("/Volumes/stick/borrowed_key"));
+        let beside = companions(Path::new("/Volumes/stick/existing_key"));
         assert_eq!(
             beside.public_half,
-            PathBuf::from("/Volumes/stick/borrowed_key.pub")
+            PathBuf::from("/Volumes/stick/existing_key.pub")
         );
     }
 }

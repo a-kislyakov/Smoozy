@@ -58,3 +58,4 @@
 2026-10-31 — Claude Opus 5.5 (Claude Code subagent), builder 4 of the live Telegram pass's faults, holding `Audits/Build/Step 10c/Brief — the live pass's faults, builder 4, the desk's Telegram.md`, outside any round — E14 and §2's row 5: switching Telegram off no longer erases the desktop bot token; replacing it still does (fifteenth notes, note 1). No auditor has seen it.
 
 2026-11-23 — Claude Opus 5.5 (Claude Code subagent), builder of round 5, Telegram's first try — §4 R1a: the bot token read at a setup's press and held for that run. No auditor has seen it.
+2026-12-21 — GPT-6 (Codex) — File deletion is retired. Registered SSH passphrase erasures for removed rows are retried after commit.

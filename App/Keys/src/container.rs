@@ -14,9 +14,7 @@
 //! discriminator**: observed, `ssh-keygen -l -f` fingerprints an
 //! `authorized_keys` file at exit 0 exactly as it fingerprints `known_hosts`.
 
-/// Which armour the file opens with. **Everything else in a key location fails
-/// the test and is not listed** — `known_hosts`, `authorized_keys`, `.pub` and
-/// `-cert.pub` files, configuration, sockets, directories.
+/// Which private-key armour the file opens with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Armour {
     /// `-----BEGIN OPENSSH PRIVATE KEY-----` — the `openssh-key-v1`
@@ -41,15 +39,8 @@ pub struct Container {
     /// **U8: *is this key protected* is decided from the container**, and the
     /// `-P ''` probe confirms, never decides.
     ///
-    /// **Absent where the body could not be made sense of, and that is U2 kept
-    /// rather than a softening.** The discriminator for *this is a private key*
-    /// is the armour line and nothing else, so a truncated or damaged
-    /// `openssh-key-v1` file — a copy that failed part-way — is a key whose
-    /// protection reading is missing, never a file that is not a key. Turning
-    /// the missing reading into *not a key* is what kept such a file out of the
-    /// list entirely, where U1 and U3 want everything found in the usual key
-    /// location, usable or not: it fails U4 clause 4a instead and is listed as
-    /// unusable with the reason.
+    /// U2 recognises the armour even if the body is damaged. In that case
+    /// the protection reading is absent and U4 still checks usability.
     pub protected: Option<bool>,
 }
 
@@ -78,8 +69,7 @@ const PEM_ENCRYPTED_MARK: &str = "Proc-Type:";
 ///
 /// **The read is ordered: the armour label on line 1 first, and where that
 /// label is a PEM armour, line 2 as well.** A file that opens with no
-/// private-key armour is not a key and answers `None` — which is the whole of
-/// what the listing rule needs.
+/// private-key armour answers `None`.
 pub fn read(opening_bytes: &[u8]) -> Option<Container> {
     // The header is text; anything that is not is not an armour line. A file
     // whose first bytes are not valid text is a file that fails the test,
@@ -290,13 +280,7 @@ mod tests {
         );
     }
 
-    /// **A damaged key in the usual key location is still a key.** U2 makes the
-    /// armour line the discriminator and nothing else, so a body this reader
-    /// cannot make sense of — a copy that failed part-way — answers with the
-    /// armour and **no protection reading**, rather than with *this is not a
-    /// key*. Turning the missing reading into an absent file is what kept such
-    /// a file out of the list entirely, where U1 and U3 want everything found
-    /// there, usable or not.
+    /// U2 can recognise the armour without a protection reading.
     #[test]
     fn a_damaged_body_leaves_the_protection_reading_absent_and_the_file_a_key() {
         let broken = format!("{OPENSSH_ARMOUR}\n!!!!not base64!!!!\n");

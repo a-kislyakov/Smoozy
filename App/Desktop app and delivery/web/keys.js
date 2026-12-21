@@ -291,6 +291,7 @@ function theScreenIsBuilt(host, embedded = false, pickerHeading = null, boxesHos
   // **The picker keeps its own head**: its title, *for user@host* under it in
   // the grey, and the two acts as quiet controls beside the title.
   let section = null;
+  let scope = null;
   let menuView = null;
   if (embedded) {
     section = anAllServersSection("keys", () => theKeyMenuIsOpened(menuView, section.plus), host);
@@ -302,6 +303,11 @@ function theScreenIsBuilt(host, embedded = false, pickerHeading = null, boxesHos
     heading.id = "ssh-keys-heading";
     heading.tabIndex = -1;
     host.setAttribute("aria-labelledby", heading.id);
+    // Design/Keys § Choosing keys. This stays above even an empty list and
+    // folds with the section. The server picker has its own heading.
+    scope = document.createElement("div");
+    scope.className = "ky-scope";
+    section.body.appendChild(scope);
   }
   const pickLine = document.createElement("span");
   pickLine.className = "qsub";
@@ -379,12 +385,8 @@ function theScreenIsBuilt(host, embedded = false, pickerHeading = null, boxesHos
   cancelFoot.appendChild(cancelGrow);
   cancelFoot.appendChild(cancel);
 
-  // **`Design/Keys § Keyboard shortcuts`: *"Return chooses the key where this
-  // screen was opened to pick one, and does nothing otherwise. The delete key
-  // deletes or removes, whichever the chosen row offers, asking exactly as the
-  // control does."*** The chosen row is the one the keyboard is on. Return on a
-  // control inside a row is that control's own press, so it is left alone; a
-  // key pressed inside one of this screen's boxes is the box's.
+  // Design/Keys § Keyboard shortcuts. Delete and Backspace on a focused
+  // row use its menu action. Return in the picker activates the focused choice.
   host.addEventListener("keydown", (press) => {
     if (press.defaultPrevented) return;
     if (pickerHeading && press.key === "Enter") {
@@ -433,6 +435,7 @@ function theScreenIsBuilt(host, embedded = false, pickerHeading = null, boxesHos
     picker: Boolean(pickerHeading),
     rows,
     heading,
+    scope,
     pickLine,
     pickWords,
     pickName,
@@ -460,8 +463,7 @@ whenTold(THE_KEYS_SCREEN, (delivery) => {
   if (view) theViewDraws(view, () => theScreenIsDrawn(delivery.said));
 });
 
-// `Servers` P16c. The first list can precede discovery of a key that returned
-// at a new path. Resolve the recovery target once this request's list is ready.
+// `Servers` P16c. Resolve the recovery target once this request's list is ready.
 whenTold(THE_KEY_LIST_IS_READY, ({ said }) => {
   const view = theViewFor(said.ask);
   const reveal = view?.reveal;
@@ -491,6 +493,7 @@ function theScreenIsDrawn(said) {
   screen.make.textContent = said.newKey || "";
   screen.cancel.textContent = said.cancelAndGoBack || "";
   if (screen.section) {
+    screen.scope.textContent = said.keyScope || "";
     const plus = screen.section.plus;
     plus.title = said.addAKey || "";
     plus.setAttribute("aria-label", said.addAKey || "");
@@ -624,7 +627,6 @@ function theRowIsDrawn(said, at, isPicking, shortFingerprint) {
   if (!identity) return null;
   const itsName = said[field("row", at, "Name")];
   const itsFingerprint = said[field("row", at, "Fingerprint")];
-  const itsKind = said[field("row", at, "Kind")];
   const itHoldsAPassphrase = said[field("row", at, "PassphraseHeld")] === "yes";
   const theServersAreUnread = said[field("row", at, "ServersUnread")] === "yes";
   let clearRemembered = null;
@@ -741,17 +743,12 @@ function theRowIsDrawn(said, at, isPicking, shortFingerprint) {
     shell.core.invoke("a_public_half_is_copied", { row: identity });
   });
 
-  // **`Keys` W2's derivation, at the draw.** *Delete* takes the files, *Remove*
-  // drops the reference and leaves them where they sit, and the control is the
-  // whole of the difference.
-  const managed = itsKind === "managed";
+  // `Keys` W10 and Design/Keys § Taking a key away. All files stay in place.
   const away = document.createElement("button");
   away.type = "button";
-  away.className = managed ? "mini danger ky-go" : "mini ky-go";
-  away.textContent = (managed ? said.delete : said.remove) || "";
-  // **Each says what it does on hover** — `Design/Keys § The two kinds`, sixth
-  // notes, note 7. The words are the application's; this only puts them here.
-  away.title = (managed ? said.deleteOnHover : said.removeOnHover) || "";
+  away.className = "ky-go";
+  away.textContent = said.remove || "";
+  away.title = said.removeOnHover || "";
   away.addEventListener("click", () => {
     shell.core.invoke("what_taking_a_key_away_costs", { row: identity });
   });
@@ -888,7 +885,7 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   summary.setAttribute("aria-expanded", "false");
   // **A server's ⋯ menu, drawn and worked the same** (UI review of
   // 2026-12-17, C-2 and F-1): the app's menu panel, flat rows and a rule before
-  // Delete; the focus starts on the first item, the arrows move it, and Tab,
+  // Remove from Smoozy. Focus starts on the first item. The arrows move it. Tab,
   // Escape or the focus going elsewhere closes the menu. Tab and Escape hand
   // the focus back to the ⋯, so it never lands on a control under the menu.
   const actions = document.createElement("div");
@@ -966,8 +963,6 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   actions.appendChild(replacementNote);
   actions.appendChild(replacement);
   actions.appendChild(document.createElement("hr"));
-  // Delete in the menu's red, as a server's Remove.
-  away.className = away.classList.contains("danger") ? "dg ky-go" : "ky-go";
   actions.appendChild(away);
   for (const item of [detail, clearRemembered, replacement, away]) {
     if (!item) continue;
@@ -1903,16 +1898,10 @@ function theTakingAwayBox() {
   said.className = "msub";
   const servers = document.createElement("p");
   servers.className = "mlist";
-  const limit = document.createElement("p");
-  limit.className = "msub";
-  const limitSecond = document.createElement("span");
-  limit.appendChild(limitSecond);
+  const connections = document.createElement("p");
+  connections.className = "msub";
   const unread = document.createElement("p");
   unread.className = "msub";
-  const filesLead = document.createElement("p");
-  filesLead.className = "msub";
-  const files = document.createElement("p");
-  files.className = "msub mono ky-files";
   const acts = document.createElement("div");
   acts.className = "mact";
   const cancel = document.createElement("button");
@@ -1940,21 +1929,16 @@ function theTakingAwayBox() {
   box.appendChild(outcome);
   box.appendChild(said);
   box.appendChild(servers);
-  box.appendChild(limit);
+  box.appendChild(connections);
   box.appendChild(unread);
-  box.appendChild(filesLead);
-  box.appendChild(files);
   box.appendChild(acts);
   return {
     root,
     heading,
     said,
     servers,
-    limit,
-    limitSecond,
+    connections,
     unread,
-    filesLead,
-    files,
     cancel,
     go,
     done,
@@ -1962,41 +1946,26 @@ function theTakingAwayBox() {
   };
 }
 
-/// **What a delete or a remove came to** — `Keys` W9. Nothing to say closes the
-/// box; anything to say is said in it, each file left behind by its full path.
+// `Keys` W10. Report failures to remove the entry and clear its passphrase independently.
 function whatTakingAwayCameToIsDrawn(said) {
   const box = screen.boxes.takingAway;
-  const lines = [];
-  if (said.theKeyWasNotDeleted) lines.push([said.theKeyWasNotDeleted]);
-  const many = Number(said.leftBehindCount || 0);
-  for (let at = 0; at < many; at += 1) {
-    lines.push([said.thisFileWasNotDeleted, field("leftBehind", at)]);
-  }
-  if (said.thePassphraseWasNotCleared) lines.push([said.thePassphraseWasNotCleared]);
-  if (!lines.length) {
+  const failures = [said.theKeyWasNotRemoved, said.thePassphraseWasNotCleared].filter(Boolean);
+  if (!failures.length) {
     box.root.hidden = true;
     return;
   }
   box.outcome.replaceChildren();
-  for (const [words, pathField] of lines) {
+  for (const words of failures) {
     const line = document.createElement("p");
     line.className = "mwarn";
-    const sentence = document.createElement("span");
-    sentence.textContent = words || "";
-    line.appendChild(sentence);
-    if (pathField) {
-      line.appendChild(document.createTextNode(" "));
-      const named = document.createElement("span");
-      theKeyPathIsDrawnInto(named, said, pathField);
-      line.appendChild(named);
-    }
+    line.textContent = words;
     box.outcome.appendChild(line);
   }
   box.outcome.hidden = false;
   // **The box now says what happened and nothing else**; what the act would
   // cost has been said already.
   if (box.root.hidden) box.heading.textContent = "";
-  for (const part of [box.said, box.servers, box.limit, box.unread, box.filesLead, box.files]) {
+  for (const part of [box.said, box.servers, box.connections, box.unread]) {
     part.hidden = true;
   }
   box.go.hidden = true;
@@ -2007,10 +1976,7 @@ function whatTakingAwayCameToIsDrawn(said) {
 }
 
 function whatTakingAwayCostsIsDrawn(said) {
-  // **`Design/Keys § Taking a key away`: Delete asks; Remove does not.**
-  // Removing destroys nothing, so a remove that strands no server and read its
-  // servers cleanly is taken at once rather than through a box asking about
-  // nothing. The application decides it; this draws what it was told.
+  // `Keys` W10 to `Keys` W12. Only a successful check with no matching servers skips the warning.
   if (said.itAsks === "no") {
     rowNotes.clear();
     shell.core.invoke("a_key_is_taken_away", { row: said.row });
@@ -2020,7 +1986,6 @@ function whatTakingAwayCostsIsDrawn(said) {
   box.heading.textContent = said.heading || "";
   box.cancel.textContent = said.cancel || "";
   box.go.textContent = said.theControl || "";
-  box.go.className = said.managed === "yes" ? "btn danger" : "btn";
   box.outcome.replaceChildren();
   box.outcome.hidden = true;
   box.go.hidden = false;
@@ -2047,25 +2012,11 @@ function whatTakingAwayCostsIsDrawn(said) {
     const called = said[field("usedBy", at)];
     box.servers.appendChild(aServerNamed(badge, called));
   }
-  // **One sentence since 2026-11-06** (the last words read before the release):
-  // *Only Smoozy's servers are listed.* went, and the list says it.
-  box.limit.hidden = !said.otherToolsAndComputers;
-  box.limitSecond.textContent = said.otherToolsAndComputers || "";
+  box.connections.hidden = !said.openConnectionsContinue;
+  box.connections.textContent = said.openConnectionsContinue || "";
   box.unread.textContent = said.couldNotCheckTheSavedServers || "";
   box.unread.hidden = !said.couldNotCheckTheSavedServers;
 
-  // **`Keys` W6: the confirmation names the file set by full path.**
-  const fileCount = Number(said.fileCount || 0);
-  box.filesLead.textContent = said.theseFilesAreDeleted || "";
-  box.filesLead.hidden = !fileCount;
-  box.files.replaceChildren();
-  box.files.hidden = !fileCount;
-  for (let at = 0; at < fileCount; at += 1) {
-    const named = document.createElement("span");
-    named.className = "ky-file";
-    theKeyPathIsDrawnInto(named, said, field("file", at));
-    box.files.appendChild(named);
-  }
   theBoxIsOpened(box);
 }
 

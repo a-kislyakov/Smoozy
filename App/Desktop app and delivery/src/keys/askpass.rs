@@ -55,7 +55,7 @@ pub const CHANNEL_VARIABLE: &str = "SMOOZY_ASKPASS_CHANNEL";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TheRoute {
     /// Smoozy's own temporary area — swept at application start (`Desktop app
-    /// and delivery` L3a), never a directory any module scans for keys
+    /// and delivery` L3a), separate from the key location
     /// (`Security and licence` §7).
     pub channel_area: PathBuf,
     /// The program `SSH_ASKPASS` names. **A path and never a secret**, set on
@@ -169,7 +169,7 @@ pub enum ToolRun {
 /// before this function returns.
 ///
 /// `the_route` carries Smoozy's own temporary area — swept at application start
-/// (`Desktop app and delivery` L3a), never a directory any module scans for keys (`Security and licence`
+/// (`Desktop app and delivery` L3a), separate from the key location (`Security and licence`
 /// §7) — and the program `SSH_ASKPASS` names.
 #[cfg(unix)]
 pub fn run_with_the_askpass_route(

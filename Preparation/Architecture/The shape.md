@@ -129,9 +129,9 @@ Connections: hosts every feature module; consumes State, identity and recovery, 
 
 #### 9. Keys
 
-Scope: key discovery, generation, validation, fingerprinting, passphrases, ownership, copy and deletion.
+Scope: explicit key selection, generation, validation, fingerprinting, passphrases, public key copy and removal from Smoozy.
 
-Connections: uses Security and licence and Desktop app and delivery; hands a validated key reference and transient passphrase access to Servers; reads server references from Servers before deletion.
+Connections: uses Security and licence and Desktop app and delivery; hands a validated key reference and transient passphrase access to Servers; reads server references from Servers before key removal.
 
 #### 10. Servers
 

@@ -1,7 +1,7 @@
 [package]
 license.workspace = true
 name = "smoozy-keys"
-description = "SSH keys on the user's own computer: discovery, generation, validation, fingerprinting, copying, deletion, and how a passphrase is kept and genuinely forgotten."
+description = "SSH key selection, generation, validation, fingerprinting, public key copying, removal from Smoozy without deleting files, and passphrase storage and erasure."
 version.workspace = true
 edition.workspace = true
 

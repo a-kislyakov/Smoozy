@@ -1,4 +1,4 @@
-//! **Keys, in its two readings** — the list in the rail, and the same list
+//! **Keys, in its two readings** — the list on All servers, and the same list
 //! opened from a server dialog to choose a key for one server. The page half is
 //! `web/keys.js`.
 //!
@@ -91,15 +91,16 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 
 use smoozy_keys::fingerprint::Fingerprint;
-use smoozy_keys::listing::{self};
+use smoozy_keys::listing;
 use smoozy_keys::naming;
-use smoozy_keys::ownership::{self, Ownership, SavedServer, UsedBy};
+use smoozy_keys::ownership::{self, SavedServer, UsedBy};
 use smoozy_keys::passphrase::{HowTheKeyIsNamed, ServerContext, TheAsk};
 use smoozy_keys::pointing::{DialogContext, Offered, Refused};
 use smoozy_keys::removal::{Copy, WhyNot};
 use smoozy_keys::rows::KeyRow;
 use smoozy_keys::types::{KeyType, OfferedSet};
 use smoozy_keys::usable::{self, Readings, Unusable, Verdict, WhyItWouldNotRead};
+use smoozy_security_and_licence::erasure::Erasure;
 use smoozy_security_and_licence::plaintext::Origin;
 use smoozy_security_and_licence::secret_store::SecretStore;
 use smoozy_state::identities::{Identity, IdentityKind};
@@ -123,8 +124,8 @@ pub const THE_KEYS_SCREEN: &str = "keys:the-screen";
 /// **One key's verdict, arriving behind the list** — `Keys` U10a.
 pub const A_KEYS_VERDICT: &str = "keys:a-verdict";
 
-/// **The list includes the discovery pass.** `Servers` P16c can now finish
-/// revealing a key even when the requested fingerprint is absent.
+/// The saved list is complete, even when empty. `Servers` P16c can finish
+/// revealing a key before the individual checks return.
 pub const THE_KEY_LIST_IS_READY: &str = "keys:the-list-is-ready";
 
 /// **The answer to the act the user just took.**
@@ -162,6 +163,8 @@ const THE_LONGEST_A_PASSPHRASE_MAY_BE: usize = 8 * 1024;
 // ── The head and the foot — the drawing's `.svhead` and `.svfoot` ──────────
 
 const SSH_KEYS: &str = "SSH keys";
+/// Design/Keys § Choosing keys, including the empty section on All servers.
+const KEY_SCOPE: &str = "Only keys you create or add here are available to Smoozy.";
 /// The empty picker's line, centred over its two buttons.
 const NO_SSH_KEYS_YET: &str = "No SSH keys yet";
 /// **The empty SSH keys section** (`Design/Keys § The SSH keys section,
@@ -237,19 +240,9 @@ const AND: &str = "and";
 const A_PASSPHRASE_IS_REMEMBERED: &str = "Passphrase saved";
 const CLEAR_IT: &str = "Clear";
 const COPY_PUBLIC_KEY: &str = "Copy public key";
-/// **`Design/Keys § The two kinds`**: *"A key Smoozy manages offers Delete. A
-/// key it only references offers Remove."*
-const DELETE: &str = "Delete";
-const REMOVE: &str = "Remove";
-/// **What each says on hover** — `Design/Keys § The two kinds`, word for word;
-/// Creator-stated 2026-10-08, sixth notes, note 7. The page puts each on its
-/// own button as the hover line and holds no copy. **Each says why, too:
-/// where the key sits** — the Creator's eighth notes, note 1, changed
-/// 2026-10-12. They read *Deletes the key files from your computer.* and
-/// *Removes the key from Smoozy. Its files stay where they are.*
-const DELETE_SAYS_ON_HOVER: &str = "Deletes the key files from your .ssh folder.";
-const REMOVE_SAYS_ON_HOVER: &str =
-    "Removes the key from Smoozy. Its files are not deleted.";
+/// Design/Keys § Taking a key away. The same action applies to every path.
+const REMOVE: &str = "Remove from Smoozy";
+const REMOVE_SAYS_ON_HOVER: &str = "The key files stay on your computer.";
 const USE_THIS_KEY: &str = "Use this key";
 
 /// **The label the underway mark holds the width with** — `Design/Keys § While
@@ -446,26 +439,12 @@ const A_DIFFERENT_KEYS_PUBLIC_HALF: &str =
 
 // ── Taking a key away — `Design/Keys § Taking a key away` ──────────────────
 
-const DELETE_THIS_KEY: &str = "Delete this key?";
-const REMOVE_THIS_KEY: &str = "Remove this key?";
-/// The drawing's two sentences, one per count. **Two strings and never one with
-/// a number joined in** (X7).
-const ONE_SERVER_CONNECTS_WITH_IT: &str =
-    "One server uses it and will need a new key.";
-const SERVERS_CONNECT_WITH_IT: &str =
-    "These servers use it and will each need a new key.";
-/// **The one sentence after the servers**: *Only Smoozy's servers are listed.*
-/// went 2026-11-06 (the last words read before the release), since the list says it.
-const OTHER_TOOLS_AND_COMPUTERS: &str = "Other apps and computers may also use this key.";
-/// **`Keys` W6: the confirmation names the file set by full path.** The drawing
-/// names the folder instead; the clause wins under Rule 10, and the paths travel
-/// as values.
-const THESE_FILES_ARE_DELETED: &str = "These files are deleted:";
-/// **What a delete, a remove or a clear came to, where it did not all go** —
-/// `Keys` W9. Step 10a round 1's call, fix-here item 18; Design's owed words.
-/// The path travels beside the first as a value (X7).
-const THIS_FILE_WAS_NOT_DELETED: &str = "This file was not deleted:";
-const THE_KEY_WAS_NOT_DELETED: &str = "The key was not deleted.";
+const CONFIRM_REMOVE: &str = "Remove";
+const REMOVE_THIS_KEY: &str = "Remove this key from Smoozy?";
+const ONE_SERVER_CONNECTS_WITH_IT: &str = "This server will need a key to reconnect.";
+const SERVERS_CONNECT_WITH_IT: &str = "These servers will need a key to reconnect.";
+const OPEN_CONNECTIONS_CONTINUE: &str = "Open connections will stay open.";
+const THE_KEY_WAS_NOT_REMOVED: &str = "Could not remove the key from Smoozy.";
 const THE_PASSPHRASE_WAS_NOT_CLEARED: &str = "The saved passphrase was not cleared.";
 /// **`Keys` W12's third state, and it never reads as good news.**
 const COULD_NOT_CHECK_THE_SAVED_SERVERS: &str = "Could not check which servers use this key.";
@@ -524,9 +503,6 @@ pub struct ARow {
     pub the_saved_servers_could_not_be_read: bool,
     /// **`Keys` U9's marker, read from the row and never from the store.**
     pub a_passphrase_is_remembered: bool,
-    /// **`Keys` W2's derivation, computed at the draw and stored nowhere.**
-    /// *Delete* where it is managed, *Remove* where it is borrowed.
-    pub managed: bool,
 }
 
 /// One saved server on a row's *Used by* line.
@@ -622,21 +598,11 @@ pub enum TheAnswer {
         name: String,
         the_other_fingerprint: Option<String>,
     },
-    /// **`Keys` W11 and `Keys` W12, read at the act's own moment.** Mockup state
-    /// `keys-rm`, and the delete box beside it.
+    /// `Keys` W11 and `Keys` W12, read when the user asks to remove the key.
     WhatTakingThisKeyAwayCosts {
         row: String,
-        managed: bool,
-        /// **`Design/Keys § Taking a key away`: Delete asks; Remove does not.**
-        /// A remove destroys nothing, so it has no confirmation of its own
-        /// (`Keys` W10) — **except where a server relies on the key**, where it
-        /// still shows the warning, and where the saved servers could not be
-        /// read, where `Keys` W12 forbids the silence reading as good news.
-        it_asks: bool,
         used_by: Vec<AServerUsingIt>,
         the_saved_servers_could_not_be_read: bool,
-        /// **`Keys` W6's file set at this moment, by full path.**
-        the_files: Vec<PathBuf>,
     },
     /// **`Keys` W7 and `Keys` W7a.**
     ThePublicHalfIsCopied {
@@ -644,17 +610,9 @@ pub enum TheAnswer {
         the_comparison_ran: bool,
     },
     TheCopyIsUnavailable(WhyNot),
-    /// **What a delete or a remove came to** — `Keys` W9, said rather than
-    /// thrown away (step 10a round 1, fix-here item 18). Nothing to say is a
-    /// box that closes.
-    TakingAwayEnded {
-        row: String,
-        the_key_was_not_deleted: bool,
-        /// Each companion a failed unit left behind, by full path.
-        left_behind: Vec<PathBuf>,
-        the_passphrase_was_not_cleared: bool,
-    },
-    /// **`Keys` S3 item 4's erase did not confirm**, said on the row.
+    /// `Keys` W10. A removal failure and an outstanding erase are distinct.
+    TakingAwayEnded { row: String, erasure: Erasure },
+    /// **`Keys` S3 item 3's erase did not confirm**, said on the row.
     ThePassphraseWasNotCleared { row: String },
     /// The act ran and the list has moved. Nothing is said; the screen is
     /// posted again behind it.
@@ -704,7 +662,7 @@ pub fn the_screen_from(
     the_tools_are_missing: bool,
     mode: TheMode,
 ) -> TheKeysScreen {
-    // **`Keys` U1 set 1**, in `Design/Keys § The list's order`'s order: by name.
+    // **`Keys` U1 and `Keys` U1a**, in `Design/Keys § The list's order`'s order: by name.
     // **A row with no name sorts by its path**, which is the only other thing it
     // has, and two rows sharing a name end up side by side, which is the whole
     // reason the order is stated.
@@ -731,12 +689,6 @@ pub fn the_screen_from(
                 used_by: the_servers_using_it(&used, servers),
                 the_saved_servers_could_not_be_read: used == UsedBy::CouldNotCheck,
                 a_passphrase_is_remembered: usable::a_passphrase_is_available_without_asking(row),
-                // **`Keys` W2's derivation at the draw**, and the act re-derives
-                // at its own moment. Where the home directory will not read
-                // there is no usual key location to compare against, and a key
-                // is **borrowed** — the safe direction of the two, since
-                // *Remove* destroys nothing.
-                managed: the_kind_of(row) == Ownership::Managed,
             }
         })
         .collect();
@@ -754,17 +706,6 @@ fn the_sort_key(row: &KeyRow) -> String {
     match &row.name {
         Some(name) => name.as_str().to_string(),
         None => row.path.display().to_string(),
-    }
-}
-
-/// **`Keys` W2, re-derived wherever it is needed and stored nowhere.**
-fn the_kind_of(row: &KeyRow) -> Ownership {
-    match locations::resolve(Location::UserHome) {
-        Ok(home) => smoozy_keys::ownership::ownership(&row.path, &home, &acts::Canonical),
-        // **The safe direction.** Row 251's unrecoverable branch is deleting a
-        // file Smoozy promised only to borrow, so a location that cannot be
-        // resolved leaves every key borrowed and every control *Remove*.
-        Err(_) => Ownership::Borrowed,
     }
 }
 
@@ -859,9 +800,9 @@ pub fn the_keys_screen<R: Runtime>(
     };
     let readings = OnThisComputer::over(area);
     let tools_missing = !readings.there_is_a_generator();
-    if let Some(rows) = the_key_list_is_posted(&app, &mode, &ask, tools_missing, None) {
+    if let Some(rows) = the_key_list_is_posted(&app, &mode, &ask, tools_missing) {
         std::thread::spawn(move || {
-            the_readings_are_taken(&app, rows, &mode, &ask, tools_missing, &readings);
+            the_readings_are_taken(&app, rows, &ask, &readings);
         });
     }
 }
@@ -881,14 +822,13 @@ fn the_mode_asked_for(picking: bool, picking_for: Option<String>) -> TheMode {
     }
 }
 
-/// Post the list before the verdicts, including any redraw caused by discovery
-/// during this same request. The page discards answers to older requests.
+/// `Keys` U10a and `Keys` U10b. Post the saved rows once for this request, then
+/// check exactly those rows. The page discards answers to older requests.
 fn the_key_list_is_posted<R: Runtime>(
     app: &AppHandle<R>,
     mode: &TheMode,
     ask: &str,
     tools_missing: bool,
-    previous_rows: Option<&[KeyRow]>,
 ) -> Option<Vec<KeyRow>> {
     let queue = app.try_state::<std::sync::Arc<TheOneQueue>>()?;
     let started = app.try_state::<Mutex<Started>>()?;
@@ -903,9 +843,6 @@ fn the_key_list_is_posted<R: Runtime>(
     let connection = record.connection();
 
     let rows = key_rows::all(connection).unwrap_or_default();
-    if previous_rows == Some(rows.as_slice()) {
-        return Some(rows);
-    }
     // **One read of the server rows for the whole list** (`Keys` W11a). A read
     // that will not answer is `Keys` W12's third state and is carried as itself.
     let servers = the_saved_servers(connection);
@@ -920,34 +857,18 @@ fn the_key_list_is_posted<R: Runtime>(
 
 /// **`Keys` U10a's readings, off the drawing thread, one key at a time.**
 ///
-/// **The discovery pass runs first and its rows arrive behind set 1's** — `Keys` U1 set
-/// 2's membership is itself a reading (a directory enumeration plus `Keys` U2's header
-/// read on every regular file), so the list cannot be drawn with it already in.
-///
 /// **Each key's answer reaches the interface as its own event**, so a slow key
 /// holds up no other row.
 fn the_readings_are_taken<R: Runtime>(
     app: &AppHandle<R>,
     rows: Vec<KeyRow>,
-    mode: &TheMode,
     ask: &str,
-    tools_missing: bool,
     readings: &OnThisComputer,
 ) {
     let Some(queue) = app.try_state::<std::sync::Arc<TheOneQueue>>() else {
         return;
     };
     let queue = queue.inner().clone();
-    // **`Keys` U1 set 2: every regular file in the usual key location that passes the
-    // container test and has no row.** A discovered file takes a row at first
-    // sight, and `Keys` U1a refuses a second row for a fingerprint a current row
-    // already holds.
-    the_discovery_pass(app, readings);
-    // A concurrent read may have added a key that this discovery skipped.
-    // Compare against the current record before issuing verdicts for the list.
-    let Some(rows) = the_key_list_is_posted(app, mode, ask, tools_missing, Some(&rows)) else {
-        return;
-    };
     let _ = queue.read_then_post::<(), std::convert::Infallible>(
         || Ok(()),
         |()| Event::about(About::TheRun, THE_KEY_LIST_IS_READY)
@@ -968,97 +889,6 @@ fn the_readings_are_taken<R: Runtime>(
             |says| the_verdict_says(says).saying("ask", Said::Value(Verbatim::new(ask))),
         );
     }
-}
-
-/// **`Keys` U1 set 2 and `Keys` U1a, performed.**
-pub(crate) fn the_discovery_pass<R: Runtime>(app: &AppHandle<R>, readings: &OnThisComputer) -> Vec<KeyRow> {
-    let Ok(home) = locations::resolve(Location::UserHome) else {
-        return Vec::new();
-    };
-    let location = smoozy_keys::locations::usual_key_location(&home);
-    let Ok(found) = std::fs::read_dir(&location) else {
-        return Vec::new();
-    };
-
-    let mut candidates = Vec::new();
-    for entry in found.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        // **`Keys` U2's container test is the discriminator, and the fingerprint read
-        // is never one** — `ssh-keygen -l -f` fingerprints `known_hosts` at
-        // exit 0.
-        let passes = readings
-            .opening_bytes(&path)
-            .and_then(|bytes| smoozy_keys::container::read(&bytes))
-            .is_some();
-        let read = passes
-            .then(|| usable::read_the_fingerprint(&path, readings))
-            .and_then(|read| match read {
-                usable::FingerprintRead::Answered(said) => Some(said),
-                _ => None,
-            });
-        candidates.push(listing::Candidate {
-            path,
-            passes_the_container_test: passes,
-            fingerprint: read.as_ref().map(|said| said.reading.clone()),
-            name: read.and_then(|said| said.name),
-        });
-    }
-
-    let Some(started) = app.try_state::<Mutex<Started>>() else {
-        return Vec::new();
-    };
-    let Ok(started) = started.lock() else {
-        return Vec::new();
-    };
-    let Some(record) = started.record.as_ref() else {
-        return Vec::new();
-    };
-    the_discoveries_are_written(record.connection(), &candidates)
-}
-
-/// **The discovery pass's writes, against the rows as they stand under the
-/// record's lock** — `Keys` U1a.
-///
-/// **The rows are read again here and never taken from the draw.** Every draw
-/// of the screen starts a pass of its own, and two draws close together — the
-/// screen and its own repost — each found no row in the rows read before the
-/// scan and each wrote one, so the list showed one key twice (the live pass on
-/// Vast, 2026-10-19). Read under the lock, the second pass sees the first
-/// pass's row and writes nothing.
-fn the_discoveries_are_written(
-    connection: &rusqlite::Connection,
-    candidates: &[listing::Candidate],
-) -> Vec<KeyRow> {
-    // **A read that does not answer writes nothing**: with no rows to compare
-    // against, every key in the location would look new.
-    let Ok(rows) = key_rows::all(connection) else {
-        return Vec::new();
-    };
-    let discovered = listing::discoveries(candidates, &rows);
-    let mut written = Vec::new();
-    for one in discovered {
-        let Ok(identifier) = Identity::issue(IdentityKind::LocalKey) else {
-            continue;
-        };
-        let default_now = the_default_name_now();
-        let was_default = naming::was_default_at_entry(one.name.as_ref(), &default_now);
-        let Some(row) = KeyRow::entering(
-            identifier,
-            one.path.clone(),
-            one.fingerprint.clone(),
-            one.name.clone(),
-            was_default,
-        ) else {
-            continue;
-        };
-        if key_rows::add(connection, &row).is_ok() {
-            written.push(row);
-        }
-    }
-    written
 }
 
 /// **`Keys` R1 and `Keys` U7a's first rule, at the check that took the readings.**
@@ -1267,7 +1097,13 @@ enum WhichOffer {
     AReplacement,
 }
 
-/// **The point, in its three forms** — `Design/Keys`'s *Choose a key…* on the
+/// `Keys` L4. Leave the system picker's default alone if the folder is absent.
+fn the_key_picker_starts_at(home: &Path) -> Option<PathBuf> {
+    let folder = smoozy_keys::locations::usual_key_location(home);
+    folder.is_dir().then_some(folder)
+}
+
+/// **The point, in its three forms** — `Design/Keys`'s *Add existing key…* on the
 /// head, and the two ways out on an unusable row.
 ///
 /// **The picker is the one door** (`Desktop app and delivery` K11), and whatever
@@ -1314,8 +1150,8 @@ fn the_point_is_taken<R: Runtime>(
             what: crate::picker::WhatMayBeChosen::Files,
             how_many: crate::picker::HowMany::One,
             starting_at: locations::resolve(Location::UserHome)
-                .map(|home| smoozy_keys::locations::usual_key_location(&home))
-                .ok(),
+                .ok()
+                .and_then(|home| the_key_picker_starts_at(&home)),
             // **X5: the system file picker's own chrome passes the point too.**
             title: Prose::new(CHOOSE_A_KEY),
             the_value_after_the_title: None,
@@ -1516,134 +1352,54 @@ pub fn what_taking_a_key_away_costs<R: Runtime>(app: AppHandle<R>, row: String) 
     let taking = app.clone();
     std::thread::spawn(move || {
         let Some(key) = the_row_named(&taking, &row) else {
+            the_answer_is_posted(
+                &taking,
+                TheAnswer::TakingAwayEnded { row, erasure: Erasure::NothingDoneTheMarkWouldNotWrite },
+            );
             return;
         };
-        let (used, servers) = {
-            let Some(started) = taking.try_state::<Mutex<Started>>() else {
-                return;
-            };
-            let Ok(started) = started.lock() else {
-                return;
-            };
-            let Some(record) = started.record.as_ref() else {
-                return;
-            };
-            let servers = the_saved_servers(record.connection());
-            let plain: Option<Vec<SavedServer>> = servers
-                .as_ref()
-                .map(|held| held.iter().map(|(server, _, _)| server.clone()).collect());
-            (ownership::used_by(&key, plain.as_deref()), servers)
-        };
-        let managed = the_kind_of(&key) == Ownership::Managed;
-        // **`Keys` W6: the file set at the moment of the act, by full path.**
-        // Nothing wider and nothing narrower.
-        let the_files = if managed {
-            acts::the_file_set_now(&key.path)
-                .named_by_the_confirmation()
-                .into_iter()
-                .map(|path| path.to_path_buf())
-                .collect()
-        } else {
-            Vec::new()
-        };
-        the_answer_is_posted(
-            &taking,
-            TheAnswer::WhatTakingThisKeyAwayCosts {
-                row: key.identifier.as_text(),
-                managed,
-                it_asks: managed
-                    || !matches!(used, UsedBy::NoSavedServer),
-                used_by: the_servers_using_it(&used, servers.as_deref()),
-                the_saved_servers_could_not_be_read: used == UsedBy::CouldNotCheck,
-                the_files,
-            },
-        );
+        let servers = taking.try_state::<Mutex<Started>>().and_then(|started| {
+            let started = started.lock().ok()?;
+            the_saved_servers(started.record.as_ref()?.connection())
+        });
+        the_answer_is_posted(&taking, the_removal_warning(&key, servers.as_deref()));
     });
 }
 
-/// **The act — `Keys` W8's delete, or `Keys` W10's remove from Smoozy.**
-///
-/// **W2 re-derives ownership at the act's own moment** rather than trusting the
-/// control that called it, which is why the page names no kind here.
+fn the_removal_warning(
+    key: &KeyRow,
+    servers: Option<&[(SavedServer, Option<&'static str>, String)]>,
+) -> TheAnswer {
+    let plain: Option<Vec<SavedServer>> =
+        servers.map(|held| held.iter().map(|(server, _, _)| server.clone()).collect());
+    let used = ownership::used_by(key, plain.as_deref());
+    TheAnswer::WhatTakingThisKeyAwayCosts {
+        row: key.identifier.as_text(),
+        used_by: the_servers_using_it(&used, servers),
+        the_saved_servers_could_not_be_read: used == UsedBy::CouldNotCheck,
+    }
+}
+
+/// `Keys` W10. Forget the row and its saved passphrase wherever the key lives.
 #[tauri::command]
 pub fn a_key_is_taken_away<R: Runtime>(app: AppHandle<R>, row: String) {
-    let taking = app.clone();
     std::thread::spawn(move || {
-        let Some(key) = the_row_named(&taking, &row) else {
-            return;
+        let erasure = match (the_row_named(&app, &row), app.try_state::<Mutex<Started>>()) {
+            (Some(key), Some(started)) => {
+                let record = crate::keys::TheRunsRecord {
+                    started: started.inner(),
+                };
+                let store = the_store_for_this_system();
+                acts::remove_from_smoozy(&key, &record, the_store(&store), THE_STORE_DEADLINE)
+            }
+            _ => Erasure::NothingDoneTheMarkWouldNotWrite,
         };
-        {
-            let Some(started) = taking.try_state::<Mutex<Started>>() else {
-                return;
-            };
-            // **The record is lent for each read and each write** (L4): the
-            // delete's file work is not a reason to hold the spine.
-            let record = crate::keys::TheRunsRecord {
-                started: started.inner(),
-            };
-            let store = the_store_for_this_system();
-
-            let held_a_passphrase = key.passphrase.is_some();
-            // **`Keys` W9: the outcome names what was left behind, and it is
-            // said** — step 10a round 1, fix-here item 18. It used to be
-            // thrown away.
-            let ended = match the_kind_of(&key) {
-                Ownership::Managed => {
-                    let Ok(home) = locations::resolve(Location::UserHome) else {
-                        return;
-                    };
-                    // The file set at this moment, which is the one the act
-                    // takes, so a companion left behind is named by its path.
-                    let set = acts::the_file_set_now(&key.path);
-                    match acts::delete_a_managed_key(
-                        &key,
-                        &home,
-                        &record,
-                        the_store(&store),
-                        THE_STORE_DEADLINE,
-                    ) {
-                        Ok(deleted) => {
-                            let gone = deleted.the_key_is_gone();
-                            TheAnswer::TakingAwayEnded {
-                                row: key.identifier.as_text(),
-                                the_key_was_not_deleted: !gone,
-                                left_behind: deleted
-                                    .left_behind(&set)
-                                    .into_iter()
-                                    .map(Path::to_path_buf)
-                                    .collect(),
-                                the_passphrase_was_not_cleared: gone
-                                    && held_a_passphrase
-                                    && deleted.erasure != Some(smoozy_security_and_licence::erasure::Erasure::Done),
-                            }
-                        }
-                        Err(_) => TheAnswer::TakingAwayEnded {
-                            row: key.identifier.as_text(),
-                            the_key_was_not_deleted: true,
-                            left_behind: Vec::new(),
-                            the_passphrase_was_not_cleared: false,
-                        },
-                    }
-                }
-                Ownership::Borrowed => {
-                    let erasure =
-                        acts::remove_from_smoozy(&key, &record, the_store(&store), THE_STORE_DEADLINE);
-                    TheAnswer::TakingAwayEnded {
-                        row: key.identifier.as_text(),
-                        the_key_was_not_deleted: false,
-                        left_behind: Vec::new(),
-                        the_passphrase_was_not_cleared: held_a_passphrase
-                            && erasure != smoozy_security_and_licence::erasure::Erasure::Done,
-                    }
-                }
-            };
-            the_answer_is_posted(&taking, ended);
-        }
-        the_screen_is_posted_again(&taking);
+        the_answer_is_posted(&app, TheAnswer::TakingAwayEnded { row, erasure });
+        the_screen_is_posted_again(&app);
     });
 }
 
-/// **`Keys` S3 item 4: the user clearing a remembered passphrase.**
+/// **`Keys` S3 item 3: the user clearing a remembered passphrase.**
 ///
 /// **The row stays**, which is the whole of the difference from a remove.
 #[tauri::command]
@@ -1672,7 +1428,7 @@ pub fn a_remembered_passphrase_is_cleared<R: Runtime>(app: AppHandle<R>, row: St
             );
             // **Said where it failed, on the row** — step 10a round 1,
             // fix-here item 18.
-            if erasure != smoozy_security_and_licence::erasure::Erasure::Done {
+            if erasure != Erasure::Done {
                 the_answer_is_posted(
                     &taking,
                     TheAnswer::ThePassphraseWasNotCleared {
@@ -1875,9 +1631,7 @@ pub fn the_screen_says(says: &TheKeysScreen) -> Event {
         )
         .saying("clearIt", Said::Prose(Prose::new(CLEAR_IT)))
         .saying("copyPublicKey", Said::Prose(Prose::new(COPY_PUBLIC_KEY)))
-        .saying("delete", Said::Prose(Prose::new(DELETE)))
         .saying("remove", Said::Prose(Prose::new(REMOVE)))
-        .saying("deleteOnHover", Said::Prose(Prose::new(DELETE_SAYS_ON_HOVER)))
         .saying("removeOnHover", Said::Prose(Prose::new(REMOVE_SAYS_ON_HOVER)))
         .saying("useThisKey", Said::Prose(Prose::new(USE_THIS_KEY)))
         .saying("checking", Said::Prose(Prose::new(CHECKING)))
@@ -1904,10 +1658,9 @@ pub fn the_screen_says(says: &TheKeysScreen) -> Event {
 
     match &says.mode {
         TheMode::Housekeeping => {
-            event = event.saying(
-                "whatGoesToAProvider",
-                Said::Prose(Prose::new(WHAT_GOES_TO_A_PROVIDER)),
-            );
+            event = event
+                .saying("keyScope", Said::Prose(Prose::new(KEY_SCOPE)))
+                .saying("whatGoesToAProvider", Said::Prose(Prose::new(WHAT_GOES_TO_A_PROVIDER)));
         }
         TheMode::Picking { naming } => {
             event = event
@@ -1951,11 +1704,7 @@ fn the_row_says(mut event: Event, at: usize, row: &ARow) -> Event {
         ),
         the_name("row", at, "Path"),
         &row.path,
-    )
-        .saying(
-            the_name("row", at, "Kind"),
-            Said::Value(Verbatim::new(if row.managed { "managed" } else { "borrowed" })),
-        );
+    );
     if let Some(name) = &row.name {
         event = event.saying(
             the_name("row", at, "Name"),
@@ -2241,35 +1990,16 @@ pub fn the_answer_says(says: &TheAnswer) -> Event {
         }
         TheAnswer::WhatTakingThisKeyAwayCosts {
             row,
-            managed,
-            it_asks,
             used_by,
             the_saved_servers_could_not_be_read,
-            the_files,
         } => {
-            let mut event = the_reveal_words(event)
+            let it_asks = *the_saved_servers_could_not_be_read || !used_by.is_empty();
+            let mut event = event
                 .saying("answer", Said::Value(Verbatim::new("taking-a-key-away")))
                 .saying("row", Said::Value(Verbatim::new(row.clone())))
-                .saying(
-                    "heading",
-                    Said::Prose(Prose::new(if *managed {
-                        DELETE_THIS_KEY
-                    } else {
-                        REMOVE_THIS_KEY
-                    })),
-                )
-                .saying(
-                    "theControl",
-                    Said::Prose(Prose::new(if *managed { DELETE } else { REMOVE })),
-                )
-                .saying(
-                    "managed",
-                    Said::Value(Verbatim::new(if *managed { "yes" } else { "no" })),
-                )
-                .saying(
-                    "itAsks",
-                    Said::Value(Verbatim::new(if *it_asks { "yes" } else { "no" })),
-                )
+                .saying("heading", Said::Prose(Prose::new(REMOVE_THIS_KEY)))
+                .saying("theControl", Said::Prose(Prose::new(CONFIRM_REMOVE)))
+                .saying("itAsks", Said::Value(Verbatim::new(if it_asks { "yes" } else { "no" })))
                 .saying("cancel", Said::Prose(Prose::new(CANCEL)))
                 .saying(
                     "usedByCount",
@@ -2298,8 +2028,8 @@ pub fn the_answer_says(says: &TheAnswer) -> Event {
                         })),
                     )
                     .saying(
-                        "otherToolsAndComputers",
-                        Said::Prose(Prose::new(OTHER_TOOLS_AND_COMPUTERS)),
+                        "openConnectionsContinue",
+                        Said::Prose(Prose::new(OPEN_CONNECTIONS_CONTINUE)),
                     );
             }
             if *the_saved_servers_could_not_be_read {
@@ -2307,19 +2037,6 @@ pub fn the_answer_says(says: &TheAnswer) -> Event {
                     "couldNotCheckTheSavedServers",
                     Said::Prose(Prose::new(COULD_NOT_CHECK_THE_SAVED_SERVERS)),
                 );
-            }
-            event = event.saying(
-                "fileCount",
-                Said::Value(Verbatim::new(the_files.len().to_string())),
-            );
-            if !the_files.is_empty() {
-                event = event.saying(
-                    "theseFilesAreDeleted",
-                    Said::Prose(Prose::new(THESE_FILES_ARE_DELETED)),
-                );
-            }
-            for (which, path) in the_files.iter().enumerate() {
-                event = the_path_is_said(event, the_name("file", which, ""), path);
             }
             event
         }
@@ -2351,42 +2068,22 @@ pub fn the_answer_says(says: &TheAnswer) -> Event {
                 )
             }
         }
-        TheAnswer::TakingAwayEnded {
-            row,
-            the_key_was_not_deleted,
-            left_behind,
-            the_passphrase_was_not_cleared,
-        } => {
-            let mut event = the_reveal_words(event)
+        TheAnswer::TakingAwayEnded { row, erasure } => {
+            let event = event
                 .saying("answer", Said::Value(Verbatim::new("taken-away")))
                 .saying("row", Said::Value(Verbatim::new(row.clone())))
-                .saying("done", Said::Prose(Prose::new(DONE)))
-                .saying(
-                    "leftBehindCount",
-                    Said::Value(Verbatim::new(left_behind.len().to_string())),
-                );
-            if *the_key_was_not_deleted {
-                event = event.saying(
-                    "theKeyWasNotDeleted",
-                    Said::Prose(Prose::new(THE_KEY_WAS_NOT_DELETED)),
-                );
-            }
-            if !left_behind.is_empty() {
-                event = event.saying(
-                    "thisFileWasNotDeleted",
-                    Said::Prose(Prose::new(THIS_FILE_WAS_NOT_DELETED)),
-                );
-            }
-            for (which, path) in left_behind.iter().enumerate() {
-                event = the_path_is_said(event, the_name("leftBehind", which, ""), path);
-            }
-            if *the_passphrase_was_not_cleared {
-                event = event.saying(
+                .saying("done", Said::Prose(Prose::new(DONE)));
+            match erasure {
+                Erasure::Done => event,
+                Erasure::NothingDoneTheMarkWouldNotWrite => event.saying(
+                    "theKeyWasNotRemoved",
+                    Said::Prose(Prose::new(THE_KEY_WAS_NOT_REMOVED)),
+                ),
+                Erasure::ReferenceGoneAndOwedToTheSweep(_) => event.saying(
                     "thePassphraseWasNotCleared",
                     Said::Prose(Prose::new(THE_PASSPHRASE_WAS_NOT_CLEARED)),
-                );
+                ),
             }
-            event
         }
         TheAnswer::ThePassphraseWasNotCleared { row } => event
             .saying("answer", Said::Value(Verbatim::new("not-cleared")))
@@ -2806,7 +2503,7 @@ fn the_row_named<R: Runtime>(app: &AppHandle<R>, row: &str) -> Option<KeyRow> {
 /// **A saved server whose fingerprint will not read is the third state too**,
 /// never a server left out (step 10a round 1, fix-here item 14): `Keys` W11
 /// matches on the fingerprint, so a server whose fingerprint is not one could
-/// be using any key, and leaving it out would let a delete warn about nothing.
+/// be using any key, and leaving it out could skip the removal warning.
 fn the_saved_servers(
     connection: &rusqlite::Connection,
 ) -> Option<Vec<(SavedServer, Option<&'static str>, String)>> {
@@ -3083,7 +2780,6 @@ mod tests {
                 ],
                 the_saved_servers_could_not_be_read: true,
                 a_passphrase_is_remembered: true,
-                managed: true,
             }],
         };
         for mode in [
@@ -3519,23 +3215,17 @@ console.log(JSON.stringify({
             },
             TheAnswer::WhatTakingThisKeyAwayCosts {
                 row: "a".into(),
-                managed: true,
-                it_asks: true,
                 used_by: vec![AServerUsingIt {
                     called: "one".into(),
                     badge: Some("b1"),
                     server: None,
                 }],
-                the_saved_servers_could_not_be_read: true,
-                the_files: vec![PathBuf::from("/a"), PathBuf::from("/a.pub")],
+                the_saved_servers_could_not_be_read: false,
             },
             TheAnswer::WhatTakingThisKeyAwayCosts {
                 row: "a".into(),
-                managed: false,
-                it_asks: false,
                 used_by: Vec::new(),
-                the_saved_servers_could_not_be_read: false,
-                the_files: Vec::new(),
+                the_saved_servers_could_not_be_read: true,
             },
             TheAnswer::ThePublicHalfIsCopied {
                 contents: "ssh-ed25519 AAAA".into(),
@@ -3549,16 +3239,15 @@ console.log(JSON.stringify({
             TheAnswer::TheCopyIsUnavailable(WhyNot::ItIsADifferentKeysPublicHalf),
             TheAnswer::TakingAwayEnded {
                 row: "a".into(),
-                the_key_was_not_deleted: true,
-                left_behind: vec![PathBuf::from("/a.pub")],
-                the_passphrase_was_not_cleared: true,
+                erasure: Erasure::NothingDoneTheMarkWouldNotWrite,
             },
             TheAnswer::TakingAwayEnded {
                 row: "a".into(),
-                the_key_was_not_deleted: false,
-                left_behind: Vec::new(),
-                the_passphrase_was_not_cleared: false,
+                erasure: Erasure::ReferenceGoneAndOwedToTheSweep(
+                    smoozy_security_and_licence::secret_store::StoreFailure::StoreUnavailable,
+                ),
             },
+            TheAnswer::TakingAwayEnded { row: "a".into(), erasure: Erasure::Done },
             TheAnswer::ThePassphraseWasNotCleared { row: "a".into() },
         ]
     }
@@ -3595,20 +3284,16 @@ console.log(JSON.stringify({
                 }],
                 the_saved_servers_could_not_be_read: false,
                 a_passphrase_is_remembered: true,
-                managed: true,
             }],
         });
         let taking = TheAnswer::WhatTakingThisKeyAwayCosts {
             row: "a".into(),
-            managed: true,
-            it_asks: true,
             used_by: vec![AServerUsingIt {
                 called: "MARKSERVER".into(),
                 badge: None,
                 server: None,
             }],
             the_saved_servers_could_not_be_read: false,
-            the_files: vec![PathBuf::from("MARKPATH")],
         };
         let made = TheAnswer::AKeyWasMade {
             at: PathBuf::from("MARKPATH"),
@@ -3941,7 +3626,7 @@ console.log(JSON.stringify({
 
     /// **Fix-here item 14: a saved server whose fingerprint will not read makes
     /// the whole read *could not check*** — never a server left out of *Used
-    /// by*, which let a delete warn about nothing.
+    /// by*, which could skip the removal warning.
     #[test]
     fn a_server_whose_fingerprint_will_not_read_is_could_not_check() {
         let mut path = std::env::temp_dir();
@@ -3986,32 +3671,27 @@ console.log(JSON.stringify({
         assert!(!the_page_module().contains("said.choosingAKey} ${said.choosingAKeyFor"));
     }
 
-    /// **Sixth notes, note 7: Delete and Remove each say what they do on
-    /// hover.** The screen's answer carries both lines, in the plan's words —
-    /// **and, since the eighth notes, note 1, why**: where the key sits, in
-    /// the `.ssh` folder or outside it (`Design/Keys § The two kinds`).
     #[test]
-    fn the_screen_carries_what_delete_and_remove_say_on_hover() {
-        let event = the_screen_says(&TheKeysScreen {
-            mode: TheMode::Housekeeping,
-            the_tools_are_missing: false,
-            rows: Vec::new(),
-        });
-        let text = format!("{event:?}");
-        for (name, words) in [
-            ("deleteOnHover", "Deletes the key files from your .ssh folder."),
-            (
-                "removeOnHover",
-                "Removes the key from Smoozy. Its files are not deleted.",
-            ),
-        ] {
-            let said = format!("\"{name}\": {:?}", Said::Prose(Prose::new(words)));
-            assert!(text.contains(&said), "the screen does not carry {name}");
-            // **The plan's words and the drawing's**, so the line above is
-            // theirs and not this test's own.
-            assert!(DESIGN_KEYS.contains(&format!("*{words}*")), "the plan does not say {name}");
-            assert!(THE_DRAWING.contains(&format!("title=\"{words}\"")), "the drawing does not say {name}");
+    fn only_the_main_section_states_which_keys_are_available_even_when_empty() {
+        let row = a_row(Some("Studio"), "/home/a/.ssh/studio", Some("SHA256:one"));
+        for rows in [&[][..], std::slice::from_ref(&row)] {
+            let draw = |mode| the_screen_says(&the_screen_from(rows, Some(&[]), false, mode))
+                .as_the_page_reads_it();
+            let main = draw(TheMode::Housekeeping);
+            let picker = draw(TheMode::Picking { naming: None });
+            assert_eq!(main["keyScope"], Prose::new("Only keys you create or add here are available to Smoozy.").as_str());
+            assert!(picker.get("keyScope").is_none());
+            assert_eq!(main["remove"], Prose::new("Remove from Smoozy").as_str());
+            assert_eq!(main["removeOnHover"], Prose::new("The key files stay on your computer.").as_str());
+            for event in [main, picker] {
+                assert_eq!(event["rowCount"], rows.len().to_string());
+                for field in ["row0Kind", "delete", "deleteOnHover"] {
+                    assert!(event.get(field).is_none(), "{field}");
+                }
+            }
         }
+        assert!(DESIGN_KEYS.contains(KEY_SCOPE));
+        assert!(THE_DRAWING.contains(&format!("title=\"{REMOVE_SAYS_ON_HOVER}\"")));
     }
 
     /// **The new-key dialog's last lines say one thing each** (2026-11-16, the
@@ -4061,14 +3741,12 @@ console.log(JSON.stringify({
     const DESIGN_KEYS: &str = include_str!("../../../../Preparation/Design/Keys.md");
     const THE_DRAWING: &str = include_str!("../../../../Preparation/Design/Mockup/Smoozy.html");
 
-    /// **And the page draws each on its own button**: the managed row's
-    /// *Delete* says what Delete does, the referenced row's *Remove* what
-    /// Remove does. Run through Node like the harness above; skipped, and says
-    /// so, where no Node is installed.
+    /// `Design/Keys § Taking a key away`. Exercise both locations through the
+    /// same menu, including direct removal, confirmation and both failures.
     #[test]
-    fn delete_and_remove_each_say_what_they_do_on_hover() {
+    fn every_key_uses_the_same_removal_flow() {
         let folder = std::env::temp_dir().join(format!(
-            "smoozy-keys-hover-harness-{}",
+            "smoozy-keys-removal-harness-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&folder);
@@ -4079,7 +3757,7 @@ console.log(JSON.stringify({
             let text = if name == "harness.js" {
                 // The same stand-in document, and this test's own steps after it.
                 let (the_document, _) = text.split_once("let asks = 0;").expect("the harness's steps");
-                format!("{the_document}{THE_HOVER_STEPS}")
+                format!("{the_document}{THE_REMOVAL_STEPS}")
             } else {
                 text.to_string()
             };
@@ -4100,18 +3778,18 @@ console.log(JSON.stringify({
             "the page did not run: {}",
             String::from_utf8_lossy(&ran.stderr)
         );
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stdout).trim(),
-            r#"[["Delete","MARK-DELETE-HOVER"],["Remove","MARK-REMOVE-HOVER"]]"#
-        );
+        assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "ok");
     }
 
-    /// The hover test's steps: one managed row and one referenced row, and what
-    /// each row's going control reads and says on hover.
-    const THE_HOVER_STEPS: &str = r#"
+    const THE_REMOVAL_STEPS: &str = r#"
+import assert from "node:assert/strict";
+const asked = [];
+const removed = [];
 let ask;
 window.__TAURI__ = { core: { invoke(command, args) {
   if (command === "the_keys_screen") ask = args.ask;
+  if (command === "what_taking_a_key_away_costs") asked.push(args.row);
+  if (command === "a_key_is_taken_away") removed.push(args.row);
   return Promise.resolve(null);
 } } };
 const settle = () => new Promise((done) => setImmediate(done));
@@ -4120,16 +3798,56 @@ const keys = await import("./keys.js");
 const host = anElement("div");
 keys.mountSshKeysSection(host).itIsCurrentNow();
 await settle();
+const scope = () => findAll(host, (one) => one.classList.contains("ky-scope"))[0].textContent;
+tell("keys:the-screen", { ask, keyScope: "empty section", rowCount: "0" });
+assert.equal(scope(), "empty section");
 tell("keys:the-screen", {
-  ask, delete: "Delete", remove: "Remove",
-  deleteOnHover: "MARK-DELETE-HOVER", removeOnHover: "MARK-REMOVE-HOVER",
+  ask, keyScope: "saved keys", remove: "Remove from Smoozy", removeOnHover: "files stay",
   rowCount: "2",
-  row0Identity: "a", row0Name: "one", row0Path: "/a", row0Kind: "managed",
-  row1Identity: "b", row1Name: "two", row1Path: "/b", row1Kind: "borrowed",
+  row0Identity: "a", row0Name: "one", row0Path: "/home/a/.ssh/one",
+  row1Identity: "b", row1Name: "two", row1Path: "/elsewhere/two",
 });
-await settle();
+assert.equal(scope(), "saved keys");
 const goes = findAll(host, (one) => one.classList.contains("ky-go"));
-console.log(JSON.stringify(goes.map((one) => [one.textContent, one.title || ""])));
+assert.equal(goes.length, 2);
+for (const button of goes) {
+  assert.equal(button.textContent, "Remove from Smoozy");
+  assert.equal(button.title, "files stay");
+  assert.equal(button.parentNode.children.at(-2).tag, "hr");
+}
+const answer = (said) => tell("keys:an-answer", said);
+const box = () => findAll(host, (one) => one.classList.contains("modal") && !one.hidden)[0];
+const shown = (text) => findAll(box(), (one) => !one.hidden && one.textContent === text)[0];
+goes[0].click();
+assert.deepEqual(asked, ["a"]);
+assert.deepEqual(removed, []);
+answer({ answer: "taking-a-key-away", row: "a", itAsks: "no" });
+assert.deepEqual(removed, ["a"]);
+assert.equal(box(), undefined);
+answer({ answer: "taken-away", row: "a", theKeyWasNotRemoved: "record failure", done: "Done" });
+assert.ok(shown("record failure"));
+shown("Done").click();
+
+goes[1].click();
+assert.deepEqual(asked, ["a", "b"]);
+const warning = { answer: "taking-a-key-away", row: "b", itAsks: "yes", cancel: "Cancel", theControl: "Remove" };
+answer({ ...warning, couldNotCheckTheSavedServers: "check failed" });
+assert.ok(shown("check failed"));
+shown("Cancel").click();
+assert.deepEqual(removed, ["a"]);
+goes[1].click();
+answer({ ...warning, usedByCount: "1", usedBy0: "Studio", theyConnectWithIt: "needs a key",
+  openConnectionsContinue: "connections continue" });
+assert.ok(shown("needs a key"));
+assert.ok(shown("connections continue"));
+assert.deepEqual(removed, ["a"]);
+shown("Remove").onclick();
+assert.deepEqual(removed, ["a", "b"]);
+answer({ answer: "taken-away", row: "b", thePassphraseWasNotCleared: "erase failed", done: "Done" });
+assert.ok(shown("erase failed"));
+shown("Done").click();
+assert.equal(box(), undefined);
+console.log("ok");
 "#;
 
     /// **Fix-here item 31: a field name is made once and kept.**
@@ -4141,26 +3859,50 @@ console.log(JSON.stringify(goes.map((one) => [one.textContent, one.title || ""])
         assert_eq!(first, "row7Name");
     }
 
-    /// **Fix-here item 18: what a delete, a remove or a clear came to is said**
-    /// — each file left behind by its full path, as a value beside the words.
+    /// `Keys` W10 to `Keys` W12. The recorded fingerprint still counts when the file is gone.
     #[test]
-    fn what_taking_a_key_away_came_to_is_said() {
-        let event = the_answer_says(&TheAnswer::TakingAwayEnded {
-            row: "a".into(),
-            the_key_was_not_deleted: false,
-            left_behind: vec![PathBuf::from("/MARKPATH.pub")],
-            the_passphrase_was_not_cleared: true,
-        });
-        let text = format!("{event:?}");
-        assert!(text.contains("leftBehind0"));
-        assert!(text.contains("thePassphraseWasNotCleared"));
-        assert!(!text.contains("theKeyWasNotDeleted"));
-        for said in the_prose_on(&event) {
-            assert!(!said.contains("MARKPATH"), "a path travels inside a sentence");
+    fn removal_asks_only_for_matching_servers_or_a_failed_read() {
+        let key = a_row(Some("Studio"), "/missing", Some("SHA256:one"));
+        let server = |label: &str, fingerprint: &str| {
+            let saved = SavedServer {
+                label: label.into(),
+                fingerprint: Fingerprint::from_the_printed_form(fingerprint).unwrap(),
+            };
+            (saved, Some("b3"), label.to_string())
+        };
+        let servers = [
+            server("Other", "SHA256:other"),
+            server("Studio A", "SHA256:one"),
+            server("Studio B", "SHA256:one"),
+        ];
+        let warning = |servers| the_answer_says(&the_removal_warning(&key, servers)).as_the_page_reads_it();
+        let unused = warning(Some(&servers[..1]));
+        assert_eq!(unused["itAsks"], "no");
+        assert!(unused.get("couldNotCheckTheSavedServers").is_none());
+        let failed = warning(None);
+        assert_eq!(failed["itAsks"], "yes");
+        assert_eq!(failed["couldNotCheckTheSavedServers"], Prose::new(COULD_NOT_CHECK_THE_SAVED_SERVERS).as_str());
+        assert!(failed.get("theyConnectWithIt").is_none());
+        let one = warning(Some(&servers[..2]));
+        assert_eq!(one["itAsks"], "yes");
+        assert_eq!(one["usedByCount"], "1");
+        assert_eq!(one["usedBy0"], "Studio A");
+        assert_eq!(one["usedBy0Badge"], "b3");
+        assert_eq!(one["theyConnectWithIt"], Prose::new("This server will need a key to reconnect.").as_str());
+        let both = warning(Some(&servers));
+        assert_eq!(both["itAsks"], "yes");
+        assert_eq!(both["usedByCount"], "2");
+        assert_eq!(both["usedBy0"], "Studio A");
+        assert_eq!(both["usedBy1"], "Studio B");
+        assert_eq!(both["theyConnectWithIt"], Prose::new("These servers will need a key to reconnect.").as_str());
+        assert_eq!(both["openConnectionsContinue"], Prose::new(OPEN_CONNECTIONS_CONTINUE).as_str());
+        for event in [unused, failed, one, both] {
+            assert_eq!(event["heading"], Prose::new("Remove this key from Smoozy?").as_str());
+            assert_eq!(event["theControl"], "Remove");
+            for field in ["managed", "fileCount", "theseFilesAreDeleted", "file0"] {
+                assert!(event.get(field).is_none(), "{field}");
+            }
         }
-        let page = the_page_module();
-        assert!(page.contains("case \"taken-away\""));
-        assert!(page.contains("case \"not-cleared\""));
     }
 
     /// **Fix-here item 20: *Make it* takes no second press until the answer
@@ -4193,8 +3935,7 @@ console.log(JSON.stringify(goes.map((one) => [one.textContent, one.title || ""])
     }
 
     /// R4, `Design/Keys § Keyboard shortcuts`. Return presses the picker’s
-    /// focused action. Delete in the grid presses the row’s own Delete or
-    /// Remove control and preserves its confirmation.
+    /// focused action. Delete and Backspace use the same removal warning as the menu.
     #[test]
     fn the_screens_two_keys_press_the_rows_own_controls() {
         let page = the_page_module();
@@ -4213,69 +3954,72 @@ console.log(JSON.stringify(goes.map((one) => [one.textContent, one.title || ""])
         assert!(page.contains("root.dataset.row = identity;"));
     }
 
-    /// **The live pass on Vast, 2026-10-19, fault 3: Keys listed the one key
-    /// twice.** Every draw of the screen starts a discovery pass of its own,
-    /// and the screen and its own repost are two draws close together. Each
-    /// pass read the rows before its scan, so each found no row for the key
-    /// and each wrote one — `Keys` U1a's *"refuses a second row for a
-    /// fingerprint a current row already holds"* broken by timing.
-    ///
-    /// Two passes start together over one key: both have scanned before either
-    /// writes, as two draws do, and then each takes the lock and writes. **One
-    /// row must be left.** Before the repair each pass compared against the
-    /// rows read at its draw, and this left two.
+    /// `Keys` L4, `Keys` U1 and `Keys` W10. The chooser can start here without making the
+    /// contents offers, even after a saved entry has been removed.
     #[test]
-    fn two_discovery_passes_started_together_over_one_key_leave_one_row() {
-        use crate::record::LocalRecord;
-        use smoozy_keys::listing::Candidate;
-        use std::sync::{Arc, Barrier};
-
-        let folder = std::env::temp_dir().join(format!(
-            "smoozy-keys-two-passes-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).expect("a scratch folder");
-        let record = Arc::new(Mutex::new(
-            LocalRecord::open_at(&folder.join("local-record.sqlite3")).expect("a record"),
-        ));
-        let the_key = Candidate {
-            path: PathBuf::from("/k/.ssh/id_ed25519"),
-            passes_the_container_test: true,
-            fingerprint: Some(Reading {
-                value: Fingerprint::from_the_printed_form("SHA256:one").expect("a fingerprint"),
-                read_from: ReadFrom::PrivateFile,
-            }),
-            name: None,
+    fn only_explicitly_saved_keys_appear_and_removing_one_leaves_its_files() {
+        let home = std::env::temp_dir().join(format!("smoozy-key-picker-{}", std::process::id()));
+        std::fs::create_dir(&home).unwrap();
+        let folder = smoozy_keys::locations::usual_key_location(&home);
+        assert_eq!(the_key_picker_starts_at(&home), None);
+        assert!(!folder.exists());
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(the_key_picker_starts_at(&home).as_ref(), Some(&folder));
+        let files = ["studio", "studio.pub", "studio-cert.pub", "another"];
+        for file in files {
+            std::fs::write(folder.join(file), file).unwrap();
+        }
+        let record = crate::record::LocalRecord::open_at(&home.join("local-record.sqlite3")).unwrap();
+        let connection = record.connection();
+        let list = || {
+            let rows = key_rows::all(connection).unwrap();
+            let main = the_screen_from(&rows, Some(&[]), false, TheMode::Housekeeping);
+            let picker = the_screen_from(&rows, Some(&[]), false, TheMode::Picking { naming: None });
+            let draft = crate::surface::servers::the_keys_a_dialog_offers_from(&rows);
+            (main.rows.len(), picker.rows.len(), draft.keys.len())
+        };
+        assert_eq!(list(), (0, 0, 0));
+        let mut key = a_row(Some("Studio"), "/fixture", Some("SHA256:one"));
+        key.path = folder.join("studio");
+        key_rows::add(connection, &key).unwrap();
+        assert_eq!(list(), (1, 1, 1));
+        let lender = crate::keys::TheRecordItself::over(connection);
+        let remove = |key: &KeyRow| {
+            let erasure = acts::remove_from_smoozy(key, &lender, &NOWHERE, THE_STORE_DEADLINE);
+            the_answer_says(&TheAnswer::TakingAwayEnded { row: key.identifier.as_text(), erasure })
+                .as_the_page_reads_it()
         };
 
-        let both_have_read = Arc::new(Barrier::new(2));
-        let passes: Vec<_> = (0..2)
-            .map(|_| {
-                let record = Arc::clone(&record);
-                let both_have_read = Arc::clone(&both_have_read);
-                let found = vec![the_key.clone()];
-                std::thread::spawn(move || {
-                    // **Both passes have scanned before either writes**, as two
-                    // draws close together do.
-                    both_have_read.wait();
-                    let held = record.lock().expect("the lock");
-                    the_discoveries_are_written(held.connection(), &found)
-                })
-            })
-            .collect();
-        for pass in passes {
-            pass.join().expect("the pass ends");
-        }
+        // A failed record write is a removal failure even for an unprotected key.
+        connection.execute_batch("PRAGMA query_only = ON").unwrap();
+        let failed = remove(&key);
+        connection.execute_batch("PRAGMA query_only = OFF").unwrap();
+        assert_eq!(failed["theKeyWasNotRemoved"], Prose::new("Could not remove the key from Smoozy.").as_str());
+        assert!(failed.get("thePassphraseWasNotCleared").is_none());
+        assert_eq!(list(), (1, 1, 1));
+        let removed = remove(&key);
+        assert!(removed.get("theKeyWasNotRemoved").is_none());
+        assert!(removed.get("thePassphraseWasNotCleared").is_none());
+        assert!(removed.get("leftBehindCount").is_none());
+        assert_eq!(list(), (0, 0, 0));
 
-        let rows = key_rows::all(record.lock().expect("the lock").connection()).expect("read");
-        let _ = std::fs::remove_dir_all(&folder);
-        assert_eq!(
-            rows.len(),
-            1,
-            "two passes over one key left {} rows: {rows:?}",
-            rows.len()
-        );
+        // A store refusal still removes the re-added key and reports the erase.
+        let mut again = a_row(Some("Studio"), "/fixture", Some("SHA256:one"));
+        again.path = key.path;
+        again.passphrase = Some(smoozy_keys::rows::PassphraseReference {
+            subject: smoozy_security_and_licence::held::Subject::issued_by_the_local_record("fixture"),
+            owing_an_erase: false,
+        });
+        key_rows::add(connection, &again).unwrap();
+        let owed = remove(&again);
+        assert_eq!(owed["thePassphraseWasNotCleared"], Prose::new(THE_PASSPHRASE_WAS_NOT_CLEARED).as_str());
+        assert!(owed.get("theKeyWasNotRemoved").is_none());
+        assert_eq!(list(), (0, 0, 0));
+        for file in files {
+            assert_eq!(std::fs::read_to_string(folder.join(file)).unwrap(), file);
+        }
+        drop(record);
+        std::fs::remove_dir_all(home).unwrap();
     }
 }
 

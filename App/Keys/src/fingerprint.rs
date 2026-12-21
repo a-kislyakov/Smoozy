@@ -2,7 +2,7 @@
 //!
 //! **F3: the fingerprint is the key's identity everywhere in the
 //! application** — the row's display line, the saved server's match value
-//! (`Servers` P16), the delete warning's join, the second-reference refusal,
+//! (`Servers` P16), the removal warning's join, the second-reference refusal,
 //! and the passphrase box's naming of a key whose row has no name. A key's own
 //! fingerprint is shown deliberately; a **host** key's never is (`Security and
 //! licence` §5.4 — a different thing, not touched here).
@@ -69,7 +69,7 @@ pub enum ReadFrom {
     /// The private file's own `-l -f` reading. **This is identity**, and once
     /// one has answered for a row the fallback is not consulted again for it.
     PrivateFile,
-    /// The `.pub` beside it, under W5's naming rule. **The user's own file
+    /// The `.pub` beside it, under W7's naming rule. **The user's own file
     /// state** — a dotfile sync, a backup restore, their own hand can put a
     /// stranger's public half there — so it is a value and never evidence of a
     /// swap.

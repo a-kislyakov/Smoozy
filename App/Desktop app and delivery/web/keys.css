@@ -70,11 +70,6 @@
  * control costs before it is pressed. `.ky-note`'s own look. */
 .ky-failure .ky-note { flex: 1 1 240px; }
 
-/* **`Keys` W6: the confirmation names the file set by full path.** The drawing
- * names the folder instead and the clause wins under Rule 10, so the box holds
- * a path per line rather than one sentence. */
-.ky-files { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
-
 /* The made-key dialog's ending, which is two lines with the drawing's own
  * `.msub` on each. */
 .ky-made { display: flex; flex-direction: column; gap: 6px; }
@@ -106,6 +101,13 @@
   resize: vertical;
   font-size: var(--t-sm);
   word-break: break-all;
+}
+
+/* Design/Keys § Choosing keys. Align the line with the heading and row names. */
+.ky-scope {
+  padding: 0 var(--gutter) 8px calc(var(--gutter) + 17px);
+  font-size: var(--t-sm);
+  color: var(--ink3);
 }
 
 /* **An empty list says so, in the grey of a statement** (the UI at every
