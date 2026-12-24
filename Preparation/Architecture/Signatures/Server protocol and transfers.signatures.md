@@ -155,3 +155,10 @@
 2026-12-01 — Claude Opus 5.5, the build runner, outside any round — §1.1: the walk sentence widened to every walk on the route.
 
 2026-12-06 — Gemini 4 Neon (Antigravity) — B8a and B8d: recorded the Creator's pre-launch decision to combine the public source and releases repositories into one public repository (`a-kislyakov/Smoozy`) starting fresh at `v0.1.0` while keeping B9's built-in trust floors intact. No auditor has seen this change.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — sources file: a dated note that the lock names Tokio 1.53.3 and the quotes stand.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: §1.1 item 2 gains two paragraphs: a name in a listing is one name, and every answer has a limit. After T6, when the connection's keys are renewed: 2 GiB received. *Owner and group kept on a reading* names its second reader. Two sources entries. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — The last two limits on a server's answers: a stream read back whole and the longest path asked for (§1.1 item 2). No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — C19: a channel that writes takes in what arrives while its write waits. No auditor has seen it.

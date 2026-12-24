@@ -1470,6 +1470,102 @@ pub struct TheSearchsOwnAnswer {
     pub it_could_not_be_run: Option<WhyTheStepDidNotRun>,
 }
 
+/// **B10's paragraph of 2026-12-22: the accounts on the server**, one command
+/// for the whole search. Nothing where the server did not answer it.
+pub async fn the_accounts_on_the_server(channel: &mut impl CommandChannel) -> Option<crate::search::TheAccountsThere> {
+    let said = channel.run(crate::readings::WHO_IS_ON_THIS_SERVER).await.ok()?;
+    crate::search::TheAccountsThere::read_from(&String::from_utf8_lossy(&said.output))
+}
+
+/// **What one search has read of whose each place is**, so a folder several
+/// candidates sit under is read once. `None` is a place that could not be read.
+#[derive(Debug, Default)]
+pub struct WhosePlacesAre(std::collections::BTreeMap<String, Option<(crate::readings::WhoseItIs, String)>>);
+
+impl WhosePlacesAre {
+    /// Whose this place is, and where it leads where it is a link.
+    async fn of(
+        &mut self,
+        files: &mut impl TheMachinesFileSurface,
+        path: &str,
+    ) -> Option<(crate::readings::WhoseItIs, String)> {
+        if let Some(read) = self.0.get(path) {
+            return read.clone();
+        }
+        let read = match files.whose_it_is(path).await {
+            Ok(it) if it.it_is_a_link() => files
+                .read_link(path)
+                .await
+                .ok()
+                .and_then(|target| String::from_utf8(target).ok())
+                .map(|target| (it, target)),
+            Ok(it) => Some((it, String::new())),
+            Err(_) => None,
+        };
+        self.0.insert(path.to_string(), read.clone());
+        read
+    }
+}
+
+/// The most links one path is followed through.
+const THE_MOST_LINKS_FOLLOWED: usize = 40;
+
+/// **B10's paragraph of 2026-12-22: whether another account on the server could
+/// have put this candidate there, or changed it.** Every folder and every link
+/// its path passes through is read, what each link leads to, and the file
+/// itself. **A path that cannot be read whole answers yes**: nothing is run on
+/// a reading that was not had.
+pub async fn another_account_could_have_put_it_there(
+    files: &mut impl TheMachinesFileSurface,
+    accounts: &crate::search::TheAccountsThere,
+    read: &mut WhosePlacesAre,
+    smoozys_own_blender_area: Option<&str>,
+    path: &str,
+) -> bool {
+    let inside_smoozys_own = smoozys_own_blender_area.map(|area| format!("{}/", area.trim_end_matches('/')));
+    let mut still_to_pass: Vec<String> = path.split('/').rev().map(str::to_string).collect();
+    let mut at = String::from("/");
+    let mut links = 0;
+    match read.of(files, "/").await {
+        Some((it, _)) if !accounts.one_of_them_could_change(&it, true) => {}
+        _ => return true,
+    }
+    while let Some(part) = still_to_pass.pop() {
+        match part.as_str() {
+            "" | "." => continue,
+            ".." => {
+                at = match at.rfind('/') {
+                    Some(cut) if cut > 0 => at[..cut].to_string(),
+                    _ => "/".to_string(),
+                };
+                continue;
+            }
+            _ => {}
+        }
+        let next = format!("{}/{part}", at.trim_end_matches('/'));
+        let the_owner_is_asked = !inside_smoozys_own.as_ref().is_some_and(|area| next.starts_with(area));
+        let Some((it, leads_to)) = read.of(files, &next).await else {
+            return true;
+        };
+        if accounts.one_of_them_could_change(&it, the_owner_is_asked) {
+            return true;
+        }
+        if !it.it_is_a_link() {
+            at = next;
+            continue;
+        }
+        links += 1;
+        if links > THE_MOST_LINKS_FOLLOWED || leads_to.is_empty() {
+            return true;
+        }
+        if leads_to.starts_with('/') {
+            at = "/".to_string();
+        }
+        still_to_pass.extend(leads_to.split('/').rev().map(str::to_string));
+    }
+    false
+}
+
 /// **B1's asking-run, through the planted-link carriage.**
 ///
 /// A build's path is machine-origin, so it cannot be written into a command

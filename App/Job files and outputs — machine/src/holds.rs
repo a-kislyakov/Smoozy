@@ -16,6 +16,7 @@
 //! `Rented-server runtime` own the release; `Queue & History` owns the entry.
 
 use serde::{Deserialize, Serialize};
+use smoozy_framing::source_reading::SourceReading;
 
 use crate::inventory::{TheInventory, WhatTheInventoryIs};
 use crate::main_output::{
@@ -254,6 +255,60 @@ pub fn why_it_will_write_nothing(reading: &TheOutputsHalf) -> WhyItWillWriteNoth
     // third**: nothing the render was asked for is aimed anywhere that will
     // write.
     WhyItWillWriteNothing::NothingWasAimedAnywhere
+}
+
+/// **A *yes* the user gave to a hold at a render's start** — `Rendering` S16:
+/// it stands for the file it was given about and for the conditions it named.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AYes {
+    pub conditions: Vec<WhatHoldsTheJob>,
+    /// The four values as the attempt that asked read them (R12).
+    #[serde(with = "crate::manifest::the_four_values")]
+    pub the_file: SourceReading,
+}
+
+impl AYes {
+    /// **Read off a hold record's two fields**: its reason, and the file in
+    /// [`the_file_as_a_hold_keeps_it`]'s form. **Nothing where either does not
+    /// read back**, and such a *yes* stands for nothing.
+    pub fn off_the_hold(reason: &str, the_file: &str) -> Option<AYes> {
+        Some(AYes {
+            conditions: the_conditions_a_hold_reason_names(reason)?,
+            the_file: serde_json::from_str::<TheFileOfAHold>(the_file).ok()?.0,
+        })
+    }
+
+    /// Whether this *yes* covers all of these conditions on this file.
+    fn covers(&self, holding: &[WhatHoldsTheJob], the_file_now: &SourceReading) -> bool {
+        self.the_file.is_the_same_file_as(the_file_now)
+            && holding.iter().all(|condition| self.conditions.contains(condition))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct TheFileOfAHold(#[serde(with = "crate::manifest::the_four_values")] SourceReading);
+
+/// **The four values as a hold record keeps them** (`Rented-server runtime`
+/// U2), which carries them and never reads them.
+pub fn the_file_as_a_hold_keeps_it(read: &SourceReading) -> String {
+    serde_json::to_string(&TheFileOfAHold(read.clone())).expect("four values always render")
+}
+
+/// **`Rendering` S16: what is still to be asked**, of the conditions that hold
+/// a job now. **Nothing where one *yes* covers them all on the file as it
+/// stands**; otherwise all of them, so the next *yes* is the whole answer. A
+/// file whose values could not be read matches no *yes*.
+pub fn what_is_still_to_be_asked(
+    holding: Vec<WhatHoldsTheJob>,
+    given: &[AYes],
+    the_file_now: Option<&SourceReading>,
+) -> Vec<WhatHoldsTheJob> {
+    let answered = the_file_now.is_some_and(|now| given.iter().any(|yes| yes.covers(&holding, now)));
+    if answered {
+        Vec::new()
+    } else {
+        holding
+    }
 }
 
 /// **H8: the six things the machine produces for a person who is not there.**
@@ -850,5 +905,42 @@ mod tests {
             WhichSideComposedTheMap::TheRenderWorkerAtRenderStart
         )
         .is_empty());
+    }
+
+    /// **`Rendering` S16: a *yes* read off a hold record stands for its file
+    /// and its conditions**, and one on a record that names no condition this
+    /// set spells, or no file, stands for nothing.
+    #[test]
+    fn a_yes_covers_what_its_hold_named_on_the_file_it_kept() {
+        use WhatHoldsTheJob::{
+            ADestinationCannotBeBroughtUnderTheJobsFolder as Escapes,
+            TheJobWillWriteNothingAtAll as WritesNothing,
+            TwoDestinationsAimedAtOneNameInOnePlace as OneName,
+        };
+        let file = SourceReading {
+            size: 100,
+            inode: "12".to_string(),
+            modification_time: 5,
+            change_time: 6,
+        };
+        let kept = the_file_as_a_hold_keeps_it(&file);
+        let yes = AYes::off_the_hold(&the_hold_reason_for(&[Escapes, OneName]), &kept)
+            .expect("it reads back");
+        let ask = |holding: &[WhatHoldsTheJob], now: Option<&SourceReading>| {
+            what_is_still_to_be_asked(holding.to_vec(), std::slice::from_ref(&yes), now)
+        };
+        assert!(ask(&[OneName], Some(&file)).is_empty());
+        assert!(ask(&[Escapes, OneName], Some(&file)).is_empty());
+        assert_eq!(
+            ask(&[WritesNothing, OneName], Some(&file)),
+            vec![WritesNothing, OneName],
+            "one condition more, and all that stand are named"
+        );
+        let saved_again = SourceReading { change_time: 7, ..file.clone() };
+        assert_eq!(ask(&[OneName], Some(&saved_again)), vec![OneName]);
+        assert_eq!(ask(&[OneName], None), vec![OneName], "a file that could not be looked at");
+
+        assert_eq!(AYes::off_the_hold("the first-frame check", &kept), None);
+        assert_eq!(AYes::off_the_hold(&the_hold_reason_for(&[OneName]), "nothing"), None);
     }
 }

@@ -50,7 +50,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use smoozy_keys::fingerprint::HASH;
-use smoozy_keys::generation::{ASKPASS_REQUIREMENT, NEVER, THE_TOOL};
+use smoozy_keys::generation::{ASKPASS_REQUIREMENT, NEVER};
 use smoozy_keys::usable::{PermissionGate, Presence, Readings, ToolAnswer};
 
 use crate::platform::files;
@@ -280,15 +280,16 @@ pub fn next_scratch_number() -> u64 {
 /// *not found* on Windows and on Linux is established by nothing read or run,
 /// and **no answer is written for either and no space is left for one**.
 pub fn run(arguments: &[String]) -> ToolAnswer {
-    let attempt = crate::starting_a_program::without_a_window(THE_TOOL)
-        .args(arguments)
-        // §1's construction: the helper route is closed and standard input is
-        // closed with it, so a would-be prompt is an exit status.
-        .env(ASKPASS_REQUIREMENT, NEVER)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
+    let attempt = crate::starting_a_program::the_key_tool().and_then(|mut tool| {
+        tool.args(arguments)
+            // §1's construction: the helper route is closed and standard input is
+            // closed with it, so a would-be prompt is an exit status.
+            .env(ASKPASS_REQUIREMENT, NEVER)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+    });
 
     match attempt {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => ToolAnswer::NoGenerator,
@@ -307,6 +308,7 @@ pub fn run(arguments: &[String]) -> ToolAnswer {
 mod tests {    use super::*;
     use std::process::Command;
     use smoozy_keys::container;
+    use smoozy_keys::generation::THE_TOOL;
     use std::io::Write;
 
     fn scratch(name: &str) -> std::path::PathBuf {

@@ -109,7 +109,7 @@ use smoozy_file_browser::already_exists::{
     TheAnswer, TheQuestionStopped,
 };
 use smoozy_file_browser::continuation::{TheSourceUnderWatch, TheSourcesPublicationGate};
-use smoozy_file_browser::keep_both;
+use smoozy_file_browser::keep_both::{TheNewNames, WhereItLands};
 use smoozy_file_browser::listing::{
     CompleteListing, DirectoryAnswer, EntryName, Lease, ReadsADirectory,
 };
@@ -761,7 +761,7 @@ pub fn the_stop_is_written_before_it_went(
             request,
             &[],
             CollisionAnswer::Stop,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             SystemTime::now(),
         ));
@@ -789,11 +789,24 @@ pub fn what_was_picked(
     chosen: &[PathBuf],
     destination: &[u8],
 ) -> Result<(Vec<Arriving>, Vec<EnumerationEntry>), PathBuf> {
+    what_was_picked_as(chosen, None, destination)
+}
+
+/// [`what_was_picked`], each picked thing arriving under the name given at its
+/// place in `arriving_as`, where names are given.
+fn what_was_picked_as(
+    chosen: &[PathBuf],
+    arriving_as: Option<&[Vec<u8>]>,
+    destination: &[u8],
+) -> Result<(Vec<Arriving>, Vec<EnumerationEntry>), PathBuf> {
     let mut arriving = Vec::new();
     let mut entries = Vec::new();
-    for picked in chosen {
+    for (at, picked) in chosen.iter().enumerate() {
         let found = std::fs::metadata(picked).map_err(|_| picked.clone())?;
-        let name = EntryName::as_stored_on_disk(the_last_component_of(picked));
+        let name = match arriving_as.and_then(|names| names.get(at)) {
+            Some(name) => EntryName::from_the_machine(name.clone()),
+            None => EntryName::as_stored_on_disk(the_last_component_of(picked)),
+        };
         if found.is_dir() {
             let mut seen = Vec::new();
             the_folder_is_walked(
@@ -879,11 +892,22 @@ pub async fn an_upload_is_prepared<C: AHeldConnection>(
     sessions: &ThisServersSessions<C>,
     record: &dyn TheRecordAnUploadWrites,
 ) -> Result<AnUploadReadyToRun, WhyTheUploadDidNotStart> {
+    an_upload_is_prepared_as(asked, None, sessions, record).await
+}
+
+/// [`an_upload_is_prepared`], each picked thing arriving under the name given
+/// for it — *Resume* of an upload *Keep both* set aside (`File Browser` X9).
+pub async fn an_upload_is_prepared_as<C: AHeldConnection>(
+    asked: &WhatIsBeingUploaded,
+    arriving_as: Option<&[Vec<u8>]>,
+    sessions: &ThisServersSessions<C>,
+    record: &dyn TheRecordAnUploadWrites,
+) -> Result<AnUploadReadyToRun, WhyTheUploadDidNotStart> {
     // The request witness is composed before any files are enumerated.
     let open = request::open_an_upload_request()
         .map_err(|_| WhyTheUploadDidNotStart::SendingFilesUpIsClosed)?;
 
-    let (arriving, entries) = what_was_picked(&asked.chosen, &asked.destination)
+    let (arriving, entries) = what_was_picked_as(&asked.chosen, arriving_as, &asked.destination)
         .map_err(WhyTheUploadDidNotStart::SomethingPickedCouldNotBeRead)?;
     if entries.is_empty() {
         return Err(WhyTheUploadDidNotStart::ThereIsNothingToSend);
@@ -1191,28 +1215,27 @@ async fn the_answer_is_applied_while_held<C: AHeldConnection>(
         };
     };
 
-    // **`File Browser` X9's generated names, in the enumeration's own order**,
-    // composed against the receiving folders' own listings.
+    // **`File Browser` X9's new names**, chosen against the destination
+    // folder's own listing.
     let names = if answer == CollisionAnswer::KeepBoth {
         match the_keep_both_names(ready, sessions).await {
             Ok(names) => names,
             Err(why) => return WhatTheAnswerLeft::TheServerLentNothing(why),
         }
     } else {
-        Vec::new()
+        TheNewNames::default()
     };
 
     let mut applied = None;
-    let comparisons = ready.the_walk.comparisons.clone();
+    let comparisons = &ready.the_walk.comparisons;
     let request = &mut ready.request;
     let wrote = record.with_the_record(&mut |connection| {
         let mut keeper = UploadRequests::over(connection);
-        let mut names = names.clone().into_iter();
         applied = Some(apply_the_collision_answer(
             request,
-            &comparisons,
+            comparisons,
             answer,
-            &mut names,
+            &names,
             &mut keeper,
             SystemTime::now(),
         ));
@@ -1222,9 +1245,39 @@ async fn the_answer_is_applied_while_held<C: AHeldConnection>(
             WhatTheAnswerLeft::TheUserStoppedIt
         }
         Some(Ok(request::WhatTheAnswerDid::TheDispositionsAreWritten { .. })) if wrote => {
+            what_arrives_takes_its_new_name(ready, &names);
             WhatTheAnswerLeft::ItGoes
         }
         _ => WhatTheAnswerLeft::TheRecordWouldNotTakeIt,
+    }
+}
+
+/// **`File Browser` X9: the folders and the walk follow the new names** as the
+/// request's entries do, so the landing folders are made where the files go
+/// and each file finds its own comparison there. **A new name is fresh**: it
+/// was chosen because nothing stands at it. A thing no name fits makes no
+/// folder.
+fn what_arrives_takes_its_new_name(ready: &mut AnUploadReadyToRun, names: &TheNewNames) {
+    if names.is_empty() {
+        return;
+    }
+    let destination = ready.request.destination.clone();
+    let above = components(&destination).len();
+    ready.arriving.retain_mut(|thing| match names.where_it_lands(&thing.landing_path(&destination)) {
+        WhereItLands::WhereItWas => true,
+        WhereItLands::Under(fresh) => {
+            thing.relative[0] = EntryName::from_the_machine(components(&fresh)[above].to_vec());
+            true
+        }
+        WhereItLands::NoNameFits => false,
+    });
+    // A unit handed over kept its landing path, and nothing reads its
+    // comparison again.
+    for one in &mut ready.the_walk.comparisons {
+        if let WhereItLands::Under(fresh) = names.where_it_lands(&one.landing_path) {
+            one.landing_path = fresh;
+            one.what = already_exists::Comparison::LandsFresh;
+        }
     }
 }
 
@@ -1240,92 +1293,47 @@ impl Drop for LetGoOnceAnswered {
     }
 }
 
-/// **`File Browser` X9, for each colliding file in the enumeration's order.**
-///
-/// **The name is composed by `File Browser`'s own `keep_both::compose`**,
-/// against the receiving folder's listing and every other name arriving in it.
-/// **Where one cannot be composed the list stops there**, and every colliding
-/// file from that one on ends as a failure naming it — `File Browser` U4's own
-/// shape for a
-/// name that will not fit, and never a silent send under the colliding name.
+/// **`File Browser` X9's new names for this upload**, one for each top-level
+/// thing that holds a collision, chosen by `File Browser`'s own
+/// [`TheNewNames::chosen`] against the destination folder's listing. **Where
+/// that folder cannot be read no name fits**, and every file of such a thing
+/// ends as a failure naming it, never a silent send under the name already
+/// there.
 async fn the_keep_both_names<C: AHeldConnection>(
     ready: &AnUploadReadyToRun,
     sessions: &ThisServersSessions<C>,
-) -> Result<Vec<Vec<u8>>, NotLent> {
-    let colliding: Vec<&EnumerationEntry> = ready
-        .request
-        .entries
-        .iter()
-        .filter(|entry| {
-            the_comparison_for(&ready.the_walk.comparisons, &entry.landing_path)
-                .is_some_and(|one| one.what.is_a_collision())
-        })
-        .collect();
-    let mut folders: Vec<Vec<u8>> = Vec::new();
-    for entry in &colliding {
-        let folder = the_folder_holding(&entry.landing_path);
-        if !folders.iter().any(|held| paths_are_equal(held, &folder)) {
-            folders.push(folder);
-        }
-    }
-    let reading = folders.clone();
-    let listings = sessions
+) -> Result<TheNewNames, NotLent> {
+    let destination = ready.request.destination.clone();
+    let listing = sessions
         .a_reading(true, move |subsystem| {
             Box::pin(async move {
                 let mut channel = TheReadingChannel::on(subsystem, ONE_READING);
-                let mut out = Vec::new();
-                for folder in reading {
-                    let text = String::from_utf8_lossy(&folder).into_owned();
-                    let listed = match channel.read_a_directory(&text, ONE_READING).await {
-                        DirectoryAnswer::Entries {
-                            entries,
-                            the_subsystem_reported_the_end: true,
-                        } => Some(CompleteListing::of(entries, SystemTime::now(), false)),
-                        _ => None,
-                    };
-                    out.push((folder, listed));
-                }
-                Ok(out)
+                let text = String::from_utf8_lossy(&destination).into_owned();
+                Ok(match channel.read_a_directory(&text, ONE_READING).await {
+                    DirectoryAnswer::Entries {
+                        entries,
+                        the_subsystem_reported_the_end: true,
+                    } => Some(CompleteListing::of(entries, SystemTime::now(), false)),
+                    _ => None,
+                })
             })
         })
         .await?
         .map_err(|_| NotLent::TheConnectionEnded)?;
-
-    let mut composed: Vec<Vec<u8>> = Vec::new();
-    for entry in colliding {
-        let folder = the_folder_holding(&entry.landing_path);
-        let Some(listing) = listings
-            .iter()
-            .find(|(held, _)| paths_are_equal(held, &folder))
-            .and_then(|(_, listed)| listed.as_ref())
-        else {
-            break;
-        };
-        // Every other name arriving in the same folder, and every name composed
-        // already, so two generated names never land on one another.
-        let mut also: Vec<EntryName> = ready
-            .request
-            .entries
-            .iter()
-            .filter(|other| paths_are_equal(&the_folder_holding(&other.landing_path), &folder))
-            .map(|other| EntryName::from_the_machine(the_last_name(&other.landing_path).to_vec()))
-            .collect();
-        also.extend(
-            composed
-                .iter()
-                .filter(|path| paths_are_equal(&the_folder_holding(path), &folder))
-                .map(|path| EntryName::from_the_machine(the_last_name(path).to_vec())),
-        );
-        let original = EntryName::from_the_machine(the_last_name(&entry.landing_path).to_vec());
-        let Some(fresh) = keep_both::compose(&original, false, &folder, listing, &also) else {
-            break;
-        };
-        let mut landing = folder.clone();
-        landing.push(b'/');
-        landing.extend_from_slice(fresh.as_bytes());
-        composed.push(landing);
-    }
-    Ok(composed)
+    let handed = ready
+        .request
+        .entries
+        .iter()
+        .filter(|entry| matches!(entry.disposition, Some(Disposition::HandedOver { .. })))
+        .map(|entry| entry.landing_path.clone())
+        .collect();
+    Ok(TheNewNames::chosen(
+        &ready.request.destination,
+        &ready.arriving,
+        &ready.the_walk.comparisons,
+        &handed,
+        listing.as_ref(),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -3055,10 +3063,6 @@ pub(crate) fn the_folder_holding(landing: &[u8]) -> Vec<u8> {
     folder
 }
 
-fn the_last_name(path: &[u8]) -> &[u8] {
-    components(path).last().copied().unwrap_or(path)
-}
-
 fn the_last_component_of(path: &Path) -> Vec<u8> {
     path.file_name()
         .map(|name| the_bytes_of(Path::new(name)))
@@ -3473,7 +3477,6 @@ mod tests {
         // pass of 2026-11-12, new fault 5).
         assert_eq!(the_staging_folder_beside(b"/home/a/b.blend"), b"/home/a/.smoozy-staging".to_vec());
         assert_eq!(the_staging_folder_beside(b"/b.blend"), b"/.smoozy-staging".to_vec());
-        assert_eq!(the_last_name(b"/home/a/b.blend"), b"b.blend");
     }
 
     /// **A Stop pressed at any moment either stops the comparison or reaches

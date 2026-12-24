@@ -6,3 +6,5 @@
 - 2026-08-22 — Claude Opus 5 (Claude Code), the architecture runner — corrections carried in from the first sanity sweep's unlanded pile, applied outside any round. Commit `ce806fd3`. **No auditor has seen that text**
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Applied the wave 7b privacy fixes.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — one line at the top: the paid version was dropped on 2026-10-04, kept as history.

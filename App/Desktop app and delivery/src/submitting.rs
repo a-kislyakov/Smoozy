@@ -305,6 +305,15 @@ impl<C: AHeldConnection> TheMachinesFileSurface for OnThisServersPoint<'_, C> {
             .await
     }
 
+    async fn whose_it_is(
+        &mut self,
+        path: &str,
+    ) -> Result<smoozy_server_setup::readings::WhoseItIs, WhatTheMachineSaid> {
+        let path = path.to_string();
+        self.one_file_act(move |mut files| Box::pin(async move { files.whose_it_is(&path).await }))
+            .await
+    }
+
     async fn make_one_directory(&mut self, path: &str) -> Result<(), WhatTheMachineSaid> {
         let path = path.to_string();
         self.one_file_act(move |mut files| {
@@ -3893,6 +3902,17 @@ mod two_version_searches_on_one_server {
             }
             if command == "date +%s" {
                 return answered("1759200000\n".to_string());
+            }
+            // **`Server Setup` B10's paragraph of 2026-12-22**: root and this
+            // login, and nobody else — so a build under a temporary folder
+            // open to everyone is run.
+            if command == smoozy_server_setup::readings::WHO_IS_ON_THIS_SERVER.as_str() {
+                use std::os::unix::fs::MetadataExt;
+                let login = std::fs::metadata(&self.home).expect("the home").uid();
+                return answered(format!(
+                    "{login}\nsmoozy-accounts\nroot:*:0:0:root:/root:/bin/sh\n\
+                     login:*:{login}:{login}::/home:/bin/sh\nsmoozy-groups\nroot:*:0:\n"
+                ));
             }
             let asked = smoozy_server_setup::readings::ASK_THE_BUILD_ITS_VERSION.as_str();
             if command == asked {

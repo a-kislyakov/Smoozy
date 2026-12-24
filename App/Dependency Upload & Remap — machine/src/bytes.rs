@@ -246,8 +246,31 @@ pub fn join(folder: &[u8], name: &[u8]) -> Vec<u8> {
     out
 }
 
+/// **A whole location written relative to a file's folder, as Blender writes
+/// one**: `//` and the steps from `folder` to `at`. Both are whole locations on
+/// one machine. A composition over text; nothing is looked at.
+pub fn relative_to_the_folder(folder: &[u8], at: &[u8]) -> Vec<u8> {
+    let (from, to) = (segments(folder), segments(at));
+    let shared = from.iter().zip(&to).take_while(|(one, other)| one == other).count();
+    let mut out = b"//".to_vec();
+    for _ in shared..from.len() {
+        out.extend_from_slice(b"../");
+    }
+    out.extend_from_slice(&to[shared..].join(&SEPARATOR));
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_location_is_written_from_a_folder_as_blender_writes_one() {
+        let from = |folder: &[u8], at: &[u8]| String::from_utf8(super::relative_to_the_folder(folder, at)).unwrap();
+        assert_eq!(from(b"/f/proj/lib", b"/f/proj/lib/a.blend"), "//a.blend");
+        assert_eq!(from(b"/f/proj/lib", b"/f/proj/props/b/b.blend"), "//../props/b/b.blend");
+        assert_eq!(from(b"/f/C/proj", b"/f/D/lib/x.blend"), "//../../D/lib/x.blend");
+        assert_eq!(from(b"/f/proj/libs", b"/f/proj/lib/a.blend"), "//../lib/a.blend");
+    }
+
     use super::*;
 
     #[test]

@@ -760,6 +760,11 @@ mod tests {
         let request = a_published_request(&server_row, None, b"/home/a.png", b"/jobs/a.png");
         let cost = what_removing_the_record_costs(&request);
         assert_eq!(cost.loses_the_provenance_of, vec![b"/jobs/a.png".to_vec()]);
+        // A file kept under a new name is named as it stands on the machine.
+        let mut request = request;
+        request.entries[0].disposition = Some(Disposition::RenamedUnderKeepBoth(b"/jobs/a (1).png".to_vec()));
+        let cost = what_removing_the_record_costs(&request);
+        assert_eq!(cost.loses_the_provenance_of, vec![b"/jobs/a (1).png".to_vec()]);
     }
 
     #[test]

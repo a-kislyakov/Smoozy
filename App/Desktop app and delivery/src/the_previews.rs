@@ -41,7 +41,7 @@
 //! app and delivery.md`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
@@ -452,6 +452,10 @@ pub fn the_owed_are_fetched(
     did
 }
 
+/// **The largest preview fetched, and the largest read** — `Queue & History`
+/// P4 as added 2026-12-22. The server program keeps its own near 10 MB.
+const THE_MOST_A_PREVIEW_MAY_BE: u64 = 32 * 1024 * 1024;
+
 enum WhatOneFetchCameTo {
     Published,
     Settled,
@@ -485,8 +489,10 @@ fn one_derivative_comes_down(
     )
     .published_at;
     let size = match reaches.what_the_machine_has(&on_the_machine) {
-        WhatTheMachineHas::ItsSize(size) => size,
-        WhatTheMachineHas::NotThere => {
+        WhatTheMachineHas::ItsSize(size) if size <= THE_MOST_A_PREVIEW_MAY_BE => size,
+        // **One over the limit ends as one that is not there does** (P4 as
+        // added 2026-12-22).
+        WhatTheMachineHas::ItsSize(_) | WhatTheMachineHas::NotThere => {
             let _ = with_the_record(record, |connection| {
                 previews::the_production_is_gone(
                     connection,
@@ -610,6 +616,9 @@ pub fn the_picture_held_for(
     let held = previews::the_newest_held(connection, job).ok().flatten()?;
     let path = held.copy?;
     let length_in_bytes = std::fs::metadata(&path).ok()?.len();
+    if length_in_bytes > THE_MOST_A_PREVIEW_MAY_BE {
+        return None;
+    }
     Some(crate::notifications::picture::TheFetchedDerivative { path, length_in_bytes })
 }
 
@@ -625,8 +634,34 @@ pub fn the_pictures_bytes(connection: &rusqlite::Connection, job: &str, frame: i
     Identity::read_back(IdentityKind::Job, job)
         .and_then(|job| previews::the_copy_of(connection, &job, frame, place).ok().flatten())
         .and_then(|held| held.copy)
-        .and_then(|copy| std::fs::read(copy).ok())
+        .and_then(|copy| the_whole_of_a_preview(&copy))
         .unwrap_or_default()
+}
+
+/// The file's bytes, or nothing where it is over [`THE_MOST_A_PREVIEW_MAY_BE`]
+/// or would not read. **One byte past the limit is the most ever taken in.**
+fn the_whole_of_a_preview(copy: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(copy).ok()?;
+    if file.metadata().ok()?.len() > THE_MOST_A_PREVIEW_MAY_BE {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(THE_MOST_A_PREVIEW_MAY_BE + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= THE_MOST_A_PREVIEW_MAY_BE && it_can_be_drawn(&bytes)).then_some(bytes)
+}
+
+/// **The most a picture handed to the window may be drawn out to**, in pixels.
+/// Added 2026-12-23. Drawn out, a picture takes four bytes or more for each, so
+/// this is over 2 GB; a 32K panorama, 32,768 by 16,384, is under it.
+const THE_MOST_PIXELS_DRAWN: u64 = 600_000_000;
+
+/// **Whether the width and height a picture states can be drawn.** A PNG of a few
+/// hundred bytes can state four thousand million of each. One whose header does not
+/// read is left to the window's own engine, as it was.
+pub fn it_can_be_drawn(bytes: &[u8]) -> bool {
+    smoozy_telegram::pictures::the_dimensions_of(bytes)
+        .is_none_or(|(width, height)| width.saturating_mul(height) <= THE_MOST_PIXELS_DRAWN)
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1352,6 +1387,87 @@ mod tests {
         assert_eq!(picture.path, copy);
         assert_eq!(picture.length_in_bytes, 5);
         std::fs::remove_dir_all(&at.lands.area).unwrap();
+    }
+
+    /// **P4 as added 2026-12-22: a preview over 32 MB is not fetched**, and
+    /// ends as one the server does not hold.
+    #[test]
+    fn a_preview_the_server_says_is_over_the_limit_is_not_fetched() {
+        const LIMIT: u64 = 32 * 1024 * 1024;
+        let at = a_server_with_a_job();
+        the_published_are_owed(
+            &at.record.0,
+            &at.server,
+            &[
+                an_event(0, &at.job, 1, &an_operation(), None),
+                an_event(1, &at.job, 2, &an_operation(), None),
+            ],
+        )
+        .unwrap();
+        let mut machine = AMachineInHand::holding(&[
+            (where_the_machine_wrote(&at.job, 1, &at.lands), WhatTheMachineHas::ItsSize(LIMIT)),
+            (where_the_machine_wrote(&at.job, 2, &at.lands), WhatTheMachineHas::ItsSize(LIMIT + 1)),
+        ]);
+        let did = the_owed_are_fetched(&at.record, &mut machine, &at.lands, &HashSet::new());
+        assert_eq!((did.published, did.settled, did.still_owed), (1, 1, 0));
+        assert_eq!(machine.fetched.len(), 1, "the one at the limit alone");
+        assert!(previews::the_owed_on(&at.record.0, &at.server).unwrap().is_empty());
+        std::fs::remove_dir_all(&at.lands.area).unwrap();
+    }
+
+    /// **And one that is over it on this disk is not read**, whatever the
+    /// server said of its size.
+    #[test]
+    fn a_held_preview_over_the_limit_is_not_read() {
+        const LIMIT: u64 = 32 * 1024 * 1024;
+        let at = a_server_with_a_job();
+        std::fs::create_dir_all(&at.lands.area).unwrap();
+        let copy = at.lands.area.join("a.png");
+        previews::a_derivative_is_owed(&at.record.0, &at.job, 9, "op", None, true, 0, None).unwrap();
+        previews::the_copy_was_published(&at.record.0, &at.job, 9, None, "op", &copy, SystemTime::now()).unwrap();
+        for (length, is_read) in [(LIMIT, true), (LIMIT + 1, false)] {
+            std::fs::File::create(&copy).unwrap().set_len(length).unwrap();
+            let read = the_pictures_bytes(&at.record.0, &at.job.as_text(), 9, None);
+            assert_eq!(read.len() as u64, if is_read { length } else { 0 });
+            assert_eq!(the_picture_held_for(&at.record.0, &at.job).is_some(), is_read);
+        }
+        std::fs::remove_dir_all(&at.lands.area).unwrap();
+    }
+
+    /// **A picture that states more than can be drawn is not handed to the window**,
+    /// from a job's previews or from Files, however small its file.
+    #[test]
+    fn a_small_picture_stating_a_vast_size_is_not_drawn() {
+        let stating = |width: u32, height: u32| {
+            let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+            png.extend(width.to_be_bytes());
+            png.extend(height.to_be_bytes());
+            png.extend(b"\x08\x06\0\0\0");
+            png
+        };
+        for (width, height, drawn) in [
+            (32_768, 16_384, true),
+            (100_000, 100_000, false),
+            (u32::MAX, u32::MAX, false),
+            (1_920, 1_080, true),
+        ] {
+            let bytes = stating(width, height);
+            assert_eq!(it_can_be_drawn(&bytes), drawn, "{width} by {height}");
+            let shown = crate::surface::files::what_the_picture_read_came_to(
+                smoozy_file_browser::picture::ThePictureRead::TheBytes {
+                    bytes: bytes.clone(),
+                    are: smoozy_file_browser::picture::TheBytesAre::Png,
+                },
+            );
+            assert_eq!(shown.is_ok(), drawn);
+            let at = a_server_with_a_job();
+            std::fs::create_dir_all(&at.lands.area).unwrap();
+            let copy = at.lands.area.join("a.png");
+            std::fs::write(&copy, &bytes).unwrap();
+            assert_eq!(the_whole_of_a_preview(&copy).is_some(), drawn);
+            std::fs::remove_dir_all(&at.lands.area).unwrap();
+        }
+        assert!(it_can_be_drawn(b"png"), "a header that does not read is left to the window");
     }
 
     /// **`State, identity and recovery` R18's second moment: a fetch that publishes runs the sweep**, so a

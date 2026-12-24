@@ -866,7 +866,8 @@ mod tests {
         signal: Option<i32>,
     ) -> (std::process::Output, Identity) {
         std::fs::create_dir_all(at).unwrap();
-        let mut child = Command::new(executable)
+        let mut command = Command::new(executable);
+        command
             .args([
                 "--exact",
                 "the_last_line::tests::the_dying_child",
@@ -876,9 +877,20 @@ mod tests {
             .env("SMOOZY_R5_CHILD_MODE", mode)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        // **A child starts with every signal at its usual answer.** A shell that
+        // runs these tests behind it has them ignored, and a child inherits that,
+        // so `SIGINT` never reached it and this read as a crash (2026-12-23).
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            command.pre_exec(|| {
+                for signal in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGABRT] {
+                    libc::signal(signal, libc::SIG_DFL);
+                }
+                Ok(())
+            });
+        }
+        let mut child = command.spawn().unwrap();
         // wait_with_output closes child.stdin before waiting. Keep the
         // pipe here until the child exits, so EOF cannot let it mark a
         // clean quit while a terminating signal is still being handled.

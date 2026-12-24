@@ -93,3 +93,10 @@
 2026-11-18 — Claude Opus 5.5, builder — N8: the arrangement's bar filled by bytes over an estimated byte whole (the 0.4.0 notes, note 15).
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: M6, M6a (manual download *may not fit* warning) and D3 (auto-download never asks).
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: after P4, no folder is made and no file published from a path the name check has not passed, and what is added to the destination stays inside it. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after D3, in D7 and after D8, what raises and lifts the hold on a full download folder. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after M8 and P3: a renamed download resumed, and a failed unit's later pass. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — J9b: how the statement and the inventory are read, and the last frame. No auditor has seen it.

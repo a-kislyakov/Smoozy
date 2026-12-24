@@ -251,9 +251,15 @@ fn one_pair(
         // **M4: a library pair never names a copy that has not been fixed.**
         // The address is the fixing record's, so an unfixed copy has nothing
         // to compose from.
+        // **The copy at today's address first** (M14c). One made before
+        // 2026-12-23 stands under the old segment and is used until the next
+        // check makes it again, so an update never sends a job without its
+        // libraries.
+        let address = crate::landing::fixed_copy_address(layout, &machine_copy).ok();
         let fixed = fixings
             .iter()
-            .find(|fixing| fixing.derived_from == machine_copy)
+            .filter(|fixing| fixing.derived_from == machine_copy)
+            .max_by_key(|fixing| address.as_ref() == Some(&fixing.fixed_copy))
             .map(|fixing| fixing.fixed_copy.clone())
             .ok_or(NoPairFor::NoFixedCopyHasBeenProducedForIt)?;
         NewLocation::AFixedCopy(fixed)
@@ -633,11 +639,26 @@ mod tests {
             &layout,
             &the_top_file(),
             std::slice::from_ref(&library),
-            &[fixing],
+            std::slice::from_ref(&fixing),
         );
         assert_eq!(composed.pairs.len(), 1);
         assert_eq!(composed.pairs[0].new_location, fixed);
         assert!(composed.without_a_pair.is_empty());
+
+        // **M14c: a copy made before 2026-12-23 stands under the old segment.** It
+        // is used until today's is made, whichever the record gives first.
+        let before = FixingRecord {
+            fixed_copy: MachineLocation::composed(b"/ephemeral/smoozy/assets/fixed/chairs.blend".to_vec()),
+            ..fixing.clone()
+        };
+        for (held, used) in [
+            (vec![before.clone()], &before.fixed_copy),
+            (vec![before.clone(), fixing.clone()], &fixed),
+            (vec![fixing, before.clone()], &fixed),
+        ] {
+            let composed = compose_the_pairs(&layout, &the_top_file(), std::slice::from_ref(&library), &held);
+            assert_eq!(&composed.pairs[0].new_location, used);
+        }
 
         // A fixing record for some other machine copy is not this one's.
         let composed = compose_the_pairs(&layout, &the_top_file(), &[library], &[]);

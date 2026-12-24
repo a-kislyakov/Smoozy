@@ -2134,7 +2134,7 @@ print("SMOOZY-DESK-SAME", a.spec().width, a.spec().height,
         let out = PathBuf::from(std::env::var("SMOOZY_DESK_OUT").expect("SMOOZY_DESK_OUT"));
         for (version, blender) in [
             ("5.2.4", "/Applications/Blender 5.2.4.app/Contents/MacOS/Blender"),
-            ("5.3", "/Applications/Blender 5.3.app/Contents/MacOS/Blender"),
+            ("5.3", "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"),
         ] {
             let folder = out.join(version);
             std::fs::create_dir_all(&folder).expect("the folder");

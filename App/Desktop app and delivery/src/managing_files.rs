@@ -1718,7 +1718,7 @@ pub struct TheCopyPlanned {
     pub units: Vec<ACopyUnit>,
     /// Top-level items no longer there.
     pub gone: Vec<Vec<u8>>,
-    /// Top-level folders that collide with a file, or fall under Keep both —
+    /// Folders that collide with a file, or are pasted onto themselves —
     /// collisions the plan can name but that hold more than one unit.
     pub folder_collisions: Vec<Vec<u8>>,
 }
@@ -1746,40 +1746,27 @@ impl TheCopyPlanned {
     }
 }
 
-/// **`File Browser` X9's counted name for Keep both**, found free by reading
-/// the destination: `name (2)`, `name (3)`, … with a file's extension kept
-/// after the count.
-async fn a_free_name_beside<S>(
+/// **The destination folder's own listing**, which `File Browser` X9's new
+/// names are chosen against. One that did not reach its end is no listing.
+async fn what_the_destination_holds<S>(
     subsystem: &mut smoozy_server_protocol::subsystem::client::Subsystem<S>,
-    to: &[u8],
-    is_a_folder: bool,
-) -> Result<Vec<u8>, SubsystemFailure>
+    into: &[u8],
+) -> Result<smoozy_file_browser::listing::CompleteListing, SubsystemFailure>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
-    use smoozy_file_browser::keep_both::split;
-    use smoozy_file_browser::listing::EntryName;
-    let folder = the_folder_holding(to);
-    let split = split(&EntryName::from_the_machine(the_name_of(to).to_vec()), is_a_folder);
-    for counter in 2..10_000u32 {
-        let mut name = split.stem.clone();
-        name.extend_from_slice(format!(" ({counter})").as_bytes());
-        name.extend_from_slice(&split.rest);
-        let candidate = inside(&folder, &name);
-        match subsystem.lstat(&candidate).await {
-            Ok(_) => continue,
-            Err(SubsystemFailure::TheChannelIsGone) => return Err(SubsystemFailure::TheChannelIsGone),
-            Err(_) => return Ok(candidate),
-        }
-    }
-    Err(SubsystemFailure::TheAnswerCouldNotBeRead)
+    use smoozy_file_browser::listing::{CompleteListing, ListedEntry};
+    let entries = subsystem.list(into).await?.iter().map(ListedEntry::from_a_protocol_entry).collect();
+    Ok(CompleteListing::of(entries, std::time::SystemTime::now(), false))
 }
 
 /// **The copy's plan, read on the reading session** (`File Browser` M8, `File Browser` X5).
 /// A folder onto a same-named folder merges, as the spec says a copy does;
 /// **a copy onto itself** — pasted into its own folder — is the ordinary
-/// question, and Keep both is Design's duplicate. `keep_both` composes the
-/// counted name for whatever collides.
+/// question, and Keep both is Design's duplicate. **Under `keep_both` a
+/// top-level item that holds any clash is planned again under one new name**
+/// (`File Browser` X9), so nothing inside it is merged; one that holds none is
+/// planned as ever.
 pub async fn the_copy_is_planned<S>(
     subsystem: &mut smoozy_server_protocol::subsystem::client::Subsystem<S>,
     entries: &[Vec<u8>],
@@ -1789,15 +1776,66 @@ pub async fn the_copy_is_planned<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
-    use smoozy_file_browser::listing::Kind;
+    use smoozy_file_browser::keep_both::compose;
+    use smoozy_file_browser::listing::EntryName;
     let mut planned = TheCopyPlanned::default();
+    let as_it_arrives = |entry: &Vec<u8>| EntryName::from_the_machine(the_name_of(entry).to_vec());
+    // Every name arriving, and every new name already chosen.
+    let mut arriving: Vec<EntryName> = entries.iter().map(as_it_arrives).collect();
+    let mut the_destination = None;
+    for entry in entries {
+        let mut one = one_item_is_planned(subsystem, entry, inside(into, the_name_of(entry)), true, keep_both).await?;
+        if keep_both && one.holds_a_clash {
+            let listing = match &mut the_destination {
+                Some(listing) => listing,
+                none => none.insert(what_the_destination_holds(subsystem, into).await?),
+            };
+            let is_a_folder = one.the_item_is_a_folder;
+            let fresh = compose(&as_it_arrives(entry), is_a_folder, into, listing, &arriving)
+                .ok_or(SubsystemFailure::TheAnswerCouldNotBeRead)?;
+            one = one_item_is_planned(subsystem, entry, inside(into, fresh.as_bytes()), false, false).await?;
+            arriving.push(fresh);
+        }
+        planned.folders.append(&mut one.plan.folders);
+        planned.units.append(&mut one.plan.units);
+        planned.gone.append(&mut one.plan.gone);
+        planned.folder_collisions.append(&mut one.plan.folder_collisions);
+    }
+    Ok(planned)
+}
+
+/// One top-level item's part of a copy's plan.
+#[derive(Default)]
+struct OneItemPlanned {
+    plan: TheCopyPlanned,
+    the_item_is_a_folder: bool,
+    /// Something in it lands on something already there.
+    holds_a_clash: bool,
+}
+
+/// **One top-level item planned to land at `lands`.** `read_what_stands_there`
+/// is unset for a name just chosen because nothing holds it. **`only_to_a_clash`
+/// ends the reading at the first clash**, which is all `File Browser` X9 asks.
+async fn one_item_is_planned<S>(
+    subsystem: &mut smoozy_server_protocol::subsystem::client::Subsystem<S>,
+    entry: &[u8],
+    lands: Vec<u8>,
+    read_what_stands_there: bool,
+    only_to_a_clash: bool,
+) -> Result<OneItemPlanned, SubsystemFailure>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+{
+    use smoozy_file_browser::listing::Kind;
+    let mut one = OneItemPlanned::default();
     // (from, to, whether `to` may already stand and must be read)
-    let mut pending: Vec<(Vec<u8>, Vec<u8>, bool, bool)> = entries
-        .iter()
-        .rev()
-        .map(|entry| (entry.clone(), inside(into, the_name_of(entry)), true, true))
-        .collect();
+    let mut pending: Vec<(Vec<u8>, Vec<u8>, bool, bool)> =
+        vec![(entry.to_vec(), lands, read_what_stands_there, true)];
     while let Some((from, to, read_it, top_level)) = pending.pop() {
+        if only_to_a_clash && one.holds_a_clash {
+            break;
+        }
+        let planned = &mut one.plan;
         let kind = match subsystem.lstat(&from).await {
             Ok(attributes) => Kind::from_mode(attributes.permissions),
             Err(SubsystemFailure::TheChannelIsGone) => return Err(SubsystemFailure::TheChannelIsGone),
@@ -1808,6 +1846,9 @@ where
             Err(_) => continue,
         };
         let is_a_folder = kind == Kind::Folder;
+        if top_level {
+            one.the_item_is_a_folder = is_a_folder;
+        }
         let there = if read_it {
             match subsystem.lstat(&to).await {
                 Ok(attributes) => Some(Kind::from_mode(attributes.permissions)),
@@ -1818,18 +1859,13 @@ where
             None
         };
         let onto_itself = smoozy_file_browser::already_exists::paths_are_equal(&from, &to);
-        let (to, there) = match there {
-            Some(_) if keep_both && (onto_itself || !(is_a_folder && there == Some(Kind::Folder))) => {
-                (a_free_name_beside(subsystem, &to, is_a_folder).await?, None)
-            }
-            other => (to, other),
-        };
         if is_a_folder {
             match there {
                 // **A merge**: down a level, reading each name inside.
                 Some(Kind::Folder) if !onto_itself => {}
                 Some(_) => {
                     planned.folder_collisions.push(to);
+                    one.holds_a_clash = true;
                     continue;
                 }
                 None => planned.folders.push(to.clone()),
@@ -1842,6 +1878,7 @@ where
             }
             continue;
         }
+        one.holds_a_clash |= there.is_some();
         planned.units.push(ACopyUnit {
             from,
             to,
@@ -1850,7 +1887,7 @@ where
             the_kinds_differ: there == Some(Kind::Folder),
         });
     }
-    Ok(planned)
+    Ok(one)
 }
 
 /// **`File Browser` M6b: a move or a copy the server refused part-way reads

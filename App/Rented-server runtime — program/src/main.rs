@@ -3970,6 +3970,51 @@ mod unix {
                 .collect()
         }
 
+        /// **`Rendering` S16: every *yes* the user has given about this job at
+        /// the start of its render** — read off the hold records each time, so
+        /// it stands through a crash's re-run and a restart.
+        ///
+        /// **A *yes* given to a first-frame check stands for its range job
+        /// too**, but for *the job will write nothing at all*: the check's
+        /// reading spoke of its one frame. The check is the job the range's
+        /// own hold names as its dependency.
+        ///
+        /// **A *yes* on a record that kept no file stands for nothing** — one
+        /// an older program wrote — and the job is asked about once more.
+        fn the_yeses_given_about(&self, job: &Identity) -> Vec<smoozy_job_files_machine::holds::AYes> {
+            use smoozy_job_files_machine::holds::{AYes, WhatHoldsTheJob};
+            use smoozy_runtime::holds::{Origin, ReleaseOutcome, Subject};
+            let holds = self.every_hold_standing();
+            let given_about = |job: &Identity| {
+                holds
+                    .iter()
+                    .filter(|held| {
+                        held.origin == Origin::RenderStart
+                            && held.subject == Subject::Job(job.clone())
+                            && held
+                                .release
+                                .as_ref()
+                                .is_some_and(|release| release.outcome == ReleaseOutcome::Released)
+                    })
+                    .filter_map(|held| {
+                        AYes::off_the_hold(&held.reason, held.the_file_it_was_about.as_deref()?)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut yeses = given_about(job);
+            let its_check = holds.iter().find_map(|held| {
+                (held.origin == Origin::Submission && held.subject == Subject::Job(job.clone()))
+                    .then(|| held.dependency.as_ref().map(|named| &named.work))
+                    .flatten()
+            });
+            for mut yes in its_check.map(given_about).unwrap_or_default() {
+                yes.conditions
+                    .retain(|condition| *condition != WhatHoldsTheJob::TheJobWillWriteNothingAtAll);
+                yeses.push(yes);
+            }
+            yeses
+        }
+
         /// **One render attempt started: §14's one unit, then the job's own
         /// side of the start.**
         ///
@@ -4074,10 +4119,17 @@ mod unix {
                 );
             }
             self.the_line_waits_for_room_at = None;
+            // **`Rented-server runtime` M1 (as added 2026-12-22): the operation
+            // is in the path as well as the job and the attempt.** A job let go
+            // by a *yes* starts a new operation whose attempts count from 1
+            // again (`Rendering` S16), and until that date it named the held
+            // attempt's own two files, which M19 rightly refuses to open again.
+            // Under the job's folder still, so the erase takes them with it.
             let streams = format!(
-                "{}/{}/attempt-{attempt}",
+                "{}/{}/{}/attempt-{attempt}",
                 the_record_at(&self.package_area, THE_AREA_THE_CAPTURED_STREAMS_SIT_IN),
-                job.as_text()
+                job.as_text(),
+                operation.as_text()
             );
             let capture = CaptureRecord {
                 job: job.clone(),
@@ -4108,6 +4160,13 @@ mod unix {
             };
 
             let the_first = standing.is_none();
+            if the_first {
+                // An earlier operation of this job numbered its attempts from 1
+                // too (`Rendering` S16), and its frame lists are not this one's.
+                self.the_previews
+                    .the_attempts_lists
+                    .retain(|(named, _), _| *named != job);
+            }
             let produced = match self.start_a_worker_over(&what, standing) {
                 Ok(produced) => produced,
                 Err(why) => {
@@ -4169,6 +4228,7 @@ mod unix {
                     // reading on a clock nobody can name.
                     the_machines_clock: self.the_machines_own_clock.clone(),
                     the_layout: None,
+                    the_yeses_given: self.the_yeses_given_about(&job),
                 },
                 available_bytes: available,
                 worker,
@@ -10726,6 +10786,10 @@ mod unix {
             reason: reason.to_string(),
             origin: smoozy_runtime::holds::Origin::RenderStart,
             dependency: None,
+            the_file_it_was_about: request
+                .fields
+                .text(crate::the_render_worker::THE_FILE_THE_QUESTION_IS_ABOUT_FIELD)
+                .map(str::to_string),
             release: None,
         }) {
             return empty.carrying(none_placed(format!(
@@ -11226,6 +11290,7 @@ mod unix {
                             smoozy_queue_history_machine::waiting::THE_PREDICATE_H7_DECLARES
                                 .to_string(),
                     }),
+                the_file_it_was_about: None,
                 release: None,
             });
             if let Err(why) = placed {
@@ -11864,7 +11929,7 @@ mod unix {
     /// job says so; **a store that could not be read carries no count at all**
     /// and says why, which is never an empty line.
     fn the_queue_reading(empty: Answered, start: &TheSupervisorsStart) -> Answered {
-        let (records, not_records) = match start.queue.every_record() {
+        let (mut records, not_records) = match start.queue.every_record() {
             Ok(read) => read,
             Err(why) => {
                 return empty.carrying(Fields::none().and(
@@ -11873,6 +11938,17 @@ mod unix {
                 ))
             }
         };
+        // **The running job is read out as rendering, whatever its record
+        // says** (`Queue & History` L14 as added 2026-12-22): the start's own
+        // write of *rendering* may have been refused.
+        if let Ok(Some((running, _))) = start.the_running_one() {
+            for record in &mut records {
+                if record.job == running.job && record.state == QueueState::Waiting {
+                    record.state = QueueState::Rendering { operation: running.operation.clone() };
+                    record.sequence_key = None;
+                }
+            }
+        }
         let line: Vec<Identity> = the_line(&records)
             .into_iter()
             .map(|record| record.job.clone())
@@ -16650,7 +16726,7 @@ mod unix {
     /// **What released a range whose check's *Continue anyway* said yes over
     /// nothing written** (`Queue & History` H7a) — the release's own reason,
     /// as an answer's or a drop's is.
-    const THE_RANGE_WENT_WITH_CONTINUE_ANYWAY: &str =
+    pub(crate) const THE_RANGE_WENT_WITH_CONTINUE_ANYWAY: &str =
         "its first-frame check was told to continue though its frame writes nothing";
 
     /// **`Queue & History` X2 and X3, the machine's half: every unit of a
@@ -19203,6 +19279,7 @@ mod unix {
                     reason: "the first-frame check".to_string(),
                     origin: smoozy_runtime::holds::Origin::Submission,
                     dependency: None,
+                    the_file_it_was_about: None,
                     release: None,
                 })
                 .expect("the hold is placed");
@@ -19437,6 +19514,7 @@ mod unix {
                     reason: "the first-frame check".to_string(),
                     origin: smoozy_runtime::holds::Origin::Submission,
                     dependency: None,
+                    the_file_it_was_about: None,
                     release: Some(Release {
                         outcome: smoozy_runtime::holds::ReleaseOutcome::Stopped,
                         produced_by: "the answer".to_string(),
@@ -22426,6 +22504,7 @@ mod unix {
                             smoozy_queue_history_machine::waiting::THE_PREDICATE_H7_DECLARES
                                 .to_string(),
                     }),
+                    the_file_it_was_about: None,
                     release: None,
                 })
                 .expect("the hold is placed");
@@ -24006,6 +24085,286 @@ mod unix {
             assert_eq!(said.len(), 4, "{said:#?}");
         }
 
+        /// **A render that asks at its start, on a job whose start was told**:
+        /// the job, its operation and the hold the real request placed.
+        fn a_job_that_asks_at_its_start(
+            on: &ASupervisorOnAThreadOfItsOwn,
+            sim: &TheSim,
+            worker: &mut crate::the_telegram_worker::TheAssembledWorker,
+            clock: &TheClock,
+            label: &'static str,
+            why: smoozy_job_files_machine::holds::WhatHoldsTheJob,
+        ) -> (Identity, Identity, Identity, i64) {
+            let (back, got) = std::sync::mpsc::channel();
+            on.on_the_machine(move |machine| {
+                let (job, operation) = a_render_running(machine, label, (1..=240).collect(), None);
+                its_choice_is_everything(&the_record_directory_of(machine, &job));
+                machine
+                    .start
+                    .journal_about(asked::THE_RENDER_ATTEMPT_STARTED_EVENT, Some(job.clone()), "attempt 1")
+                    .unwrap();
+                back.send((job, operation)).expect("sent");
+            });
+            let (job, operation) = got.recv().expect("running");
+            rounds(4, worker, clock);
+            let started = the_jobs_message_of(sim, label);
+            (job.clone(), operation.clone(), it_asks_at_its_start(on, &operation, why), started)
+        }
+
+        /// **The render worker's own request** (`Rented-server runtime` U6).
+        fn it_asks_at_its_start(
+            on: &ASupervisorOnAThreadOfItsOwn,
+            operation: &Identity,
+            why: smoozy_job_files_machine::holds::WhatHoldsTheJob,
+        ) -> Identity {
+            let (back, got) = std::sync::mpsc::channel();
+            let operation = operation.clone();
+            on.on_the_machine(move |machine| {
+                let placed = answer(
+                    &a_request(THE_HOLD_IS_PLACED_AT_RENDER_START_REQUEST).carrying(
+                        Fields::none().and(THE_OPERATION_FIELD, operation.as_text()).and(
+                            asked::THE_HOLD_REASON_FIELD,
+                            smoozy_job_files_machine::holds::the_hold_reason_for(&[why]),
+                        ),
+                    ),
+                    &mut machine.start,
+                );
+                let hold = placed.fields.text(asked::THE_HOLD_IT_IS_HELD_UNDER_FIELD).expect("a hold is placed");
+                back.send(Identity::read_back(IdentityKind::Operation, hold).unwrap()).expect("sent");
+            });
+            got.recv().expect("held")
+        }
+
+        fn how_many_say(sim: &TheSim, words: &str) -> usize {
+            sim.said_to_the_user().iter().filter(|text| text.contains(words)).count()
+        }
+
+        /// **`Telegram` A3 as added 2026-12-23: a job held at the start of its
+        /// render asks on the phone, once**, for each of the three questions
+        /// and answered by both routes. **Until then nothing was asked**: the
+        /// job already had its *Started.* message, and a job with a message
+        /// was passed over.
+        #[test]
+        fn a_job_held_at_its_start_asks_on_the_phone_and_goes_on_after_its_answer() {
+            use smoozy_job_files_machine::holds::WhatHoldsTheJob::*;
+            let (sim, clock, on, mut worker) = one_worker_reading_its_line();
+            let questions = [
+                (TheJobWillWriteNothingAtAll, "This job writes no files.", "Nothing by desk", "Nothing by phone"),
+                (TwoDestinationsAimedAtOneNameInOnePlace, "write to the same file.", "Pair by desk", "Pair by phone"),
+                (
+                    ADestinationCannotBeBroughtUnderTheJobsFolder,
+                    "is written outside its folder.",
+                    "Outside by desk",
+                    "Outside by phone",
+                ),
+            ];
+            for (why, said, by_the_desk, by_the_phone) in questions {
+                for (label, the_phone_answers) in [(by_the_desk, false), (by_the_phone, true)] {
+                    let (job, operation, hold, started) =
+                        a_job_that_asks_at_its_start(&on, &sim, &mut worker, &clock, label, why);
+                    rounds(4, &mut worker, &clock);
+
+                    let question = the_message_saying(&sim, &format!("Server A\n{label}\nNeeds your answer.\n"));
+                    let words = sim.state().texts[&question].clone();
+                    assert!(words.contains(said), "{words}");
+                    assert!(!words.contains("Render frames"), "never the first-frame question's: {words}");
+                    let sent = sim
+                        .calls("a", "sendMessage")
+                        .into_iter()
+                        .find(|fields| fields["text"] == words.as_str())
+                        .expect("a message of its own, since an edit makes no sound");
+                    assert_ne!(sent["disable_notification"], serde_json::json!(true), "with a sound");
+                    let buttons = |message: i64| -> Vec<String> {
+                        the_buttons_and_their_taps_on(&sim, message).into_iter().map(|(label, _)| label).collect()
+                    };
+                    assert_eq!(buttons(question), ["Stop this job", "Continue anyway"]);
+                    assert_eq!(sim.state().texts[&started], format!("Server A \u{b7} {label} \u{b7} Started."));
+                    assert!(buttons(started).is_empty(), "the start's Stop went with it");
+
+                    if the_phone_answers {
+                        piece17_tap(&sim, question, "Continue anyway");
+                    } else {
+                        let hold = hold.clone();
+                        on.on_the_machine(move |machine| {
+                            answer(&an_answer_to(&hold, THE_ANSWER_IS_YES, THE_ROUTE_IS_THE_DESK), &mut machine.start);
+                        });
+                    }
+                    rounds(8, &mut worker, &clock);
+                    let edits = the_edits_of(&sim, question);
+                    assert!(
+                        edits.contains(&format!("Server A\n{label}\nAnswered \u{201c}Continue anyway\u{201d}.")),
+                        "{edits:#?}"
+                    );
+                    assert_eq!(sim.state().texts[&question], format!("Server A\n{label}\nWaiting."));
+                    assert_eq!(buttons(question), ["Cancel this job"]);
+
+                    // It renders, and the same message goes on.
+                    let (of, on_it) = (job.clone(), operation.clone());
+                    on.on_the_machine(move |machine| {
+                        let mut record = machine.start.queue.one_record(&of).unwrap();
+                        record.state = QueueState::Rendering { operation: on_it.clone() };
+                        machine.start.queue.write(&record).unwrap();
+                        machine
+                            .start
+                            .journal_about(asked::THE_RENDER_ATTEMPT_STARTED_EVENT, Some(of.clone()), "attempt 2")
+                            .unwrap();
+                    });
+                    rounds(4, &mut worker, &clock);
+                    assert!(
+                        sim.state().texts[&question].starts_with(&format!("Server A\n{label}\nStarted.")),
+                        "{}",
+                        sim.state().texts[&question]
+                    );
+                    assert_eq!(buttons(question), ["Stop this job"]);
+                    let about_it = sim
+                        .calls("a", "sendMessage")
+                        .iter()
+                        .filter(|fields| fields["text"].as_str().is_some_and(|text| text.contains(label)))
+                        .count();
+                    assert_eq!(about_it, 2, "its start and its question, and no second start");
+                    on.on_the_machine(move |machine| {
+                        the_render_reports_its_ending(machine, &operation, asked::IT_FINISHED, None);
+                    });
+                    rounds(8, &mut worker, &clock);
+                    assert_eq!(sim.state().texts[&question], format!("Server A \u{b7} {label} \u{b7} Finished."));
+                    assert_eq!(how_many_say(&sim, "Needs your answer."), 0, "asked once, and answered");
+                }
+            }
+        }
+
+        /// **Asked once through a restart, and again only for a new hold**; and
+        /// *Stop this job* pressed on the phone ends the job in its own words.
+        #[test]
+        fn a_question_at_a_jobs_start_is_asked_once_through_a_restart() {
+            use smoozy_job_files_machine::holds::WhatHoldsTheJob::*;
+            let (sim, clock, on, mut worker) = one_worker_reading_its_line();
+            let (job, operation, _, _) = a_job_that_asks_at_its_start(
+                &on, &sim, &mut worker, &clock, "Kitchen", TwoDestinationsAimedAtOneNameInOnePlace,
+            );
+            rounds(4, &mut worker, &clock);
+            assert_eq!(how_many_say(&sim, "Needs your answer."), 1);
+            // The choice changed away and back reaches the same hold again.
+            let of = job.clone();
+            on.on_the_machine(move |machine| {
+                the_choice_is_changed(&mut machine.start, &of, serde_json::json!("Nothing"));
+                the_choice_is_changed(&mut machine.start, &of, serde_json::json!("Everything"));
+            });
+            rounds(4, &mut worker, &clock);
+            drop(worker);
+            let mut again = a_worker_reading_its_line(&on, on.worker, &sim, &clock);
+            // Its placing and its start both read again.
+            let of = job.clone();
+            on.on_the_machine(move |machine| {
+                let QueueState::Held { hold } = machine.start.queue.one_record(&of).unwrap().state else { panic!("held") };
+                machine
+                    .start
+                    .journal_about(asked::THE_RENDER_ATTEMPT_STARTED_EVENT, Some(of.clone()), "attempt 1")
+                    .unwrap();
+                machine
+                    .start
+                    .journal_about(asked::THE_HOLD_PLACED_EVENT, Some(hold), &of.as_text())
+                    .unwrap();
+            });
+            rounds(8, &mut again, &clock);
+            assert_eq!(how_many_say(&sim, "Needs your answer."), 1, "{:#?}", sim.said_to_the_user());
+
+            // A *yes*, then the file changed: a new hold is a new question.
+            let question = the_message_saying(&sim, "Server A\nKitchen\nNeeds your answer.\n");
+            piece17_tap(&sim, question, "Continue anyway");
+            rounds(8, &mut again, &clock);
+            let (of, on_it) = (job.clone(), operation.clone());
+            on.on_the_machine(move |machine| {
+                let mut record = machine.start.queue.one_record(&of).unwrap();
+                record.state = QueueState::Rendering { operation: on_it };
+                machine.start.queue.write(&record).unwrap();
+            });
+            it_asks_at_its_start(&on, &operation, TheJobWillWriteNothingAtAll);
+            rounds(8, &mut again, &clock);
+            let second = the_message_saying(&sim, "Server A\nKitchen\nNeeds your answer.\nThis job writes no files.");
+            assert_ne!(second, question);
+            piece17_tap(&sim, second, "Stop this job");
+            rounds(8, &mut again, &clock);
+            assert_eq!(sim.state().texts[&second], "Server A\nKitchen\nAnswered \u{201c}Stop this job\u{201d}.");
+            assert!(the_buttons_and_their_taps_on(&sim, second).is_empty());
+            assert_eq!(how_many_say(&sim, "Render all"), 0, "never the first-frame question's words");
+        }
+
+        /// **A phone, or Telegram, that was off.** The question that reached
+        /// nothing goes at a later turn, once. **Answered at the desk while the
+        /// phone was off**, a press on what the phone still shows is told which
+        /// answer was applied, in this question's words.
+        #[test]
+        fn a_question_at_a_jobs_start_waits_for_a_phone_that_was_off() {
+            use smoozy_job_files_machine::holds::WhatHoldsTheJob::*;
+            let (sim, clock, on, mut worker) = one_worker_reading_its_line();
+            sim.state().fail_message_once_with_prefix = Some("Server A\nKitchen\nNeeds your answer.\n".into());
+            let (_, _, hold, _) = a_job_that_asks_at_its_start(
+                &on, &sim, &mut worker, &clock, "Kitchen", TwoDestinationsAimedAtOneNameInOnePlace,
+            );
+            rounds(1, &mut worker, &clock);
+            assert_eq!(how_many_say(&sim, "Needs your answer."), 0, "it reached nothing");
+            rounds(8, &mut worker, &clock);
+            assert_eq!(how_many_say(&sim, "Needs your answer."), 1);
+            let question = the_message_saying(&sim, "Server A\nKitchen\nNeeds your answer.\n");
+            let shown = the_buttons_and_their_taps_on(&sim, question);
+
+            on.on_the_machine(move |machine| {
+                answer(&an_answer_to(&hold, THE_ANSWER_IS_YES, THE_ROUTE_IS_THE_DESK), &mut machine.start);
+            });
+            rounds(4, &mut worker, &clock);
+            let stop = &shown.iter().find(|(label, _)| label == "Stop this job").unwrap().1;
+            sim.the_user_taps(question, stop);
+            rounds(8, &mut worker, &clock);
+            assert_eq!(how_many_say(&sim, "Already answered \u{201c}Continue anyway\u{201d} at "), 1, "{:#?}", sim.said_to_the_user());
+        }
+
+        /// **A first-frame check that asks at its own start** (`Queue &
+        /// History` H7a): its *Continue anyway* lets its range go too, and the
+        /// phone is told of the check's answer alone — nothing asked about the
+        /// range, so nothing says *Render all*.
+        #[test]
+        fn a_check_that_asks_at_its_start_answers_for_its_range_in_silence() {
+            use smoozy_job_files_machine::holds::WhatHoldsTheJob::*;
+            let (sim, clock, on, mut worker) = one_worker_reading_its_line();
+            let (check, _, _, _) =
+                a_job_that_asks_at_its_start(&on, &sim, &mut worker, &clock, "Check", TheJobWillWriteNothingAtAll);
+            on.on_the_machine(move |machine| {
+                a_hold_placed_on(machine, "Range", (1..=240).collect(), Some(&check), "the first-frame check");
+            });
+            rounds(6, &mut worker, &clock);
+            let question = the_message_saying(&sim, "Server A\nCheck\nNeeds your answer.\n");
+            piece17_tap(&sim, question, "Continue anyway");
+            rounds(8, &mut worker, &clock);
+            assert!(an_edit_said(&sim, "Server A\nCheck\nAnswered \u{201c}Continue anyway\u{201d}."));
+            assert_eq!(how_many_say(&sim, "Range"), 0, "{:#?}", sim.said_to_the_user());
+        }
+
+        /// **`Telegram` E1 as added 2026-12-23**: a failed job's total follows
+        /// its frame only where the range starts at frame 1. Until then frames
+        /// 1001–1240 read *at frame 1061 of 240*.
+        #[test]
+        fn a_failure_says_of_how_many_only_where_the_range_starts_at_one() {
+            let (sim, clock, on, mut worker) = one_worker_reading_its_line();
+            on.on_the_machine(|machine| {
+                for (label, frames, figure) in
+                    [("Kitchen", (1..=240).collect::<Vec<i64>>(), 61), ("Clay", (1001..=1240).collect(), 1061)]
+                {
+                    let (_, operation) = a_render_running(machine, label, frames, None);
+                    the_render_reports_its_ending_with(
+                        machine,
+                        &operation,
+                        asked::IT_FAILED,
+                        two_there_and_one_not(),
+                        WhatTheFigureIs::It(figure),
+                    );
+                }
+            });
+            rounds(8, &mut worker, &clock);
+            let said = sim.said_to_the_user();
+            assert!(said_once(&said, "Server A\nKitchen\n").contains("Failed at frame 61 of "), "{said:#?}");
+            assert!(said_once(&said, "Server A\nClay\n").contains("Failed at frame 1061. Blender"), "{said:#?}");
+        }
+
         /// **Whether any message was edited to say exactly `text`.**
         fn an_edit_said(sim: &crate::the_telegram_worker::a_simulated_conversation::Sim, text: &str) -> bool {
             sim.state().heard.iter().any(|(_, method, fields)| method == "editMessageText" && fields["text"].as_str() == Some(text))
@@ -25446,7 +25805,7 @@ mod unix {
             let last = rendering.last().expect("a status message");
             assert!(
                 last.starts_with(
-                    "Server A\nCellar\nRendering: frame 52 of 150 \u{b7} 34%\nGPU memory:"
+                    "Server A\nCellar\nRendering: frame 52 of 150 \u{b7} 34%\nVRAM:"
                 ),
                 "{last}"
             );
@@ -25493,7 +25852,7 @@ mod unix {
             assert!(stopping.len() >= 3, "the clock kept editing: {stopping:#?}");
             for text in &stopping {
                 assert!(
-                    text.starts_with("Server A\nCellar\nStopping.\nGPU memory:"),
+                    text.starts_with("Server A\nCellar\nStopping.\nVRAM:"),
                     "{text}"
                 );
                 assert!(
@@ -25522,7 +25881,7 @@ mod unix {
             assert!(!cleared.is_empty(), "the clock kept editing");
             for text in &cleared {
                 assert!(
-                    text.starts_with("Server A\nCellar\nStopping.\nGPU memory:"),
+                    text.starts_with("Server A\nCellar\nStopping.\nVRAM:"),
                     "with no figures: {text}"
                 );
             }
@@ -25618,7 +25977,7 @@ mod unix {
                 .expect("a status message");
             assert!(
                 last.starts_with(
-                    "Server A\nCellar\nRendering: frame 52 of 150 \u{b7} 34%\nGPU memory:"
+                    "Server A\nCellar\nRendering: frame 52 of 150 \u{b7} 34%\nVRAM:"
                 ),
                 "{last}"
             );
@@ -25648,7 +26007,7 @@ mod unix {
             let after = the_status_texts(&sim)[at..].to_vec();
             assert!(!after.is_empty(), "the clock kept editing");
             for text in &after {
-                assert!(text.starts_with("Server A\nIdle.\nGPU memory:"), "{text}");
+                assert!(text.starts_with("Server A\nIdle.\nVRAM:"), "{text}");
             }
             for (_, fields) in &sim.status_calls("a")[at..] {
                 assert!(
@@ -27183,7 +27542,7 @@ mod unix {
             let text = &messages[0].1;
             assert!(text.starts_with("Server A\nIdle"), "{text}");
             assert!(
-                text.contains("\nGPU memory: unavailable \u{b7} Disk free: unavailable\n"),
+                text.contains("\nVRAM: unavailable \u{b7} Free disk: unavailable\n"),
                 "{text}"
             );
             assert!(
@@ -27268,7 +27627,7 @@ mod unix {
                 let text = &messages[0].1;
                 assert!(text.contains(says), "{kind:?}: {text}");
                 assert!(
-                    text.contains("\nGPU memory: 18.2 of 24 GB \u{b7} Disk free: 61 GB\n"),
+                    text.contains("\nVRAM: 18.2 of 24 GB \u{b7} Free disk: 61 GB\n"),
                     "{text}"
                 );
                 let asked = readings.0.lock().expect("held").uptime_asked;
@@ -36834,6 +37193,7 @@ mod unix {
                 },
                 the_machines_clock: machine.start.the_machines_own_clock.clone(),
                 the_layout: None,
+                the_yeses_given: Vec::new(),
             };
             machine.start.the_render_this_run_started = Some(TheRenderThisRunStarted {
                 work: work.clone(),
@@ -40972,6 +41332,7 @@ mod unix {
                             smoozy_queue_history_machine::waiting::THE_PREDICATE_H7_DECLARES
                                 .to_string(),
                     }),
+                    the_file_it_was_about: None,
                     release: None,
                 })
                 .expect("the hold is placed");
@@ -41022,6 +41383,7 @@ mod unix {
                         reason: reason.to_string(),
                         origin: smoozy_runtime::holds::Origin::Submission,
                         dependency: None,
+                        the_file_it_was_about: None,
                         release: None,
                     })
                     .expect("the hold is placed");
@@ -43163,6 +43525,7 @@ mod unix {
                         reason: "the first-frame check".to_string(),
                         origin: smoozy_runtime::holds::Origin::Submission,
                         dependency: None,
+                        the_file_it_was_about: None,
                         release: None,
                     })
                     .expect("the hold is placed");
@@ -43238,6 +43601,99 @@ mod unix {
                 assert_eq!(
                     the_state_of_the_job(&machine, &job),
                     QueueState::Rendering { operation }
+                );
+            }
+
+            /// **`Queue & History` L14's paragraph of 2026-12-22: the running
+            /// job is never covered by a clear, whatever its record says.** The
+            /// start's write of *rendering* was refused, so the record still
+            /// says *waiting*; the clear leaves the record and the material,
+            /// and its stop ends the render. Until that date both were
+            /// removed under the running render.
+            #[test]
+            fn a_clear_never_removes_the_running_job_whatever_its_record_says() {
+                for by_its_group in [false, true] {
+                    let mut machine = a_machine_a_placement_wrote();
+                    let job = a_job();
+                    let operation = a_render_open_for(&mut machine, &job);
+                    let (mut child, pair) = a_stand_in_render(&mut machine);
+                    the_render_process_is_recorded(&mut machine, &operation, &pair);
+                    let group = Identity::issue(IdentityKind::Group).expect("randomness");
+                    let directory = machine.at.join("the-jobs-record-directory");
+                    std::fs::create_dir_all(&directory).expect("the job's folder");
+                    let mut record = machine
+                        .start
+                        .queue
+                        .read_one(&job)
+                        .expect("it reads")
+                        .expect("it is there");
+                    record.state = QueueState::Waiting;
+                    record.group = Some(group.clone());
+                    record.record_directory = directory.display().to_string();
+                    machine
+                        .start
+                        .queue
+                        .write(&record)
+                        .expect("the record as a refused write left it");
+
+                    let clear = Identity::issue(IdentityKind::Operation).expect("randomness");
+                    let stop = Identity::issue(IdentityKind::Operation).expect("randomness");
+                    let (the_clear, the_stop) =
+                        the_pair(&clear, &stop, by_its_group.then_some(&group), None);
+                    assert_eq!(
+                        answer(&the_clear, &mut machine.start)
+                            .fields
+                            .text(asked::THE_CLEARS_OUTCOME_FIELD),
+                        Some(asked::IT_WAS_CLEARED)
+                    );
+                    answer(&the_stop, &mut machine.start);
+                    assert!(
+                        machine.start.queue.read_one(&job).expect("it reads").is_some(),
+                        "the job record stands"
+                    );
+                    assert!(directory.is_dir(), "the job's folder stands");
+                    assert!(it_was_interrupted(&mut child), "the render was stopped");
+                }
+            }
+
+            /// **The queue reading says a running job is rendering, whatever
+            /// its record says** (`Queue & History` L14's same paragraph): on
+            /// a paused queue the desktop would otherwise restart the server,
+            /// or replace the program, under the render.
+            #[test]
+            fn the_queue_reading_says_a_running_job_is_rendering_whatever_its_record_says() {
+                let mut machine = a_machine_a_placement_wrote();
+                let job = a_job();
+                let operation = a_render_open_for(&mut machine, &job);
+                let mut record = machine
+                    .start
+                    .queue
+                    .read_one(&job)
+                    .expect("it reads")
+                    .expect("it is there");
+                record.state = QueueState::Waiting;
+                machine
+                    .start
+                    .queue
+                    .write(&record)
+                    .expect("the record as a refused write left it");
+                let read = answer(&asking(THE_QUEUE_READING_REQUEST, Fields::none()), &mut machine.start);
+                let field = |name: &str| {
+                    read.fields
+                        .text(&asked::the_field_of_item(asked::THE_JOB_FIELD, 0, name))
+                        .map(str::to_string)
+                };
+                assert_eq!(
+                    (
+                        field(asked::THE_QUEUE_STATE_FIELD),
+                        field(asked::THE_RENDER_OPERATION_FIELD),
+                        field(asked::THE_PLACE_IN_THE_LINE_FIELD),
+                    ),
+                    (
+                        Some(asked::IT_IS_RENDERING.to_string()),
+                        Some(operation.as_text()),
+                        None
+                    )
                 );
             }
 
@@ -43381,6 +43837,7 @@ mod unix {
                         reason: "the file changed".to_string(),
                         origin: smoozy_runtime::holds::Origin::RenderStart,
                         dependency: None,
+                        the_file_it_was_about: None,
                         release: None,
                     })
                     .expect("the hold is placed");

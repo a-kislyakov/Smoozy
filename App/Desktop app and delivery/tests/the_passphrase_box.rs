@@ -141,9 +141,8 @@ fn a_protected_key(area: &std::path::Path) -> PathBuf {
         &smoozy_desktop::keys::making::TheAsk {
             key_location: location.clone(),
             key_type: smoozy_keys::types::KeyType::Ed25519,
-            comment: "smoozy-passphrase-box".to_string(),
+            typed_name: "smoozy-passphrase-box".to_string(),
             passphrase: Some(&typed),
-            the_default_name_now: "somebody@somewhere".to_string(),
             the_route: route,
         },
         &smoozy_desktop::keys::TheRecordItself::over(record.connection()),
@@ -173,7 +172,6 @@ fn a_row_for(at: &std::path::Path) -> KeyRow {
         at.to_path_buf(),
         None,
         None,
-        false,
     )
     .expect("a row")
 }

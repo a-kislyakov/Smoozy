@@ -494,6 +494,15 @@ impl Store {
         Ok(())
     }
 
+    /// **J5's per-setting clear, of the group frame range.** Each scene's own
+    /// range is left as it was.
+    pub fn clear_the_group_range(&mut self, file: &FileKey) {
+        if let Some(held) = self.files.get_mut(file) {
+            held.group_frame_range = None;
+            held.group_frame_range_text = None;
+        }
+    }
+
     pub fn pick_a_version(&mut self, file: FileKey, pick: BlenderIdentity) {
         self.file(file).version_pick = Some(pick);
     }

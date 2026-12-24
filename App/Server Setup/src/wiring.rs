@@ -55,6 +55,10 @@ impl<'a, S> TheMachinesFiles<'a, S> {
     }
 }
 
+/// **One small file read whole** — `Server protocol and transfers` §1.1 item 2,
+/// *every answer has a limit*, 2026-12-22.
+pub const THE_MOST_ONE_SMALL_FILE_HOLDS: usize = 16 * 1024 * 1024;
+
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesFileSurface for TheMachinesFiles<'_, S> {
     /// **A whole small file, read in the subsystem's own announced chunk.**
     ///
@@ -62,33 +66,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesFileSurface for TheMac
     /// `/etc/os-release`, `/usr/lib/os-release`, the first process's name, the
     /// Debian sources file, its own landing check. **Nothing here reads a file
     /// whose size it does not already expect to be small**, which is why there
-    /// is no cap and no streaming: a caller wanting bytes at scale wants
+    /// is no streaming, and why one past [`THE_MOST_ONE_SMALL_FILE_HOLDS`] is
+    /// refused: a caller wanting bytes at scale wants
     /// `Server protocol and transfers` §7's contract and not this.
     async fn read_whole(&mut self, path: &str) -> Result<Vec<u8>, WhatTheMachineSaid> {
-        let handle = self
-            .subsystem
-            .open_to_read(path.as_bytes())
+        self.subsystem
+            .read_whole_up_to(path.as_bytes(), THE_MOST_ONE_SMALL_FILE_HOLDS)
             .await
-            .map_err(WhatTheMachineSaid::from)?;
-        let chunk = self.subsystem.announcement().limits.read_chunk();
-        let mut out = Vec::new();
-        loop {
-            let piece = match self.subsystem.read_at(&handle, out.len() as u64, chunk).await {
-                Ok(piece) => piece,
-                Err(failure) => {
-                    let _ = self.subsystem.close(&handle).await;
-                    return Err(WhatTheMachineSaid::from(failure));
-                }
-            };
-            // **The subsystem's own end of file is an empty piece**, which is
-            // that crate's own reading and not a length this one guesses at.
-            if piece.is_empty() {
-                break;
-            }
-            out.extend_from_slice(&piece);
-        }
-        let _ = self.subsystem.close(&handle).await;
-        Ok(out)
+            .map_err(WhatTheMachineSaid::from)
     }
 
     /// **A whole file written and settled before it is called written.**
@@ -140,6 +125,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesFileSurface for TheMac
 
     async fn read_link(&mut self, path: &str) -> Result<Vec<u8>, WhatTheMachineSaid> {
         self.subsystem.read_link(path.as_bytes()).await.map_err(WhatTheMachineSaid::from)
+    }
+
+    async fn whose_it_is(&mut self, path: &str) -> Result<crate::readings::WhoseItIs, WhatTheMachineSaid> {
+        let read = self.subsystem.lstat(path.as_bytes()).await.map_err(WhatTheMachineSaid::from)?;
+        match (read.owner, read.group, read.permissions) {
+            (Some(owner), Some(group), Some(mode)) => Ok(crate::readings::WhoseItIs { owner, group, mode }),
+            // **A server that leaves one out has not said whose it is.**
+            _ => Err(WhatTheMachineSaid::ItRefused),
+        }
     }
 
     /// **The plain make-directory, whose refusal over an existing folder is the
@@ -228,7 +222,56 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesFileSurface for TheMac
 
 #[cfg(test)]
 mod tests {
-
+    /// **`Server protocol and transfers` §1.1 item 2, *every answer has a
+    /// limit*, 2026-12-22**: a small file that never ends fails at its limit, and one
+    /// at the limit is read whole.
+    #[test]
+    fn a_small_file_that_never_ends_fails_at_its_limit() {
+        use smoozy_server_protocol::subsystem::wire::{kind, Composed, Fields};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for (holds, read) in [(super::THE_MOST_ONE_SMALL_FILE_HOLDS, true), (super::THE_MOST_ONE_SMALL_FILE_HOLDS + 1, false)] {
+            let came = tokio::runtime::Builder::new_current_thread().build().expect("a runtime").block_on(async move {
+                let (ours, mut theirs) = tokio::io::duplex(1024 * 1024);
+                tokio::spawn(async move {
+                    loop {
+                        let mut length = [0u8; 4];
+                        if theirs.read_exact(&mut length).await.is_err() {
+                            return;
+                        }
+                        let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                        if theirs.read_exact(&mut whole).await.is_err() {
+                            return;
+                        }
+                        let mut fields = Fields::over(&whole[1..]);
+                        let id = fields.u32().expect("an identifier, or the version");
+                        let mut reply = Composed::new();
+                        let reply = match whole[0] {
+                            kind::INIT => reply.u32(3).framed(kind::VERSION),
+                            kind::OPEN => reply.u32(id).string(b"h").framed(kind::HANDLE),
+                            kind::READ => {
+                                fields.string().expect("the handle");
+                                let at = fields.u64().expect("where from") as usize;
+                                let wanted = fields.u32().expect("how much") as usize;
+                                match wanted.min(holds.saturating_sub(at)) {
+                                    0 => reply.u32(id).u32(1).framed(kind::STATUS),
+                                    piece => reply.u32(id).string(&vec![7u8; piece]).framed(kind::DATA),
+                                }
+                            }
+                            _ => reply.u32(id).u32(0).framed(kind::STATUS),
+                        };
+                        if theirs.write_all(&reply).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+                let mut subsystem =
+                    smoozy_server_protocol::subsystem::client::Subsystem::negotiate(ours).await.expect("negotiated");
+                let mut files = super::TheMachinesFiles::on(&mut subsystem);
+                super::TheMachinesFileSurface::read_whole(&mut files, "/etc/os-release").await.ok().map(|read| read.len())
+            });
+            assert_eq!(came, read.then_some(holds));
+        }
+    }
 
     #[test]
     fn the_carriage_directory_is_the_one_that_document_names() {

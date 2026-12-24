@@ -68,7 +68,7 @@ import { theServerWillOpenOn, SET_UP, theServersAreAskedForAgain } from "./a-ser
 import { aServerDialogMakesAKey, aServerDialogPicksAKey, cancelSshKeyPicker, mountSshKeysSection } from "./keys.js";
 import { anAllServersSection, theHalvesAreDrawnInto } from "./the-sections.js";
 import { theRowMenuPlace, thePointerMenuPlace, theMenuKeyIsPressed } from "./the-focus-moves.js";
-import { theCountdown, theMarkOnAControl, theMarkComesOffAControl } from "./the-underway-shape.js";
+import { theCountdown, theWaitSoFar, theMarkOnAControl, theMarkComesOffAControl } from "./the-underway-shape.js";
 import { theWordsPanel } from "./the-machines-own-words.js";
 import { theValueDrawn, theValueIsDrawnInto } from "./the-value-drawn.js";
 import { theFocusMovesTo } from "./the-focus-moves.js";
@@ -965,6 +965,9 @@ function theWorkColumn(row) {
       }),
     );
   }
+  // **How long Smoozy has waited for a server it restarted** — `Design/Servers §
+  // A row`: *Restarting · waiting 40s so far*.
+  if (row.the_restart_wait) work.appendChild(theWaitSoFar(row.the_restart_wait));
   work.title = work.textContent;
   return work;
 }
@@ -1056,7 +1059,9 @@ function theConnectControl(row, screen) {
   }
   if (row.the_connection.unavailable) {
     control.disabled = true;
-    control.classList.add("dead");
+    // **A server Smoozy is restarting is not broken**, so it keeps the amber
+    // below and never the red (`Design/Servers § A row`; put right 2026-12-22).
+    if (!row.the_connection_is_coming_back) control.classList.add("dead");
   }
   if (row.the_connect_is_underway || pendingConnections.has(row.server)) {
     // **Design's *on the control*, and *Connect* is the rule's own example**:
@@ -1289,7 +1294,7 @@ function theListMenuIsOpened(screen, press, rail = false, focused = null) {
   const beside = (entry && entry.closest && entry.closest(".rail-servers-actions")) || entry || host;
   if (!beside) return;
   thePanelIsShown(
-    [[menu.connect_all], [menu.delete_all]],
+    [[menu.connect_all], [menu.remove_all]],
     (item) => theListActIsTaken(item.act, screen),
     () => false,
     { list: true, beside, press, rail, focused },
@@ -1318,7 +1323,7 @@ function thePanelIsShown(slots, taken, busy, context) {
       one.tabIndex = -1;
       if (busy(item)) one.disabled = true;
       if (item.unavailable) one.className = "off";
-      if (item.act === "remove" || item.act === "delete-all") one.className = item.unavailable ? "off" : "dg";
+      if (item.act === "remove" || item.act === "remove-all") one.className = item.unavailable ? "off" : "dg";
       panel.appendChild(one);
     }
   }
@@ -1351,7 +1356,7 @@ function thePanelIsShown(slots, taken, busy, context) {
 //
 // **`Servers` W19b: each is the one-server act, once per server.** *Connect
 // all servers* presses every row's own *Connect* that would connect;
-// *Delete all servers* asks once, then removes each server as *Leave it
+// *Remove all servers* asks once, then removes each server as *Leave it
 // running* or the plain *Remove* does. Nothing here reaches a machine itself.
 
 function theListActIsTaken(act, screen) {
@@ -1361,7 +1366,7 @@ function theListActIsTaken(act, screen) {
     }
     return;
   }
-  if (act === "delete-all") theRemovalOfEveryServerIsOpened();
+  if (act === "remove-all") theRemovalOfEveryServerIsOpened();
 }
 
 /// The page's half of `the_row_would_connect`, with the press this page has
@@ -3399,7 +3404,9 @@ export function theStopAndClearEndingIsShown(server, endings, which, name, words
   row.appendChild(again);
   const anyway = document.createElement("button");
   anyway.type = "button";
-  anyway.className = "btn";
+  // **Red, as every button that removes** (`Design/Design values`), so Return
+  // never presses it.
+  anyway.className = "btn danger";
   anyway.textContent = words.removeAnyway;
   anyway.addEventListener("click", () => theRemovalIsAsked(server, false));
   row.appendChild(anyway);
@@ -3486,6 +3493,7 @@ whenTold(THE_ANSWER, (delivery) => {
     if (said.what === "it-was-saved") {
       theRailIsReadAgain();
       theScreenIsAskedFor();
+      sshKeysSection?.theServersChanged();
     } else {
       theActWasNotTaken({ said: said.field0Said || said.said });
     }
@@ -3496,6 +3504,7 @@ whenTold(THE_ANSWER, (delivery) => {
     if (said.what === "it-was-saved" || said.what === "it-was-saved-and-nothing-started") {
       theRailIsReadAgain();
       theScreenIsAskedFor();
+      sshKeysSection?.theServersChanged();
     }
     return;
   }
@@ -3534,6 +3543,7 @@ whenTold(THE_ANSWER, (delivery) => {
     // stale is a server the user cannot get to.
     theRailIsReadAgain();
     theScreenIsAskedFor();
+    sshKeysSection?.theServersChanged();
     // **A removal that was saved sends the server's own screen to ask again**
     // — the Creator's eighteenth notes, note 1: from the rail's menu, the
     // removed server stayed in its pane as if it still existed. Asked again,
@@ -3590,6 +3600,7 @@ whenTold(THE_ANSWER, (delivery) => {
   if (said.what === "the-server-is-gone") {
     theRailIsReadAgain();
     theScreenIsAskedFor();
+    sshKeysSection?.theServersChanged();
     theServersAreAskedForAgain();
   }
   // **The act is not built, the record would not take the write, or the server
@@ -3770,7 +3781,7 @@ function theActWasNotTaken(said) {
     told = document.createElement("div");
     told.className = "sv-notool svnotyet";
     // Under the list, as a connect that did not happen is (finding 34).
-    host.insertBefore(told, theConnectsNotMadeHolder);
+    theConnectsNotMadeHolder.parentNode.insertBefore(told, theConnectsNotMadeHolder);
   }
   told.textContent = said.said;
   told.hidden = false;

@@ -63,11 +63,11 @@ fn draw_in_mode(finding: &str, window: (u32, u32), keep: &[&str], script: &str, 
         ("the-rail.js", "\nexport { aServerRow };\n"),
         ("files.js", "\nexport { aRow, theListingIsDrawn, theListIsDrawn, theHoverLineIsShown, anEditingRow, theActIsAnswered, theCrumbsAreDrawn, theUploadSpaceBox };\nexport function arrange(h, l, answer, edit) { host=h; list=l; said=answer; editing=edit; server='made-up'; }\nexport function arrangeTheCrumbs(c) { crumbs=c; }\nexport { theToolbarIsDrawn, aFileActRuns, theUploadLineIsDrawn, thePendingFileActIsDrawn }; export function roughTools(t) { tools=t; } export function roughServer(s) { server=s; } export function roughPath(r,p) { theRowsPaths.set(r,p.join(',')); } export function liveFolder(p) { folder=p; } export function livePaste(k) { thePasteKind=k; } export { aPathIsBusy, theActIsAnsweredOn, theBottomBarIsDrawn };"),
         ("keys.js", "\nexport { theVerdictIsDrawn };"),
-        ("transfers.js", "\nexport { aBox, theFormatBoxIsDrawn, aRequest, theScreenIsDrawn, theDownloadAnswered };"),
+        ("transfers.js", "\nexport { aBox, theFormatBoxIsDrawn, aRequest, theScreenIsDrawn, theDownloadAnswered, theStopBoxIsOpened };"),
         ("render-settings.js", "\nexport { theTip, aRowIsDrawnInto, theHeaderIsDrawn, theFoot, theCameraInto, theTextureLimit }; export function roughHeld(s,h) { panels.set(s,h); }"),
         ("set-up.js", "\nexport { theInstallBoxIsDrawn };"),
         ("set-up.js", "\nexport { theRunCardIsDrawn };"),
-        ("servers.js", "\nexport { theConnectControl, theEditDialogIsDrawn };"),
+        ("servers.js", "\nexport { theConnectControl, theEditDialogIsDrawn, theWorkColumn };"),
         ("menus.js", "\nexport { theMenusAreDrawn };"),
         ("the-dependency-check.js", "\nexport { theHeadIsDrawn, theTools, aFoldedGroup, aRow, theProgressesAreDrawn, theRegistration, thePanelFor, theTabRowIsDrawn, theRowsMenuIsOpened, theMayNotFitIsDrawn, theOverwriteIsDrawn };"),
     ] {
@@ -474,7 +474,7 @@ const unread='Could not check which servers use this key.';
 tell('keys:an-answer',{...warn,usedByCount:'0',couldNotCheckTheSavedServers:unread});
 check(!calls.length&&dialog().innerText.includes(unread)&&!dialog().innerText.includes('Night box'),'failed server check did not replace the previous warning');
 const confirm=dialog().querySelector('.mact button:not(.quiet):not([hidden])');
-check(confirm.textContent===warn.theControl&&!confirm.classList.contains('danger'),'confirmation is not neutral removal');
+check(confirm.textContent===warn.theControl&&confirm.classList.contains('danger'),'the removal is not red, so Return would press it');
 confirm.click();
 expectCall('a_key_is_taken_away','b');
 tell('keys:an-answer',{answer:'taken-away',row:'b'});
@@ -753,6 +753,112 @@ head.append(connect);
 connect.dispatchEvent(new Event('mouseenter'));
 check(connect.innerText.trim()==='Connect','an idle Connect shows another state');
 checkConnectCentre(connect,'Connect');
+"#);
+}
+
+/// **A server Smoozy is restarting is amber and says how long it has waited**
+/// — `Design/Servers § A row`. The reading of 2026-12-22, rows 2 and 3: the
+/// control took the red of something broken over its amber, and the row said
+/// *Restarting* alone. A server that needs a new key keeps the red.
+#[test]
+fn a_restarting_server_is_amber_and_says_how_long_it_has_waited() {
+    draw("restarting", (720, 140), r#"
+import * as sv from './servers.js';
+host.style.display='none';
+const at=document.createElement('div');at.className='mtop';at.style.cssText='width:600px;padding:12px';document.body.prepend(at);
+const control=(label,back,unavailable)=>{const made=sv.theConnectControl({server:'s1',the_connection:{label,act:'disconnect',unavailable},the_connection_is_coming_back:back});at.append(made);return made;};
+const restarting=control('Restarting',true,true), repairing=control('Reconnecting…',true,false), keyless=control('Connect',false,true);
+const look=one=>{const s=getComputedStyle(one);return [s.color,s.borderTopColor,s.backgroundColor,s.opacity].join(' ');};
+check(look(restarting)===look(repairing),'Restarting is not the amber of a repair: '+look(restarting)+' against '+look(repairing));
+check(look(restarting)!==look(keyless),'Restarting looks like a server that needs a new key');
+check(restarting.disabled,'Restarting can be pressed');
+const row=(seconds)=>({server:'s1',the_work:[{lead:'Restarting',values:[],rest:null}],the_restart_wait:{so_far_in_seconds:String(seconds),waiting:'waiting',so_far:'so far',minutes:'m',seconds:'s'}});
+const said=seconds=>{const drawn=sv.theWorkColumn(row(seconds));at.append(drawn);return drawn.textContent.replace(/\u00a0/g,' ');};
+check(said(40)==='Restarting · waiting 40s so far','the row reads: '+said(40));
+check(said(65)==='Restarting · waiting 1m 05s so far','the row reads: '+said(65));
+"#);
+}
+
+/// **A box's button that removes, throws away or stops is red, and Return
+/// never presses it** — `Design/Design values` (`--bad-solid`) and `Design/
+/// Whole app § Keyboard shortcuts`. The reading of 2026-12-22, row 4, and the
+/// boxes it led to. **The key's box has the same check in its own test**,
+/// `key_removal_asks_only_for_matching_or_unread_servers`.
+#[test]
+fn every_box_that_removes_or_stops_asks_with_a_red_button_return_never_presses() {
+    draw_keeping("red-buttons", (740, 560), &["transfers.js"], r#"
+import * as sv from './servers.js';
+import * as su from './set-up.js';
+import * as tr from './transfers.js';
+import * as q from './the-queue.js';
+import './the-return-key.js';
+const calls=[];
+window.__TAURI__.core.invoke=(command)=>{calls.push(command);
+  if(command==='the_stop_box') return Promise.resolve({is:'the-box',heading:'Stop this upload?',bullets:[],keep:'Keep uploading',stop_it:'Stop'});
+  return Promise.resolve(null);};
+const place=()=>{const at=document.createElement('div');at.style.cssText='position:absolute;inset:0';document.body.prepend(at);return at;};
+const theBox=(label,name)=>{
+  const button=[...document.querySelectorAll('.mbox button')].find(one=>one.textContent===label&&one.getClientRects().length);
+  if(!button){check(false,name+': no '+label);return;}
+  const box=button.closest('.mbox');
+  check(button.classList.contains('danger'),name+': '+label+' is not red');
+  calls.length=0;
+  box.tabIndex=-1; box.focus();
+  box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  check(!calls.length,name+': Return pressed '+label+': '+calls);
+  box.closest('.modal').remove();
+};
+const servers=place(); screen('servers').itIsDrawn(servers);
+sv.theStopAndClearEndingIsShown('s1',[{which:'none',lead:'Nothing.',rest:'Nothing was changed.'}],'none','RunPod 4090',{stoppingWorkOn:'Stopping jobs on',tryAgain:'Retry',removeAnyway:'Remove anyway'});
+theBox('Remove anyway','stop and clear');
+await tr.theStopBoxIsOpened('r1');
+theBox('Stop','a transfer');
+const setUp=place(); (window.__tabs||[]).find(one=>one.tab==='set-up').itIsDrawn(setUp);
+for(const [title,label] of [['An older Smoozy on this server has a job','Discard that job and set up'],['This server is busy','Set up anyway'],['Another Smoozy set up this server','Replace']]){
+  su.theWorkWarningIsDrawn({title,said:'It is lost.',the_live_jobs:[],not_now:'Not now',go_ahead:label,it_is_red:true},'s1','x');
+  theBox(label,title);
+}
+const queue=place();
+q.theBoxIsDrawn(queue,{boxWhich:'dismiss',boxHeadCount:'0',boxSaidCount:'0',boxKeep:'Keep the notice',boxGoCount:'1',boxGo0:'Dismiss',boxGrave:'yes',boxGoAct:'x'});
+const dismiss=queue.querySelector('.btn:not(.quiet)');
+check(dismiss.classList.contains('danger'),'the queue notice is not red');
+"#);
+}
+
+/// **An install's press is on *Install Blender…* while the server is read, and
+/// the unpack tool's box answers it** — `Design/Server Setup § A long step` and
+/// `Design/Whole app § Anything that isn't instant shows that it's underway`.
+/// Until 2026-12-23 nothing opened the box.
+#[test]
+fn an_installs_press_is_marked_until_the_unpack_tools_box_answers_it() {
+    draw("unpack-tool-box", (740, 560), r#"
+import * as su from './set-up.js';
+const acts=[];
+const words=text=>({lead:text,values:[],rest:null});
+const answer={server:'s1',this_server:'This server',blender:'Blender',read_from_the_server:'read from the server',
+  the_card:{dot:'ok',state:'Ready to render',when:null,what_was_done:[],the_render_device:null,the_setup_fault:null,the_note:null,the_action:{name:'Set up again',loud:false,underway:false,act:'the-ready-action'},instead:null},
+  the_table:{version:'Version',location:'Location',rows:[],instead:words('No Blender on this server.'),install:'Install Blender…',install_first:null}};
+window.__TAURI__.core.invoke=(command,args)=>{
+  if(command==='the_set_up_tab') return Promise.resolve(answer);
+  if(command==='the_work_warning') return Promise.resolve({title:'This build needs the unpack tool first',said:'Jobs are running on this server.',the_live_jobs:[{job:'Kitchen',said:'rendering'}],not_now:'Not now',go_ahead:'Install anyway',it_is_red:false,goes_ahead_as:'install-after-the-warning'});
+  if(command==='a_set_up_act_that_needs_a_connection') acts.push(args.act);
+  return Promise.resolve(null);};
+const at=document.createElement('div');at.style.cssText='position:absolute;inset:0;background:var(--panel)';document.body.prepend(at);
+const tab=(window.__tabs||[]).find(one=>one.tab==='set-up'); tab.itIsDrawn(at); tab.itIsShowing('s1');
+const settle=()=>new Promise(done=>setTimeout(done,30));
+await settle();
+const tell=said=>window.__told['set-up:the-answer'].forEach(one=>one({said:{server:'s1',...said}}));
+const install=()=>at.querySelector('[data-install-blender]');
+check(!!install(),'no Install Blender on the page');
+tell({the_install_is_underway:'yes'});
+check(install().classList.contains('uway'),'the press is not marked');
+check(install().getAttribute('aria-label')==='Install Blender…','the marked control lost its name: '+install().getAttribute('aria-label'));
+tell({the_work_warning_is_owed:'yes'}); await settle();
+check(!install().classList.contains('uway')&&install().textContent==='Install Blender…','the mark stayed: '+install().textContent);
+const go=[...document.querySelectorAll('.mbox button')].find(one=>one.textContent==='Install anyway');
+check(!!go&&!go.classList.contains('danger'),'Install anyway is missing or red');
+if(go) go.click();
+check(acts.join()==='install-after-the-warning','the box asked for '+acts);
 "#);
 }
 
@@ -2435,6 +2541,11 @@ for (const frames of ['150','12,000']) for (const asks of [true,false]) {
   }
   const pic=card.querySelector('.ffpic');
   check(pic&&box(pic).width>=51,'the picture is '+(pic&&Math.round(box(pic).width))+' wide at '+width);
+  // The whole picture, never a strip of it (2026-12-23), and beside the
+  // question wherever the box has room for both.
+  check(pic&&Math.abs(box(pic).height-box(pic).width)<=2,'the picture is '+(pic&&Math.round(box(pic).width))+' by '+(pic&&Math.round(box(pic).height))+' at '+width);
+  const asked=card.querySelector('.ffq');
+  if (asked&&box(card).width>=300) check(box(asked).left>=box(pic).right-1,'the question sits under the picture at '+width);
  }
 }
 "#);
@@ -2656,6 +2767,14 @@ const down=answer({shown:'/ephemeral/projects',bytes:enc('/ephemeral/projects')}
 files.arrange(browser,rows,down,null);files.theToolbarIsDrawn(down);
 check(browser.classList.contains('offline'),'the line down is not marked');
 check(getComputedStyle(go()).visibility==='visible'&&Number(getComputedStyle(go()).opacity)<0.6&&getComputedStyle(go()).pointerEvents==='none','while the line is down it does not grey: '+getComputedStyle(go()).opacity);
+// The list last read: every control off, and a folder read before takes a press.
+const kept={...down,still_open:[enc('/etc/ssl')]};
+files.theToolbarIsDrawn(kept);
+check([...toolbar.querySelectorAll('button')].every(one=>one.disabled),'a control over the list last read can be pressed');
+check(Number(getComputedStyle(refresh()).opacity)>0.15,'a control off is lost to the eye: '+getComputedStyle(refresh()).opacity);
+rows.innerHTML='<button class="frow held"><span></span><span class="fname">ssl</span></button><button class="frow"><span></span><span class="fname">ssh</span></button>';
+const [heldRow,otherRow]=rows.children;
+check(getComputedStyle(heldRow).pointerEvents==='auto'&&getComputedStyle(otherRow).pointerEvents==='none','the rows that open are not the ones that take a press');
 "#.replace("MARKS", marks));
     }
 }
@@ -2856,10 +2975,21 @@ let dlModal=document.querySelector('.modal');
 verifyModal(dlModal,'dl-space');
 dlModal.querySelector('.mrow button').click();
 
-transfers.theDownloadAnswered({what:'ItAsks',request:'req-d2',headline:words('This download may not fit'),sizes:dlSizes,cannot_vouch_for:words('2 files may be incomplete — the render stopped early.'),refusals:words('1 folder could not be read on the server.'),answers:[{label:'Cancel',act:'stop'},{label:'Download\u00a0anyway',act:'download-anyway'}]});
+transfers.theDownloadAnswered({what:'ItAsks',request:'req-d2',headline:words('This download may not fit'),sizes:dlSizes,cannot_vouch_for:words('2 files may be incomplete.'),refusals:words('1 folder could not be read on the server.'),answers:[{label:'Cancel',act:'stop'},{label:'Download\u00a0anyway',act:'download-anyway'}]});
 dlModal=document.querySelector('.modal');
 verifyModal(dlModal,'dl-space-joined');
 check(dlModal.querySelectorAll('.mwarn').length===2,'dl-space-joined missing mwarn lines');
+dlModal.querySelector('.mrow button').click();
+
+// 2b. Files already on this computer: the upload's box, with a long folder and
+// names (Files, downloads and transfers, row 4, 2026-12-23).
+transfers.theDownloadAnswered({what:'ItAsks',request:'req-d3',headline:{pieces:[{value:'40'},{said:'of these'},{value:'300'},{said:'files are already in'},{value:'/Users/artist/Renders/client work/kitchen — final v4 with the long name'}]},compared_by:'Matched by name; contents not compared.',names:['beauty/0001.exr','beauty/a very long file name which goes on and on past the width of any box there is/0002.exr','mist/0001.exr','mist/0002.exr','previews/0001.jpg'],and_more:words('35 more'),cannot_vouch_for:words('2 files may be incomplete.'),refusals:null,answers:[['Replace','replace'],['Keep both','keep-both'],['Skip existing','skip-existing'],['Stop','stop']].map(([label,act])=>({label,act}))});
+dlModal=document.querySelector('.modal');
+{const mbox=dlModal.querySelector('.mbox'), list=dlModal.querySelector('.clist'), btns=[...dlModal.querySelectorAll('.mrow button')];
+check(box(mbox).left>=0&&box(mbox).right<=innerWidth&&box(mbox).top>=0&&box(mbox).bottom<=innerHeight,'dl-exists leaves the window');
+check(list&&list.children.length===6&&list.scrollWidth<=list.clientWidth+1,'dl-exists: the names are cut across or missing');
+check(mbox.querySelector('h3').scrollWidth<=mbox.querySelector('h3').clientWidth+1,'dl-exists: the heading is cut');
+check(btns.length===4&&btns.every(one=>lines(one)===1&&one.scrollWidth<=one.clientWidth+1),'dl-exists: buttons wrap or clip');}
 dlModal.querySelector('.mrow button').click();
 
 // 3. Dependency check standalone (`chk-space`) & joined (`#ckover`).
@@ -4205,6 +4335,37 @@ const style=(e)=>getComputedStyle(e);
 const textBox=(e)=>{const range=document.createRange();range.selectNodeContents(e);return range.getBoundingClientRect();};
 const shown=(e)=>e&&!e.hidden&&e.getClientRects().length>0;
 "#;
+
+/// **A key stops naming a server the moment the server is gone** (the
+/// Creator's report, 2026-12-22): the count beside each key is read again when
+/// a server is removed, added or given another key, from either answer shape.
+#[test]
+fn a_keys_server_count_follows_the_saved_servers() {
+    let page = format!("{STEADY_SHELL}{ALL_SERVERS_17}{}", r#"
+const count=()=>view.querySelector('.ky-line[data-row="k0"] .ky-count').textContent;
+check(count()==='1 server','the key does not start with its server: '+count());
+const follows=async(why,answer,said,now)=>{
+  const before=keysAsk;
+  tell('servers:the-answer',answer); await tick();
+  check(keysAsk!==before,why+': the SSH keys list was not read again');
+  tell('keys:the-screen',{...keysSaid,ask:keysAsk,...said}); await tick();
+  check(count()===now,why+': the key reads '+count());
+};
+const none={row0UsedByCount:'0',row0UsedByCountSaid:''}, one={row0UsedByCount:'1',row0UsedByCountSaid:'1 server'};
+await follows('a removal',{what:'it-was-saved'},none,'Not used yet');
+await follows('an add',{what:'it-was-saved-and-nothing-started',addRequest:'9'},one,'1 server');
+await follows('a key change',{what:'it-was-saved',onlyKey:'yes'},none,'Not used yet');
+await follows('a server already gone',{what:'the-server-is-gone',said:'Gone'},one,'1 server');
+// The act that failed is said, under the list and above the keys.
+const notice=view.querySelector('.svnotyet');
+check(shown(notice)&&notice.textContent==='Gone','the act that failed is not said');
+check(notice&&box(notice).top>=box(view.querySelector('.svlist')).bottom-0.5&&box(notice).bottom<=box(view.querySelector('.ky-section')).top+0.5,'the notice is not between the servers and the keys');
+const before=keysAsk;
+tell('servers:the-answer',{what:'the-port-will-not-do',thePortWillNotDo:'Port must be 1–65535.'}); await tick();
+check(keysAsk===before,'a refused save read the SSH keys list again');
+"#);
+    draw("KEY-COUNT", (1280, 800), &page);
+}
 
 #[test]
 fn december_17_all_servers_and_keys_read_as_one_screen() {

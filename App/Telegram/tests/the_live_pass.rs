@@ -599,7 +599,7 @@ fn the_watch(token: &str, conversation: i64, run: &mut TheRun, log: &TheLog, acc
         label: "Desk test job C".into(),
         generation: "1".into(),
         attempt: 1,
-        at_frame: Some((13, 40)),
+        at_frame: Some((13, Some(40))),
         exit_status: Some(1),
         frames_on_the_server: 12,
         ordinary_output: ACollectionOutcome::Collected,

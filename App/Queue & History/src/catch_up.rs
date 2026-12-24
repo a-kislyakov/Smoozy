@@ -613,7 +613,8 @@ mod tests {
         assert_eq!(one_less[0].server, b);
         assert!(dismiss(standing.clone(), Dismissal::TheWholeMessage).is_empty());
         // A removed row takes its record with it.
-        assert_eq!(the_row_was_removed(standing, &b).len(), 1);
+        let left = the_row_was_removed(standing, &b);
+        assert_eq!(left.iter().map(|record| &record.server).collect::<Vec<_>>(), [&a]);
     }
 
     #[test]
@@ -679,6 +680,38 @@ mod tests {
             &record.entries[1],
             ANoticeEntry::InterruptedAndReRunFrom { frame: Some(12), .. }
         ));
+    }
+
+    /// **A job Smoozy does not track is never named**, whatever happened to it.
+    /// Added 2026-12-23: only an ending was tested.
+    #[test]
+    fn a_job_not_tracked_is_named_by_no_event() {
+        let (server, ours, theirs) = (a_server(), a_job(), a_job());
+        let of = |job: &Identity| {
+            [
+                AnAppliedEvent::AJobEnded { job: job.clone(), ending: Ending::Finished, sequence: 1 },
+                AnAppliedEvent::InterruptedAndReRunFrom { job: job.clone(), attempt: 2, frame: Some(1), sequence: 2 },
+                AnAppliedEvent::AHeldJobWasDropped {
+                    job: job.clone(),
+                    name: "a".into(),
+                    why: "b".into(),
+                    sequence: 3,
+                },
+                AnAppliedEvent::AWaitingJobWasDroppedForARemovedBlender {
+                    job: job.clone(),
+                    a_bounded_rendering_of_the_label: "a".into(),
+                    the_version: "5.3.1".into(),
+                    sequence: 4,
+                },
+            ]
+        };
+        for (at, event) in of(&ours).into_iter().enumerate() {
+            let named = compose_the_account(None, &server, &[event], &tracked(&[&ours]), false);
+            assert_eq!(named.map(|record| record.entries.len()), Some(1), "event {at}");
+        }
+        for (at, event) in of(&theirs).into_iter().enumerate() {
+            assert_eq!(compose_the_account(None, &server, &[event], &tracked(&[&ours]), false), None, "event {at}");
+        }
     }
 
     #[test]

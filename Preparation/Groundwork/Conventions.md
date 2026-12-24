@@ -8,9 +8,9 @@ How we keep this project tidy and consistent. Breaking one of these makes a **me
 
 There are four project folders. `Website/` holds the website's plans and pages and is excluded from the public source.
 
-The three top folders never mix. Every planning document goes under `Preparation/`; the actual app code goes under `App/`; every audit trail goes under `Audits/`. Which one something belongs in depends on *what it is* — a plan, code, or a checking record — not on which stage or module made it.
+The four folders never mix. Every planning document goes under `Preparation/`; the actual app code goes under `App/`; every audit trail goes under `Audits/`. Which one something belongs in depends on *what it is* — a plan, code, or a checking record — not on which stage or module made it.
 
-One folder at the top is none of the three, and is not ours: **`Blender Sources/`**, holding Blender's own documentation as downloaded. It sits apart because a Blender researcher is allowed to read it and nothing else in the project, and keeping it away from `Preparation/` is what stops "read only your sources" from putting that researcher next to the planning documents it must never see. Its contents are kept out of git and can be downloaded again; only its folder note is tracked. Nothing of ours is ever written there.
+One folder at the top is none of the four, and is not ours: **`Blender Sources/`**, holding Blender's own documentation as downloaded. It sits apart because a Blender researcher is allowed to read it and nothing else in the project, and keeping it away from `Preparation/` is what stops "read only your sources" from putting that researcher next to the planning documents it must never see. Its contents are kept out of git and can be downloaded again; only its folder note is tracked. Nothing of ours is ever written there.
 
 Inside each folder, the organization differs:
 

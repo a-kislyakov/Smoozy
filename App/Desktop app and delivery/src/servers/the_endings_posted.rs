@@ -14,9 +14,9 @@
 //!
 //! **Every figure is the local record's, read after the fill-in has carried
 //! the note's half over** — the duration from the note's two machine-clock
-//! moments, the frame a failed job was on (`Queue & History` N6), and the
-//! server's label as the record copied it at submission (`Queue & History`
-//! N12). **Nothing is read off a machine here**, and nothing is reckoned.
+//! moments, the frame a failed job was on (`Queue & History` N6), the frames it
+//! asked for (record version 35), and the server's label as the record copied
+//! it at submission (`Queue & History` N12). **Nothing is read off a machine here**, and nothing is reckoned.
 //!
 //! **Markers used in this file that belong to another document, each with the
 //! document it belongs to.** `Queue & History` N1, N6, N12. `State, identity
@@ -80,6 +80,12 @@ pub fn what_these_endings_post(
                 .what_the_note_carried
                 .last_frame_figure
                 .or(held.what_the_note_carried.given_up_where_it_was),
+            frames: the_frames_of(&held),
+            from_frame_one: held
+                .the_frames
+                .asked
+                .as_ref()
+                .is_some_and(|asked| asked.runs.first().is_some_and(|run| run.first == 1)),
             files: the_files_of(&held),
         };
         // **The name is the job's, called what Queue calls it**, and a batch
@@ -137,8 +143,15 @@ fn a_member(record: &LocalJobRecord) -> AGroupMember {
         ending: record.the_ending_learned(),
         started: record.what_the_note_carried.started.clone(),
         ended: record.what_the_note_carried.ended.clone(),
+        frames: the_frames_of(record),
         files: the_files_of(record),
     }
+}
+
+/// The frames the job asked for, where they can be counted.
+fn the_frames_of(record: &LocalJobRecord) -> Option<u64> {
+    let asked = record.the_frames.asked.as_ref()?;
+    (!record.the_frames.they_cannot_be_counted).then(|| asked.how_many())
 }
 
 /// The files written and owed, as the note counted them.

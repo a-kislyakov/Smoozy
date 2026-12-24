@@ -216,9 +216,8 @@ fn a_key_made_where_there_is_nowhere_to_keep_its_passphrase_says_so_once() {
             &making::TheAsk {
                 key_location: area.join(folder),
                 key_type: smoozy_keys::types::KeyType::Ed25519,
-                comment: "someone@their-mac".to_string(),
+                typed_name: "someone@their-mac".to_string(),
                 passphrase: Some(&typed),
-                the_default_name_now: "someone@their-mac".to_string(),
                 the_route: askpass::TheRoute::with_the_helper_at(
                     area.clone(),
                     PathBuf::from(env!("CARGO_BIN_EXE_smoozy-desktop")),
@@ -330,9 +329,8 @@ fn a_generation_with_a_passphrase_is_verified_and_rowed_rather_than_destroyed() 
         &making::TheAsk {
             key_location: location.clone(),
             key_type: smoozy_keys::types::KeyType::Ed25519,
-            comment: "someone@their-mac".to_string(),
+            typed_name: "someone@their-mac".to_string(),
             passphrase: Some(&typed),
-            the_default_name_now: "someone@their-mac".to_string(),
             // **The real helper**: the built application's own binary, which is
             // what `SSH_ASKPASS` names and what the tool execs. A test binary
             // here would have `ssh-keygen` re-enter the test harness.

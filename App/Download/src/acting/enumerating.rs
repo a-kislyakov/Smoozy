@@ -172,6 +172,36 @@ pub struct AJobsOwnFolder {
     pub label: Option<String>,
 }
 
+/// **[`enumerate`], each picked thing arriving under the name given at its
+/// place** — *Resume* of a request *Keep both* renamed (M8's paragraph of
+/// 2026-12-22). Everything beneath it keeps its place.
+pub async fn enumerate_arriving_as<R, N, J>(
+    reader: &mut R,
+    rules: &N,
+    records: &J,
+    what_the_user_picked: &[Vec<u8>],
+    arriving_as: &[Vec<u8>],
+    the_destination: &[u8],
+) -> TheEnumeration
+where
+    R: ReadsOneDirectoryOnTheMachine + Send,
+    N: TheReceivingSystemsRules + ?Sized,
+    J: ReadsTheLocalJobRecords,
+{
+    let mut whole = TheEnumeration::default();
+    for (picked, name) in what_the_user_picked.iter().zip(arriving_as) {
+        let one = enumerate(reader, rules, records, std::slice::from_ref(picked), the_destination).await;
+        let renamed = |path: Vec<u8>| crate::request::the_landing_path_arriving_as(&path, the_destination, name);
+        whole.refusals.extend(one.refusals);
+        whole.landing_folders.extend(one.landing_folders.into_iter().map(renamed));
+        whole.entries.extend(one.entries.into_iter().map(|mut entry| {
+            entry.landing_path = renamed(entry.landing_path);
+            entry
+        }));
+    }
+    whole
+}
+
 /// **M2, performed: anything the login can read can be requested, and the
 /// enumeration is a remote walk on the subsystem route.**
 ///
@@ -250,7 +280,12 @@ where
                     if &at == picked {
                         picked_landings.push(landing.clone());
                     }
-                    if !enumeration.landing_folders.contains(&landing) {
+                    // **P4's paragraph of 2026-12-22: a folder is judged as a
+                    // file is**, and one the check refuses is not made. The
+                    // files beneath it carry P8's refusal of their own.
+                    if the_folder_may_be_made(rules, &at, &from)
+                        && !enumeration.landing_folders.contains(&landing)
+                    {
                         enumeration.landing_folders.push(landing);
                     }
                     for entry in read {
@@ -458,6 +493,18 @@ fn the_landing_place_of<N: TheReceivingSystemsRules + ?Sized>(
         ),
         None => the_landing_path(the_destination, relative),
     }
+}
+
+/// **P4 asked of a folder**, over the components this document adds to the
+/// destination. **The root the relative paths are taken from adds none**: it
+/// is the destination, or the job's folder under P10's composed name.
+fn the_folder_may_be_made<N: TheReceivingSystemsRules + ?Sized>(rules: &N, at: &[u8], from: &[u8]) -> bool {
+    let relative = at
+        .strip_prefix(from)
+        .map(|rest| rest.strip_prefix(b"/".as_ref()).unwrap_or(rest))
+        .unwrap_or(at);
+    let components: Vec<&[u8]> = relative.split(|byte| *byte == b'/').collect();
+    relative.is_empty() || judge_the_landing_path(rules, &components).is_ok()
 }
 
 /// One enumerated file: its landing path (P11), its name check (P4) and its
@@ -1266,5 +1313,148 @@ mod tests {
         // **The name is untouched**: the source path is still the machine's
         // own bytes and the landing path is still what P11 composed.
         assert_eq!(enumeration.entries[0].source_path, b"/jobs/abc/a.png");
+        // **No folder is made from a path the check refused** (P4's paragraph
+        // of 2026-12-22).
+        assert!(enumeration.landing_folders.is_empty());
+    }
+
+    /// A system that refuses one name, *con*, and a path handed to it whole.
+    struct OneNameIsRefused;
+    impl TheReceivingSystemsRules for OneNameIsRefused {
+        fn check(&self, component: &[u8]) -> TheNameCheckSaid {
+            match component == b"con" || component.contains(&b'/') {
+                true => TheNameCheckSaid::NotRepresentable,
+                false => TheNameCheckSaid::TheNameMayBeWrittenAsGiven,
+            }
+        }
+        fn substitute(&self, component: &[u8]) -> Vec<u8> {
+            component.to_vec()
+        }
+        fn length_in_this_systems_own_unit(&self, component: &[u8]) -> usize {
+            component.len()
+        }
+        fn the_longest_component(&self) -> usize {
+            255
+        }
+    }
+
+    /// **P4 is asked of each name along the way** — every file and folder under
+    /// a refused name is refused, and nothing beside it is. Added 2026-12-23.
+    #[test]
+    fn each_name_along_a_path_is_judged_by_itself() {
+        let mut machine = AMachine::default()
+            .holding(b"/a/pick", vec![folder("deep"), folder("con")])
+            // A listing names the folder itself and its parent too.
+            .holding(b"/a/pick/deep", vec![folder("."), folder(".."), folder("er"), file("1.png", 1)])
+            .holding(b"/a/pick/deep/er", vec![file("2.png", 1)])
+            .holding(b"/a/pick/con", vec![file("3.png", 1)]);
+        let enumeration = run(enumerate(
+            &mut machine,
+            &OneNameIsRefused,
+            &NoJobIsKnown,
+            &[b"/a/pick".to_vec()],
+            b"/Users/a/Downloads",
+        ));
+        assert!(enumeration.refusals.is_empty(), "the folder's own name, or its parent's, was read as something in it");
+        let mut folders = enumeration.landing_folders.clone();
+        folders.sort();
+        assert_eq!(
+            folders,
+            [
+                b"/Users/a/Downloads/pick".to_vec(),
+                b"/Users/a/Downloads/pick/deep".to_vec(),
+                b"/Users/a/Downloads/pick/deep/er".to_vec(),
+            ]
+        );
+        let mut refused: Vec<(Vec<u8>, bool)> =
+            enumeration.entries.iter().map(|entry| (entry.source_path.clone(), entry.refusal.is_some())).collect();
+        refused.sort();
+        assert_eq!(
+            refused,
+            [
+                (b"/a/pick/con/3.png".to_vec(), true),
+                (b"/a/pick/deep/1.png".to_vec(), false),
+                (b"/a/pick/deep/er/2.png".to_vec(), false),
+            ]
+        );
+    }
+
+    /// **Each thing picked arrives under the name it was given**, and what is
+    /// under it with it. Added 2026-12-23.
+    #[test]
+    fn what_was_picked_arrives_under_the_names_given() {
+        let mut machine = AMachine::default()
+            .holding(b"/a", vec![folder("x")])
+            .holding(b"/a/x", vec![file("1.png", 1)])
+            .holding(b"/b", vec![folder("x")])
+            .holding(b"/b/x", vec![file("1.png", 2)]);
+        let whole = run(enumerate_arriving_as(
+            &mut machine,
+            &EverythingIsWritable,
+            &NoJobIsKnown,
+            &[b"/a/x".to_vec(), b"/b/x".to_vec(), b"/b/gone".to_vec()],
+            &[b"x".to_vec(), b"x 2".to_vec(), b"gone".to_vec()],
+            b"/home",
+        ));
+        assert_eq!(whole.landing_folders, [b"/home/x".to_vec(), b"/home/x 2".to_vec()]);
+        let lands: Vec<(&[u8], &[u8])> =
+            whole.entries.iter().map(|entry| (entry.source_path.as_slice(), entry.landing_path.as_slice())).collect();
+        assert_eq!(
+            lands,
+            [
+                (b"/a/x/1.png".as_slice(), b"/home/x/1.png".as_slice()),
+                (b"/b/x/1.png".as_slice(), b"/home/x 2/1.png".as_slice()),
+            ]
+        );
+        assert_eq!(whole.refusals.len(), 1, "what could not be read is still said");
+    }
+
+    /// **A folder that held a copy of Smoozy's still arrives where anything else
+    /// in it or under it does** — a file, or a folder that is empty on the
+    /// server. Added 2026-12-23.
+    #[test]
+    fn a_folder_with_a_copy_and_something_else_still_arrives() {
+        struct EveryCacheFileIsACopy;
+        impl ReadsTheLocalJobRecords for EveryCacheFileIsACopy {
+            fn what_the_local_record_says(&self, source_path: &[u8]) -> WhatTheLocalRecordSays {
+                NoJobIsKnown.what_the_local_record_says(source_path)
+            }
+            fn the_files_frame(&self, _source_path: &[u8]) -> Option<i64> {
+                None
+            }
+            fn the_job_whose_output_folder_this_is(&self, _picked: &[u8]) -> Option<AJobsOwnFolder> {
+                None
+            }
+            fn is_a_copy_smoozy_placed(&self, source_path: &[u8]) -> bool {
+                source_path.ends_with(b".bphys")
+            }
+        }
+        for (beside, under_it) in [
+            (Some("mine.png"), None),
+            (None, Some(vec![file("mine.png", 1)])),
+            (None, Some(Vec::new())),
+        ] {
+            let mut in_the_cache = vec![file("c.bphys", 9)];
+            in_the_cache.extend(beside.map(|name| file(name, 1)));
+            in_the_cache.extend(under_it.is_some().then(|| folder("own")));
+            let mut machine = AMachine::default()
+                .holding(b"/j", vec![folder("cache"), folder("cache-of-mine"), folder("copies")])
+                .holding(b"/j/cache", in_the_cache)
+                .holding(b"/j/cache/own", under_it.clone().unwrap_or_default())
+                // A longer name beginning the same way is not under it.
+                .holding(b"/j/copies", vec![file("d.bphys", 9)])
+                .holding(b"/j/cache-of-mine", vec![file("e.bphys", 9)]);
+            let folders = run(enumerate(
+                &mut machine,
+                &EverythingIsWritable,
+                &EveryCacheFileIsACopy,
+                &[b"/j".to_vec()],
+                b"/home",
+            ))
+            .landing_folders;
+            assert!(folders.contains(&b"/home/j/cache".to_vec()), "{beside:?} {under_it:?}");
+            assert!(!folders.contains(&b"/home/j/copies".to_vec()));
+            assert!(!folders.contains(&b"/home/j/cache-of-mine".to_vec()));
+        }
     }
 }

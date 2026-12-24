@@ -150,3 +150,4 @@
 
 2026-12-18 — GPT-6 (Codex), builder — Recorded the build runner’s connection button ruling.
 2026-12-21 — GPT-6 (Codex) — The key menu ends in a neutral Remove from Smoozy action. The server menu keeps its own removal style.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Remove all servers, Creator-stated; the words of a restart's wait.

@@ -49,10 +49,9 @@
 import { aTabIsRegistered, theCurrentTabIs, FILES, SET_UP } from "./a-server.js";
 import { whenTold } from "./event-route.js";
 import { theBrowserIsOpenedAt } from "./files.js";
-import { theCurrentPlaceIs, TRANSFERS } from "./the-rail.js";
 import { theFailureShape, EXPANDED } from "./the-failure-shape.js";
 import { theWordsPanel, theNewestWordsStayInView } from "./the-machines-own-words.js";
-import { theMarkOnAControl, theMarkOnARow, theMarkOverAPane } from "./the-underway-shape.js";
+import { theMarkComesOffAControl, theMarkOnAControl, theMarkOnARow, theMarkOverAPane } from "./the-underway-shape.js";
 import { theValueIsDrawnInto } from "./the-value-drawn.js";
 // **The connects that did not happen are kept on the server list's own
 // page**, newest for each server, and this tab reads them from there rather
@@ -73,9 +72,6 @@ const THE_ANSWER = "set-up:the-answer";
 // are written here only so a control can be given one; **nothing here decides
 // what an act means.**
 const THE_READY_ACTION = "the-ready-action";
-// `Server Setup` W3's *Set up anyway*: the ready action, with its warning
-// already shown. Added 2026-09-27.
-const THE_READY_ACTION_AFTER_THE_WARNING = "the-ready-action-after-the-warning";
 const ABANDON = "abandon";
 const STOP = "stop";
 const INSTALL_A_BLENDER = "install-a-blender";
@@ -189,6 +185,9 @@ let theDrawnTable = null;
 // drawing is on screen, and nothing durable. Added 2026-09-28, step 10c's
 // ninth-pass fix piece 4.
 let theActionIsUnderwayOn = null;
+// **The same for an install's press**, on the section's *Install Blender…*,
+// while the application reads whether a warning is owed. Added 2026-12-23.
+let theInstallIsUnderwayOn = null;
 // **The window's lines as drawn, where a window is on the card**, so lines
 // that moved are drawn into it in place and the card is not built again under
 // the user's hand while the server prints — `Design/Server Setup § A long
@@ -289,6 +288,7 @@ aTabIsRegistered({
     theDrawnCard = null;
     theDrawnTable = null;
     theActionIsUnderwayOn = null;
+    theInstallIsUnderwayOn = null;
     // **The last act's line is not taken away here** (ruling (a)): it is
     // held per server and stays until the next setup act there replaces it.
     theTableCoverIsTakenAway();
@@ -346,6 +346,10 @@ whenTold(THE_ANSWER, (delivery) => {
     theActionIsMarkedUnderway(answer.server);
     return;
   }
+  if (answer.the_install_is_underway) {
+    theInstallIsMarkedUnderway(answer.server);
+    return;
+  }
   // **What the server printed moved** — `Server Setup` Y7a. It answers no
   // press, so it takes no mark off and counts as no answer; the window's
   // lines and an open *Server output* are asked for again. Added 2026-10-18.
@@ -357,6 +361,7 @@ whenTold(THE_ANSWER, (delivery) => {
   // comes off — the warning owed, a run begun, or the line saying why nothing
   // began. No clock ends it (P9, P10).
   theMarkComesOffTheAction(answer.server);
+  theMarkComesOffTheInstall(answer.server);
   theAnswersSoFar += 1;
   if (answer.the_step_that_was_refused) {
     theAdminAccessBoxIsOpened(answer.the_step_that_was_refused, false, answer.server);
@@ -661,6 +666,21 @@ function theMarkComesOffTheAction(server) {
   if (theActionIsUnderwayOn !== server) return;
   theActionIsUnderwayOn = null;
   if (said && said.server === server) theCardIsDrawnWhereItChanged(said);
+}
+
+/// **An install's press is being answered**: *Install Blender…* carries the
+/// mark until the box, the run or a line answers it.
+function theInstallIsMarkedUnderway(server) {
+  theInstallIsUnderwayOn = server;
+  const control = table && table.querySelector("[data-install-blender]");
+  if (control) theMarkOnAControl(control, control.textContent);
+}
+
+function theMarkComesOffTheInstall(server) {
+  if (theInstallIsUnderwayOn !== server) return;
+  theInstallIsUnderwayOn = null;
+  const control = table && table.querySelector("[data-install-blender].uway");
+  if (control) theMarkComesOffAControl(control, control.textContent);
 }
 
 /// **A control that asks for the ready action**, marked as such so the press
@@ -969,6 +989,7 @@ function theTableIsDrawn(answer) {
   install.dataset.installBlender = "";
   install.disabled = theInstallBlenderIsDisabled(answer.server);
   install.addEventListener("click", () => theInstallBoxIsOpened(answer.server));
+  if (theInstallIsUnderwayOn === answer.server) theMarkOnAControl(install, drawn.install);
   table.appendChild(install);
 }
 
@@ -1128,10 +1149,10 @@ function aRow(box) {
   return row;
 }
 
-function aControl(label, pressed, quiet) {
+function aControl(label, pressed, quiet, danger) {
   const control = document.createElement("button");
   control.type = "button";
-  control.className = quiet ? "btn quiet" : "btn";
+  control.className = quiet ? "btn quiet" : danger ? "btn danger" : "btn";
   control.textContent = label || "";
   control.addEventListener("click", pressed);
   return control;
@@ -2210,7 +2231,7 @@ function theWorkWarningIsAskedFor(server) {
   shell.core.invoke("the_work_warning", { server }).then((warning) => {
     if (!warning || current !== server || !host || host.hidden) return;
     if (asked !== theAnswersSoFar) return;
-    theWorkWarningIsDrawn(warning, server, THE_READY_ACTION_AFTER_THE_WARNING);
+    theWorkWarningIsDrawn(warning, server, warning.goes_ahead_as);
   });
 }
 
@@ -2248,69 +2269,13 @@ export function theWorkWarningIsDrawn(warning, server, act) {
 
   const row = aRow(box);
   row.appendChild(aControl(warning.not_now, () => theBoxIsClosed(), true));
-  row.appendChild(aControl(warning.go_ahead, () => theActIsAskedFor(act, server)));
+  // **Red where it stops a render, or replaces or discards what is there**
+  // (`Design/Design values`), so Return never presses it.
+  row.appendChild(aControl(warning.go_ahead, () => theActIsAskedFor(act, server), false, warning.it_is_red));
   return box;
 }
 
-// ── The two boxes on the pointed-at route ───────────────────────────────────
-
-/// **The send is an ordinary upload** and shows in Transfers under the Upload
-/// tag like anything else going up.
-export function theBuildGoingUpIsDrawn(going, server) {
-  const box = aBox();
-  const title = document.createElement("h3");
-  title.textContent = going.title;
-  box.appendChild(title);
-
-  const named = document.createElement("p");
-  named.className = "msub mono";
-  theValueIsDrawnInto(named, going.file);
-  named.querySelector("bdi")?.classList.add("selectable");
-  named.appendChild(document.createTextNode(" · "));
-  const size = document.createElement("span");
-  size.textContent = going.size;
-  named.appendChild(size);
-  box.appendChild(named);
-
-  // **A native progress element rather than the drawing's own two divs**, and
-  // in the shared half's own class — `web/the-underway-shape.css` already
-  // dresses one, and a second dressing of the same bar is a shape rebuilt.
-  const bar = document.createElement("progress");
-  bar.className = "underway-bar transfer-upload";
-  bar.max = 100;
-  bar.value = Number(going.how_far_along);
-  box.appendChild(bar);
-
-  const sent = document.createElement("p");
-  sent.className = "msub";
-  saidInto(sent, going.sent);
-  box.appendChild(sent);
-
-  const where = document.createElement("p");
-  where.className = "msub";
-  const before = document.createElement("span");
-  before.textContent = going.it_shows_in;
-  where.appendChild(before);
-  where.appendChild(document.createTextNode(" "));
-  const link = document.createElement("button");
-  link.type = "button";
-  link.className = "lnkb";
-  link.textContent = going.transfers;
-  // **The link goes to Transfers**, where the upload is watched (must-do 30;
-  // piece 7 had recorded it as owed until piece 12 existed). `server` is the
-  // server the build is going up to, and Transfers lists every server's.
-  link.addEventListener("click", () => theCurrentPlaceIs(TRANSFERS));
-  where.appendChild(link);
-  where.appendChild(document.createTextNode(" "));
-  const after = document.createElement("span");
-  after.textContent = going.with_your_other_uploads;
-  where.appendChild(after);
-  box.appendChild(where);
-
-  const row = aRow(box);
-  row.appendChild(aControl(going.stop, () => theActIsAskedFor(STOP, server), true));
-  return box;
-}
+// ── The box on the pointed-at route ───────────────────────────────────
 
 /// **The below-4.5 warning, and offering the way out is not refusing** — the
 /// build is still in staging.

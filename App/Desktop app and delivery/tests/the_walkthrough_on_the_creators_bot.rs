@@ -283,7 +283,7 @@ mod on_the_runners_turn {
         let proof = loop {
             assert!(Instant::now() < deadline, "no Start arrived in twenty minutes");
             wait = match wait.ask_once(20) {
-                WhatOneAskFound::StartArrived(proof) => break proof,
+                WhatOneAskFound::StartArrived(start) => break start.is_the_users(),
                 WhatOneAskFound::NothingYet(wait) => {
                     eprintln!("nothing yet; confirmed below {:?}", wait.confirmed_below());
                     wait

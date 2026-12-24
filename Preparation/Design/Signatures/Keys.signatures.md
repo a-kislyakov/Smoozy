@@ -72,3 +72,7 @@
 
 2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *All servers, keys and server boxes consistent, 2026-12-17* (UI review).
 2026-12-21 — GPT-6 (Codex) — Show which keys Smoozy can use under the heading and offer Remove from Smoozy for every key. Warn about affected servers before removal.
+2026-12-22 — Claude Opus 5.6 (Claude Code) — The count of servers using a key changes as soon as the saved servers do.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The removal box's Remove is red.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — The name field's grey hint; a key's name on one line, never its path. No auditor has seen it.

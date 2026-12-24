@@ -32,3 +32,6 @@
 
 2026-12-03 — GPT-6 (Codex) — Clarified the reread of the held key on return to a draft.
 2026-12-21 — GPT-6 (Codex) — Only explicit creation or selection adds a key. Removal forgets its passphrase and leaves files intact. On upgrade, keep keys used by saved servers and forget other entries once.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The quoted name suggestion is the one on screen.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — A key has one name, its file's; a key left unnamed is *smoozy*; the name field's grey hint. No auditor has seen it.

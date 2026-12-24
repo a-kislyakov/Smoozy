@@ -79,3 +79,6 @@
 2026-11-16 — GPT-6 (Codex) — the Missing-list ruling and cancelled Linux password.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: *Pausing a server's queue* and four dated sentences. No auditor has seen it.
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: Camera under *Submitted with* and carried on *Submit again* / *Resume*. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — how long a *yes* stands, under the second kind of held job. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The phone's question, where Resume starts and that it needs its server, and *interrupted*. No auditor has seen it.

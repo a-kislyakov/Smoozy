@@ -151,7 +151,7 @@ pub(super) fn the_blenders(wanted: &[&'static str]) -> Vec<(&'static str, PathBu
         ("5.0", "50", "SMOOZY_DESK_BLENDER_50", "/Applications/Blender 5.0.1.app/Contents/MacOS/Blender"),
         ("5.1", "51", "SMOOZY_DESK_BLENDER_51", "/Applications/Blender 5.1.2.app/Contents/MacOS/Blender"),
         ("5.2", "52", "SMOOZY_DESK_BLENDER_52", "/Applications/Blender 5.2.4.app/Contents/MacOS/Blender"),
-        ("5.3", "53", "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.app/Contents/MacOS/Blender"),
+        ("5.3", "53", "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"),
         ("5.4", "54", "SMOOZY_DESK_BLENDER_54", "/Applications/Blender 5.4a.app/Contents/MacOS/Blender"),
     ]
     .into_iter()
@@ -262,7 +262,11 @@ impl TheWorkersOwnSteps for TheDesksMachine {
     fn write_the_recorded_reading(&mut self, composed: &TheReadingAndWhatFollows) {
         self.readings.push(composed.clone());
     }
-    fn ask_the_supervisor_to_place_the_hold(&mut self, reason: &str) -> Option<Identity> {
+    fn ask_the_supervisor_to_place_the_hold(
+        &mut self,
+        reason: &str,
+        _the_file: Option<&SourceReading>,
+    ) -> Option<Identity> {
         self.holds.push(reason.to_string());
         Identity::issue(IdentityKind::Operation).ok()
     }
@@ -498,6 +502,7 @@ pub(super) fn one_job_whole(
             the_machines_clock: &clock,
             the_manifests_reading: None,
             the_manifests_settings_half: None,
+            the_yeses_given: &[],
         })
     };
     let (not_launched, the_renders_status, ordinary, complaints) = match went.ended {

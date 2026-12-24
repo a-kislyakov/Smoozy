@@ -84,6 +84,14 @@ pub struct HoldRecord {
     /// ending drops it, and **the release predicate the placing document
     /// declared** (§8.5).
     pub dependency: Option<Dependency>,
+    /// **The file the question was about**, for a hold placed at a render's
+    /// start: the four values the worker read, in the worker's own written
+    /// form, **carried and never interpreted here** (as added 2026-12-22, for
+    /// `Rendering` S16's *a yes stands for the file it was given about*).
+    /// Absent on a hold placed at submission and on a record an older program
+    /// wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub the_file_it_was_about: Option<String>,
     /// **The release outcome, written once and never rewritten.**
     pub release: Option<Release>,
 }
@@ -597,6 +605,7 @@ mod tests {
             reason: "the first-frame check".into(),
             origin: Origin::Submission,
             dependency,
+            the_file_it_was_about: None,
             release: None,
         }
     }

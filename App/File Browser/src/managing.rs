@@ -889,6 +889,18 @@ mod tests {
         record
     }
 
+    /// **M3b: the system's own folders and what is in them, and nothing that
+    /// only begins with the same letters.**
+    #[test]
+    fn a_system_folder_is_itself_and_what_is_in_it() {
+        for inside in [&b"/etc"[..], b"/etc/", b"/etc//", b"/etc/fstab", b"/usr/lib/x", b"/lib64", b"/var/log/"] {
+            assert!(is_in_a_system_folder(inside), "{}", String::from_utf8_lossy(inside));
+        }
+        for outside in [&b"/"[..], b"", b"/etcetera", b"/library/a", b"/home/etc", b"/root/usr/lib", b"/mnt/var", b"etc", b"/us"] {
+            assert!(!is_in_a_system_folder(outside), "{}", String::from_utf8_lossy(outside));
+        }
+    }
+
     #[test]
     fn a_delete_removes_the_deepest_entries_first() {
         let ordered = the_delete_order(&[

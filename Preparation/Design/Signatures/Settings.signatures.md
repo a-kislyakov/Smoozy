@@ -85,3 +85,5 @@
 
 2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
 2026-12-20 — GPT-6 (Codex) — Clarified where Settings opens on each platform.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Keys belong to All servers; the new-bot steps lost a sentence no screen says.
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — *Is this you?* when a Start arrives. No auditor has seen it.

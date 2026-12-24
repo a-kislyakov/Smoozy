@@ -25,7 +25,7 @@
 //!   `sv-upd`, `sv-updnow`, `sv-rename`, `sv-paste`, `sv-fallbad`, `sv-addkey`.
 //!   **Twenty-seven including `sv-jobcheck`, the failed running-job check,
 //!   `sv-fallpick`, the Edit dialog's fallback-folder picker, and
-//!   `sv-removeall`, the box behind *Delete all servers* (2026-12-05, note 6).**
+//!   `sv-removeall`, the box behind *Remove all servers* (2026-12-05, note 6).**
 //!   *(Twenty-two until 2026-10-16: `sv-addkey`, the Add dialog with its key
 //!   list open — Smoozy's own dropdown of the usable keys, each by name with
 //!   its fingerprint's start, and *Open Keys…* last — drawn by the plan and
@@ -360,7 +360,8 @@ pub(crate) mod words {
     pub const A_JOB: &str = "job";
     pub const JOBS: &str = "jobs";
     pub const TRYING_AGAIN_IN: &str = "retrying in";
-    pub const WAITING_SO_FAR: &str = "waiting so far";
+    pub const SO_FAR: &str = "so far";
+    pub const MINUTES_UNIT: &str = "m";
     pub const SETUP_STOPPED_PART_WAY: &str = "Setup stopped part-way";
     // `Design/Servers § A row`, added 2026-11-14 (when Telegram refuses):
     // `Telegram` F6's three words, each with what to do. Settings' Telegram
@@ -599,8 +600,8 @@ pub(crate) mod words {
     // removal box, shaped as Remove's. The Creator's Mac test-copy notes of
     // 2026-12-05, note 6.
     pub const CONNECT_ALL_SERVERS: &str = "Connect all servers";
-    pub const DELETE_ALL_SERVERS: &str = "Delete all servers";
-    pub const DELETE_ALL_SERVERS_ASKED: &str = "Delete all servers?";
+    pub const REMOVE_ALL_SERVERS: &str = "Remove all servers";
+    pub const REMOVE_ALL_SERVERS_ASKED: &str = "Remove all servers?";
     pub const SMOOZY_FORGETS_THEM: &str =
         "Removes every server from Smoozy. Nothing on the servers changes.";
     pub const JOBS_WERE_LAST_SEEN_ON: &str = "Jobs were last seen on";
@@ -656,13 +657,6 @@ pub(crate) mod words {
     pub const RENAME_ITEM: &str = "Rename…";
     pub const EDIT_ITEM: &str = "Edit…";
     pub const COPY_ADDRESS: &str = "Copy address";
-
-    // `Servers` W40: *"the rented machine goes on running, and goes on being
-    // billed by whoever it was rented from, until somebody destroys the rental
-    // by hand"*. **Made at the add's save, and again wherever `Servers` W41's figure is a
-    // stated absence** (`Servers` W40a). It is not a warning, not a condition and not a
-    // gate.
-    pub const RUNNING_FOR: &str = "running for";
 
     // The one thing this screen can honestly say where an act is not built.
     // **It is not a failure record and it is not a stand-in for one**: it says
@@ -1051,6 +1045,10 @@ pub struct AServerRow {
     /// ticks against the moment and sends nothing. *(Step 10b's first audit
     /// round, item 9.)*
     pub the_next_attempt: Option<TheNextAttempt>,
+    /// **How long Smoozy has waited for a server it restarted** —
+    /// `Design/Servers § A row`: *Restarting · waiting 40s so far*. Nothing on
+    /// any other row. Added 2026-12-22.
+    pub the_restart_wait: Option<TheRestartWait>,
     /// **What it has to render with.**
     pub the_hardware: TheHardware,
     /// The connect control, carrying the connection state.
@@ -1156,6 +1154,17 @@ pub struct TheNextAttempt {
     pub trying_again_in: Prose,
     pub trying_again_now: Prose,
     /// The unit after the seconds (the UI at every size, B-06).
+    pub seconds: Prose,
+}
+
+/// **How long a server Smoozy restarted has kept it waiting**, as the page
+/// counts on from it: the seconds when drawn, and the words around them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TheRestartWait {
+    pub so_far_in_seconds: Verbatim,
+    pub waiting: Prose,
+    pub so_far: Prose,
+    pub minutes: Prose,
     pub seconds: Prose,
 }
 
@@ -1339,7 +1348,7 @@ pub struct TheAllServersScreen {
     pub the_subject_kind: Verbatim,
 }
 
-/// **All servers' own menu: *Connect all servers* and *Delete all servers***
+/// **All servers' own menu: *Connect all servers* and *Remove all servers***
 /// — `Design/Servers § Actions on a row`, `Servers` W19b. **An item with
 /// nothing to act on is shown unavailable.**
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -1348,7 +1357,7 @@ pub struct TheListMenu {
     /// connect. Unavailable where none would.
     pub connect_all: AControl,
     /// Opens [`TheRemovalOfEveryServer`]. Unavailable with no servers.
-    pub delete_all: AControl,
+    pub remove_all: AControl,
 }
 
 /// The Add dialog's own facts.
@@ -1590,7 +1599,7 @@ pub struct TheRemovalBox {
     pub remove: Option<Prose>,
 }
 
-/// **The box behind *Delete all servers*, shaped as Remove's** —
+/// **The box behind *Remove all servers*, shaped as Remove's** —
 /// `Design/Servers § Actions on a row`, `Servers` W19b. Each server listed is
 /// then removed as the one-server box's *Leave it running* or plain *Remove*
 /// removes it: nothing reaches a machine.
@@ -2322,7 +2331,7 @@ pub fn the_removal_of<R: Runtime>(
     )
 }
 
-/// **The box behind *Delete all servers*** — `Servers` W19b. Each row's own
+/// **The box behind *Remove all servers*** — `Servers` W19b. Each row's own
 /// removal box is composed as [`the_removal_of`] composes it, and the box warns
 /// where any of them would.
 ///
@@ -2365,12 +2374,12 @@ pub fn the_removal_of_every_server<R: Runtime>(
     Ok(the_removal_of_every_server_from(boxes))
 }
 
-/// **The box behind *Delete all servers*, from each server's own removal
+/// **The box behind *Remove all servers*, from each server's own removal
 /// box** — so it can be tested. The warning counts the boxes that warn.
 pub fn the_removal_of_every_server_from(boxes: Vec<(String, TheRemovalBox)>) -> TheRemovalOfEveryServer {
     let warned = boxes.iter().filter(|(_, drawn)| drawn.the_warning.is_some()).count();
     TheRemovalOfEveryServer {
-        heading: Prose::new(words::DELETE_ALL_SERVERS_ASKED),
+        heading: Prose::new(words::REMOVE_ALL_SERVERS_ASKED),
         said: Prose::new(words::SMOOZY_FORGETS_THEM),
         the_warning: (warned > 0).then(|| Words {
             lead: Prose::new(words::JOBS_WERE_LAST_SEEN_ON),
@@ -2384,7 +2393,7 @@ pub fn the_removal_of_every_server_from(boxes: Vec<(String, TheRemovalBox)>) -> 
         }),
         servers: boxes.into_iter().map(|(server, _)| Verbatim::new(server)).collect(),
         cancel: Prose::new(words::CANCEL),
-        remove: Prose::new(words::DELETE_ALL_SERVERS),
+        remove: Prose::new(words::REMOVE_ALL_SERVERS),
     }
 }
 
@@ -4187,6 +4196,9 @@ fn a_row(
         the_work: the_setup_takes_the_column(the_work, a_setup_runs_on(&row.local_server_identifier)),
         the_rendering_job,
         the_next_attempt: the_next_attempt(of, the_repair_is_due),
+        the_restart_wait: periods
+            .and_then(|periods| periods.the_restart_mark_of(&row.local_server_identifier))
+            .and_then(|mark| the_restart_wait(of, mark.waited())),
         the_hardware: hardware,
         the_connection: if the_connect_is_underway {
             // **The label the user pressed**, held under the mark so the
@@ -4384,6 +4396,25 @@ fn the_next_attempt(
     })
 }
 
+/// **How long a server Smoozy restarted has kept it waiting** — `Servers` M1:
+/// the mark's own elapsed time, on this computer's clock. The page counts on
+/// from it (`Desktop app and delivery` P10b) and asks nothing.
+fn the_restart_wait(
+    of: WhatIsTrueOfTheServer,
+    waited: Option<std::time::Duration>,
+) -> Option<TheRestartWait> {
+    if condition::presentation(of) != Presentation::Restarting {
+        return None;
+    }
+    Some(TheRestartWait {
+        so_far_in_seconds: Verbatim::new(waited?.as_secs().to_string()),
+        waiting: Prose::new(words::WAITING),
+        so_far: Prose::new(words::SO_FAR),
+        minutes: Prose::new(words::MINUTES_UNIT),
+        seconds: Prose::new(crate::surface::the_underway_shape::SECONDS),
+    })
+}
+
 /// **`Desktop app and delivery` M29's four words, and the dash.**
 ///
 /// **The word is taken from `crate::presentation::the_repairing_server` rather
@@ -4412,7 +4443,7 @@ fn the_work_column(
     match condition::presentation(of) {
         // **`Servers` K8: *restarting* is a fourth presentation and not a
         // fourth observed value**, and `Design/Servers` says it is not a
-        // failure. Its elapsed reading is the period's and there is none.
+        // failure. How long is [`the_restart_wait`]'s, beside this column.
         Presentation::Restarting => vec![Words::plain(words::RESTARTING)],
         Presentation::Repairing => {
             let word = WhatTheColumnSays::Reconnecting;
@@ -5127,7 +5158,7 @@ fn the_list_menu(rows: &[AServerRow]) -> TheListMenu {
             "connect-all",
             rows.iter().any(the_row_would_connect),
         ),
-        delete_all: control(words::DELETE_ALL_SERVERS, "delete-all", !rows.is_empty()),
+        remove_all: control(words::REMOVE_ALL_SERVERS, "remove-all", !rows.is_empty()),
     }
 }
 
@@ -7306,6 +7337,38 @@ mod tests {
             drawn().the_work,
             vec![Words::plain(WhatTheColumnSays::Reconnecting.the_word())]
         );
+    }
+
+    /// **A server Smoozy restarted says how long it has waited** —
+    /// `Design/Servers § A row`: *Restarting · waiting 40s so far*. The reading
+    /// of 2026-12-22, row 2: the row said *Restarting* alone. No other row
+    /// carries one, and the control is not pressable.
+    #[test]
+    fn a_row_smoozy_restarted_says_how_long_it_has_waited() {
+        use smoozy_servers::acting::WhatServersPublishes;
+        use smoozy_servers::condition::ObservedValue;
+        use smoozy_servers::driving::APeriod;
+        use smoozy_servers::period::{OpeningAct, WhoTookIt};
+
+        let row = a_row();
+        let server = row.local_server_identifier.clone();
+        let register = an_empty_register();
+        let period =
+            APeriod::begun(&server, OpeningAct::TheUsersConnectAction, WhoTookIt::TheUser, SystemTime::UNIX_EPOCH);
+        register.a_period_has_begun(&server, &period);
+        let mut publishes = register.where_a_period_publishes();
+        let drawn = || the_screen_from(std::slice::from_ref(&row), &[], None, Some(&register), &Default::default()).rows[0].clone();
+
+        publishes.the_observed_value(&server, ObservedValue::Disconnected);
+        assert!(drawn().the_restart_wait.is_none(), "an ordinary repair is not a restart");
+
+        period.the_restart_mark().set();
+        let restarting = drawn();
+        let wait = restarting.the_restart_wait.expect("the wait is drawn");
+        assert!(wait.so_far_in_seconds.as_str().parse::<u64>().expect("seconds") < 60);
+        assert_eq!((wait.waiting.as_str(), wait.so_far.as_str()), ("waiting", Prose::new("so far").as_str()));
+        assert_eq!((wait.minutes.as_str(), wait.seconds.as_str()), ("m", "s"));
+        assert!(restarting.the_connection.unavailable && restarting.the_connection_is_coming_back);
     }
 
     /// **`Design/Whole app § Anything that isn't instant shows that it's
@@ -9999,7 +10062,6 @@ console.log(note.childNodes.map((one) => one.said).join("|"));
                 read_from: smoozy_keys::fingerprint::ReadFrom::PrivateFile,
             }),
             None,
-            false,
         )
         .expect("a key row")
     }
@@ -11487,7 +11549,7 @@ export function theFailureShape() {
   return drawn;
 }"#,
         ),
-        ("keys.js", r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {} });
+        ("keys.js", r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {}, theServersChanged() {} });
 export function cancelSshKeyPicker() {}
 export function aServerDialogMakesAKey() {}
 export function aServerDialogPicksAKey() {}"#),
@@ -11500,6 +11562,7 @@ export function theServersAreAskedForAgain() { globalThis.paneAskedAgain = (glob
         (
             "the-underway-shape.js",
             r#"export function theCountdown() { return { nodeType: 1 }; }
+export function theWaitSoFar() { return { nodeType: 1 }; }
 export function theMarkOnAControl(control) { control.classList.add("uway"); return control; }
 export function theMarkComesOffAControl(control) { control.classList.remove("uway"); return control; }"#,
         ),
@@ -12551,7 +12614,6 @@ console.log(JSON.stringify({
                 read_from: smoozy_keys::fingerprint::ReadFrom::PrivateFile,
             }),
             smoozy_keys::rows::Name::from_the_comment_field(name),
-            false,
         )
         .expect("a key row")
     }
@@ -12761,7 +12823,7 @@ export function theCurrentPlace() { return ALL_SERVERS; }
 export function theCurrentPlaceIs(place, which) { (globalThis.went ||= []).push([place, which]); }
 export function theRailIsReadAgain() {}"#
                     .to_string(),
-                "keys.js" => r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {} });
+                "keys.js" => r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {}, theServersChanged() {} });
 export function cancelSshKeyPicker() {}
 export function aServerDialogMakesAKey(caller, handBack) { globalThis.handBack = handBack; }
 export function aServerDialogPicksAKey(context, handBack) {
@@ -12948,7 +13010,7 @@ export function theCurrentPlace() { return ALL_SERVERS; }
 export function theCurrentPlaceIs(place, which) { (globalThis.went ||= []).push([place, which]); }
 export function theRailIsReadAgain() {}"#
                     .to_string(),
-                "keys.js" => r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {} });
+                "keys.js" => r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {}, theServersChanged() {} });
 export function cancelSshKeyPicker() {}
 export function aServerDialogMakesAKey(caller, handBack) { globalThis.handBack = handBack; }
 export function aServerDialogPicksAKey(context, handBack) {
@@ -13569,27 +13631,27 @@ export function theRailIsReadAgain() {}"#
     /// **All servers' own menu greys an item with nothing to act on** —
     /// `Design/Servers § Actions on a row`, the Creator's Mac test-copy notes
     /// of 2026-12-05, note 6. *Connect all servers* follows the rows' own
-    /// connect controls; *Delete all servers* needs a server.
+    /// connect controls; *Remove all servers* needs a server.
     #[test]
     fn the_list_menu_greys_what_has_nothing_to_act_on() {
         let none = the_screen_from(&[], &[], None, None, &Default::default()).the_list_menu;
         assert_eq!(none.connect_all.label.as_str(), Prose::new("Connect all servers").as_str());
-        assert_eq!(none.delete_all.label.as_str(), Prose::new("Delete all servers").as_str());
-        assert!(none.connect_all.unavailable && none.delete_all.unavailable);
+        assert_eq!(none.remove_all.label.as_str(), Prose::new("Remove all servers").as_str());
+        assert!(none.connect_all.unavailable && none.remove_all.unavailable);
 
         let (connected, register) = a_connected_server();
         let only_connected =
             the_screen_from(std::slice::from_ref(&connected), &[], None, Some(&register), &Default::default());
         assert!(only_connected.the_list_menu.connect_all.unavailable, "nothing is left to connect");
-        assert!(!only_connected.the_list_menu.delete_all.unavailable);
+        assert!(!only_connected.the_list_menu.remove_all.unavailable);
 
         let both = the_screen_from(&[connected, a_row()], &[], None, Some(&register), &Default::default());
         assert!(!both.the_list_menu.connect_all.unavailable, "a disconnected server can be connected");
         assert_eq!(both.the_list_menu.connect_all.act.as_str(), "connect-all");
-        assert_eq!(both.the_list_menu.delete_all.act.as_str(), "delete-all");
+        assert_eq!(both.the_list_menu.remove_all.act.as_str(), "remove-all");
     }
 
-    /// **`Servers` W19b: the box behind *Delete all servers* warns where any
+    /// **`Servers` W19b: the box behind *Remove all servers* warns where any
     /// server's own box would, and says how many**; with none it is Remove's
     /// plain confirmation for every server.
     #[test]
@@ -13608,10 +13670,10 @@ export function theRailIsReadAgain() {}"#
         };
 
         let plain = the_removal_of_every_server_from(vec![("a".into(), quiet()), ("b".into(), quiet())]);
-        assert_eq!(plain.heading.as_str(), Prose::new("Delete all servers?").as_str());
+        assert_eq!(plain.heading.as_str(), Prose::new("Remove all servers?").as_str());
         assert_eq!(plain.said.as_str(), Prose::new("Removes every server from Smoozy. Nothing on the servers changes.").as_str());
         assert!(plain.the_warning.is_none());
-        assert_eq!(plain.remove.as_str(), Prose::new("Delete all servers").as_str());
+        assert_eq!(plain.remove.as_str(), Prose::new("Remove all servers").as_str());
         assert_eq!(plain.cancel.as_str(), Prose::new("Cancel").as_str());
         let listed: Vec<&str> = plain.servers.iter().map(Verbatim::as_str).collect();
         assert_eq!(listed, ["a", "b"]);
@@ -13693,12 +13755,12 @@ export function theRailIsReadAgain() {}"#
             "railRowOutlined": true,
             "afterEscape": false,
             "byThePick": [true, false],
-            "listItems": [["Connect all servers", false], ["Delete all servers", false]],
+            "listItems": [["Connect all servers", false], ["Remove all servers", false]],
             "entryOutlined": true,
             "rowsOutlined": [false, false],
             "connected": [["connect", away.local_server_identifier]],
             "entryAfterThePick": false,
-            "box": ["Delete all servers?", "Removes every server from Smoozy. Nothing on the servers changes.", "Cancel", "Delete all servers"],
+            "box": ["Remove all servers?", "Removes every server from Smoozy. Nothing on the servers changes.", "Cancel", "Remove all servers"],
             "removed": [
                 [connected.local_server_identifier, false, false],
                 [away.local_server_identifier, false, false],
@@ -13776,7 +13838,7 @@ window.__TAURI__.core.invoke = (command, args) => {
 };
 fire(host, "contextmenu");
 await settle();
-fire(all(theMenu()).find((one) => one.tag === "button" && said(one) === "Delete all servers"), "click");
+fire(all(theMenu()).find((one) => one.tag === "button" && said(one) === "Remove all servers"), "click");
 await settle();
 const box = all(host).find((one) => one.classList && one.classList.contains("mbox"));
 out.box = [
@@ -14044,6 +14106,7 @@ export function theFailureShape() {
         (
             "the-underway-shape.js",
             r#"export function theCountdown() { return { nodeType: 1 }; }
+export function theWaitSoFar() { return { nodeType: 1 }; }
 export function theMarkOnAControl(control) { control.classList.add("uway"); return control; }
 export function theMarkComesOffAControl(control) { control.classList.remove("uway"); return control; }"#,
         ),

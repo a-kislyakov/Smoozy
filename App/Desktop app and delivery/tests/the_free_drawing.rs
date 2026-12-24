@@ -143,11 +143,15 @@ fn the_free_drawing_walks_and_about_keeps_its_offline_texts() {
         // paused and the phone's `/pause` (want 9 of the product review).
         // 424 from 2026-12-01: `res-cam`, a camera chosen over camera-bound
         // timeline markers (want 2 of the product review).
-        // 426 from 2026-12-05: `sv-removeall`, Delete all servers (the
+        // 426 from 2026-12-05: `sv-removeall`, now Remove all servers (the
         // Creator's Mac test-copy notes, note 6). The 425th arrived unrecorded
         // with the drawing changes committed in a8b09b2ce.
         // Four manual check states (Desktop app and delivery Z26–Z30).
-        assert_eq!(read["count"], 430);
+        // 432 from 2026-12-23: `tg-asks`, a job stopped as its render starts
+        // asking on the phone, and `h-cleared`, a preview cleared by age.
+        // 433 from the same day: `ow-shared`, a compositor two scenes share.
+        // 434 from the same day: `set-bot-you`, *Is this you?*.
+        assert_eq!(read["count"], 434);
         assert_eq!(read["licence"], std::fs::read_to_string(here.join("../../COPYING")).unwrap());
         assert!(read["noticesLength"].as_u64().unwrap() > 1_000_000, "complete notices, not a sample");
     }
@@ -193,6 +197,21 @@ window.addEventListener('load', ()=>{
     check(!document.querySelector('#svlist').textContent.includes('could not check for running jobs.'), 'server warning leaked');
     go('fb-admin-root'); go('fb-refused');
     check(document.querySelector('#fb-admin-answer').hidden, 'admin result leaked');
+
+    // 2026-12-23: the phone's question at a job's start, the cleared preview
+    // and the waiting job's words.
+    go('tg-asks');
+    const asks=document.querySelector('[data-t21="tg-asks"]');
+    check(!asks.hidden && asks.textContent.includes('Needs your answer.') && !asks.textContent.includes('Render all'),'the question at a start');
+    check(Array.from(document.querySelectorAll('#tgscroll [data-tg="done"]')).every(el=>el.hidden),'the finished messages set aside');
+    go('h-cleared');
+    const cleared=document.querySelector('#historyview [data-t21="h-cleared"]');
+    check(!cleared.hidden && cleared.querySelector('.silent').textContent==='Preview cleared after 30\u00a0days.','the cleared preview');
+    check(Array.from(document.querySelectorAll('#historyview .qdside .preview')).every(el=>el.closest('[hidden]')),'no picture beside it');
+    go('h-ok');
+    check(cleared.hidden && !document.querySelector('#historyview .qdside .preview').closest('[hidden]'),'the picture comes back');
+    go('q-wait');
+    check(document.querySelector('#queueview .statusline[data-ff="wait"]').textContent.trim()==='Waiting','a waiting job says Waiting');
 
     go('q-again');
     const rerun=document.querySelector('#queueview .qrow[data-qr="run held"]');
@@ -265,7 +284,7 @@ window.addEventListener('load', ()=>{
     }
     for(const [value, shown] of [['upd',[]],['upd-running',['running']],['upd-setup',['setup']],['upd-linux',['linux']],['upd-pagefail',['pagefail']]]) {
       go(value);
-      check(!upd.hidden && checking.hidden && !offer.hidden && offer.querySelector('.upd-new') && offer.querySelector('h3').textContent.includes('is ready to'),'the update box '+value);
+      check(!upd.hidden && checking.hidden && !offer.hidden && offer.querySelector('.upd-new') && offer.querySelector('h3').textContent.replace(/\u00a0/g,' ')===(value==='upd-linux'?'Smoozy 2.5.0 is available':'Smoozy 2.5.0 is ready to install'),'the update box '+value);
       const drawn=Array.from(upd.querySelectorAll('[data-ub]')).filter(e=>!e.hidden).map(e=>e.dataset.ub);
       check(JSON.stringify(drawn)===JSON.stringify(shown),'the update box '+value+' drew '+drawn);
     }
@@ -273,7 +292,7 @@ window.addEventListener('load', ()=>{
     const quit=document.getElementById('quitbox');
     check(!quit.hidden && quit.querySelector('h3').textContent.replace(/\u00a0/g,' ')==='Quit Smoozy?','quit-busy heading');
     const quitText=quit.querySelector('.msub').textContent.replace(/\u00a0/g,' ');
-    check(quitText.includes('Uploads and downloads in progress stop.') && quitText.includes('Server setups in progress stop.') && quitText.includes('Jobs keep rendering on their servers.'),'quit-busy body: '+quitText);
+    check(quitText.includes('Uploads and downloads in progress stop. Only auto-downloads resume when you reconnect.') && quitText.includes('Server setups in progress stop.') && quitText.includes('Jobs keep rendering on their servers.'),'quit-busy body: '+quitText);
     const quitButtons=Array.from(quit.querySelectorAll('.mact button')).map(b=>b.textContent);
     check(JSON.stringify(quitButtons)===JSON.stringify(['Cancel','Quit']),'quit-busy buttons: '+quitButtons);
     document.getElementById('free-drawing-result').textContent=JSON.stringify({faults,count:state.options.length,licence,noticesLength}).replace(/[<>&\u00a0]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));

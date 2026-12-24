@@ -429,10 +429,15 @@ mod tests {
         let server = a_server();
         let first = a_job();
         let second = a_job();
-        let state = a_state(&[first.clone(), second.clone()]);
+        let mut state = a_state(&[first.clone(), second.clone()]);
+        state.notes[1].1 = TheNote::created_with_the_job_record("the second's label");
         let offer = the_adoption_offer(&state, &HashSet::new(), &Tombstones::default());
         let mut record = TheRecordInHand::default();
         let adopted = accept(&mut record, &server, &offer, &state).expect("accepted");
+        // **Each takes its own note**, never the other's.
+        for (job, (_, note)) in adopted.iter().zip(&state.notes) {
+            assert_eq!(job.the_note.as_ref(), Some(note));
+        }
         assert_eq!(record.writes, 1, "one durable write for the whole offer");
         assert_eq!(adopted.len(), 2);
         assert_eq!(adopted[0].job, first);

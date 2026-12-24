@@ -420,6 +420,10 @@ impl APeriod {
         W: Wait,
         D: TheDesktopsSide,
     {
+        // **Q17: the warning is bounded to the declared break**, and this is
+        // begun once for each: [`APeriod::drive`] comes here only from a break,
+        // and comes back only after a new connection.
+        self.warning = ChangedIdentityWarning::none_yet();
         // **N11: where the period carries the restart mark, the ordinary repair
         // is suppressed and §4.2's policy runs instead.**
         let mut marked = MarkedPeriodPolicy::fresh();
@@ -833,7 +837,8 @@ impl APeriod {
     }
 
     /// **Q6's accept path**: the recorded value is replaced and the next attempt
-    /// goes ahead, so the warning may be raised again in a later repair.
+    /// goes ahead. A later repair may warn again with or without this, since
+    /// each begins the warning afresh (Q17).
     pub fn the_user_accepted_the_changed_identity(&mut self) {
         self.warning.the_user_accepted();
     }
@@ -1682,6 +1687,39 @@ mod tests {
             ended,
             HowTheDrivingEnded::ThePeriodEnded(PeriodEnding::TheApplicationRunEnds)
         );
+    }
+
+    /// **Q17: one warning for each break.** The identity changes at noon, the
+    /// user accepts, and it changes again in the evening: both are told. Inside
+    /// one break a question left unanswered is asked once, however many
+    /// attempts and runs meet it. Until 2026-12-22 the second change was
+    /// refused and never told.
+    #[tokio::test]
+    async fn a_second_changed_identity_in_one_period_is_told_and_an_unanswered_one_is_asked_once() {
+        let mut matches = a_row();
+        matches.remembered_host_key =
+            Some(crate::store::RememberedHostKey::approved(AMachine::THE_HOST_KEY.to_vec()));
+        let mut differs = matches.clone();
+        differs.remembered_host_key = Some(crate::store::RememberedHostKey::approved(b"another key".to_vec()));
+        let mut accepted = matches.clone();
+        accepted.remembered_host_key = None;
+
+        let mut desk = TheDesk::with(AMachine {
+            live_connections_that_break: 2,
+            ..AMachine::answering()
+        });
+        let mut period = driven(&mut desk);
+        // The opening attempt matches. The first break meets a changed key at
+        // twelve attempts, which is a whole run and part of the next, and then
+        // the user accepts. The second break meets another.
+        let mut answers = vec![Some(matches.clone())];
+        answers.extend(std::iter::repeat_n(Some(differs.clone()), 12));
+        answers.extend([Some(accepted.clone()), Some(differs.clone()), Some(differs), Some(accepted)]);
+        let mut record = TheRecord::answering(answers);
+        let warned = period.drive(&matches, &mut desk.half, &mut record).await;
+        assert_eq!(warned, HowTheDrivingEnded::ThePeriodEnded(PeriodEnding::TheApplicationRunEnds));
+        assert_eq!(desk.half.opener.attempts_made(), 17);
+        assert_eq!(desk.half.publishes.changed_identity_warnings, 2, "Q17: once for each break");
     }
 
     /// **A record that answers nothing costs the attempt nothing**: it is made

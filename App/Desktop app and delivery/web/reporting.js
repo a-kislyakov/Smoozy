@@ -468,12 +468,12 @@ function theCopyIcon() {
   svg.setAttribute("stroke-width", "1.3");
   svg.setAttribute("stroke-linejoin", "round");
   const box = document.createElementNS(SVG_NS, "rect");
-  for (const [name, value] of [["x", "5.5"], ["y", "5.5"], ["width", "8.2"], ["height", "8.2"], ["rx", "1.1"]]) {
+  for (const [name, value] of [["x", "5.6"], ["y", "5.6"], ["width", "8.1"], ["height", "8.1"], ["rx", "1.4"]]) {
     box.setAttribute(name, value);
   }
   svg.appendChild(box);
   const behind = document.createElementNS(SVG_NS, "path");
-  behind.setAttribute("d", "M10.5 2.3H3.4a1.1 1.1 0 0 0-1.1 1.1v7.1");
+  behind.setAttribute("d", "M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9");
   svg.appendChild(behind);
   return svg;
 }

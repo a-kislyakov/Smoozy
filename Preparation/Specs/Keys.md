@@ -18,9 +18,9 @@ From Add Server or Edit Server, the user can pick an existing usable key, create
 
 Creating a key takes the same details from All servers and from a server dialog. The user gives:
 
-- **A name.** This is the key's *comment* — the human-readable tag SSH keeps to identify a key. By default it is the name the user goes by on this computer, joined to the computer's own name, and it travels with the public half. *(documented — see [Sources](Sources/Keys.sources.md))* The public half is the half that gets put on the machine the user wants to log in to. *(documented — see [Sources](Sources/Keys.sources.md))* For Smoozy that machine is the rented server, so the public half is the one the user later hands over.
+- **A name.** A key has one name, and it is the name of its file. The key's *comment*, the human-readable tag SSH keeps inside a key, says the same, and it travels with the public half. *(documented — see [Sources](Sources/Keys.sources.md))* The public half is the half that gets put on the machine the user wants to log in to. *(documented — see [Sources](Sources/Keys.sources.md))* For Smoozy that machine is the rented server, so the public half is the one the user later hands over.
 
-  Smoozy **suggests naming the key after the provider it is being made for**. A key is made for a provider once and then used for every machine rented there, so the name is the only thing that later says which key belongs where — the fingerprint tells two keys apart but says nothing about which provider holds which. Without that, the user picks between keys in the Add Server dialog with nothing to go on, and a wrong pick is not caught until the connection fails. The suggestion is meant to be prominent rather than tucked away, and it stays a suggestion: the user can type anything, and the default stands if they leave it. This is one of the places Smoozy speaks in provider terms without knowing any provider (see the [module map](Whole%20app.md)). Label: **Creator-stated** (2026-07-27). Settled at Design (2026-08-23): the name field leads the dialog and the suggestion sits under it as a sentence rather than a rule — *Name it after the provider you are renting from* — with the default already in the field.
+  Smoozy **suggests naming the key after the provider it is being made for**. A key is made for a provider once and then used for every machine rented there, so the name is the only thing that later says which key belongs where — the fingerprint tells two keys apart but says nothing about which provider holds which. Without that, the user picks between keys in the Add Server dialog with nothing to go on, and a wrong pick is not caught until the connection fails. The suggestion is meant to be prominent rather than tucked away, and it stays a suggestion: the user can type anything, and a key left unnamed is called *smoozy*. This is one of the places Smoozy speaks in provider terms without knowing any provider (see the [module map](Whole%20app.md)). Label: **Creator-stated** (2026-07-27). Settled at Design (2026-08-23): the name field leads the dialog. Changed 2026-12-23, Creator-stated: the field opens empty with *Your provider's name* in grey, and the grey text goes as the user types.
 - **A passphrase, optionally.** A key can be left without one, or protected with a passphrase (see [Passphrases](#passphrases)).
 - **The key type.** Smoozy picks a sensible modern default, so the user can just accept it; an advanced choice lets them pick a different type.
 
@@ -28,7 +28,7 @@ Smoozy generates the private and public halves and stores them where the operati
 
 **On a computer that does not have what Smoozy needs, Smoozy makes no key and checks none, and says so.** Making a key and checking one both rest on a small program that comes with the operating system. Almost every computer has it; a few do not — a stripped-down Linux, or a work machine built to somebody else's recipe. Where it is missing, Smoozy says so plainly and once, where the user is looking: it makes nothing, checks nothing, and **does not call the keys the user already has broken**, because they are not. On Windows the line names Optional features and OpenSSH Client, so the user knows where to add it. On other systems the user is not asked to install anything. Ruled by the build runner, 2026-11-16, on the Creator’s standing word. What is said, and where, is Design's. Label: **Creator-stated** (2026-08-25).
 
-The name the user types sets both the comment and the key's filename: a key named *hyperstack* is stored as `hyperstack` and `hyperstack.pub`. Label: **Creator-stated** (2026-10-08, sixth notes, note 6). Keys already made are not renamed. The rest of the filename scheme is an Architecture detail, but one rule holds at this level: a key file is a local file, so the whole-app promise that Smoozy never silently overwrites one covers it (see [Whole app](Whole%20app.md)). How a collision is resolved is part of the filename scheme left to Architecture. Settled at Design (2026-08-23): it is never shown, because the scheme takes the next free number rather than asking; the file's name appears on the row and at the end of the made-key dialog.
+**One name everywhere.** The name the user types is the key's filename, its comment and what every list shows: a key named *hyperstack* is stored as `hyperstack` and `hyperstack.pub`, and a second one is *hyperstack_2* in all three places. A key added from elsewhere shows the name of the file the user picked, never its comment. Label: **Creator-stated** (2026-10-08, sixth notes, note 6; widened 2026-12-23: a file's name and a key's name were two things and nobody could tell them apart). Keys already made are not renamed, and a key already listed keeps the name it shows; one listed with no name takes its file's. The rest of the filename scheme is an Architecture detail, but one rule holds at this level: a key file is a local file, so the whole-app promise that Smoozy never silently overwrites one covers it (see [Whole app](Whole%20app.md)). How a collision is resolved is part of the filename scheme left to Architecture. Settled at Design (2026-08-23): it is never shown, because the scheme takes the next free number rather than asking.
 
 ## Using a key that already exists
 
@@ -64,7 +64,7 @@ Existing keys protected with a passphrase are supported the same as ones Smoozy 
 
 ## Telling keys apart
 
-A key's name is its comment, and it can repeat — two keys made on one machine that both take the default name carry the same name, though the second one's files take a number — and Smoozy never changes it after creation (see [What Keys does not do](#what-keys-does-not-do)). So the name alone can't reliably identify a key.
+A key's name is its file's name, and it can repeat: two files in two folders can both be called *id_rsa*. Smoozy never changes it after creation (see [What Keys does not do](#what-keys-does-not-do)). So the name alone can't reliably identify a key.
 
 Smoozy makes each key's full **fingerprint** available in its details. The fingerprint is a short code effectively unique to each key. *(documented — see [Sources](Sources/Keys.sources.md))* Where names alone cannot tell keys apart, the list shows enough of the fingerprint to distinguish them.
 
@@ -75,8 +75,6 @@ The fingerprint is also what identifies a key as **the same key over time** — 
 If the user points at a key whose fingerprint Smoozy already knows, Smoozy refuses the second reference with a plain message and keeps one entry.
 
 If a new or newly referenced key would share the name of one Smoozy already knows but has a **different fingerprint**, Smoozy points that out, since the two are different keys under one name.
-
-When the shared name is the default one, Smoozy stays quiet: this assumes two keys sharing the default name are two ordinary keys made on one machine, not a clash the user needs to hear about — and Smoozy cannot know that for certain.
 
 Settled at Design (2026-08-23): the fingerprint sits on the row in the fixed-width face and stays there while a key is unusable, being the only thing that can say whether a file the user points at is the same key; the duplicate-name warning is a statement when the second key arrives, naming the other key's fingerprint, and never a refusal.
 
@@ -100,7 +98,7 @@ If saved servers rely on the key, Smoozy names them and asks before removing it.
 
 ## What Keys does not do
 
-- It does not rename keys. A key's name is set once, at creation, and not changed afterwards.
+- It does not rename keys. A key's name is set once, at creation, and not changed afterwards. Where the user renames the file themselves and points Smoozy at it again, the key takes the file's new name.
 - It does not add, change, or remove the passphrase on an existing key. Clearing a *remembered* passphrase is a different thing — that only forgets Smoozy's saved copy, and the key's own passphrase is never changed. Like the no-rename stance above, this is a deliberate exclusion, not a gap.
 - It does not move or copy a referenced key file — it references the file where it sits.
 - It does not produce certificates for the keys it generates.

@@ -660,6 +660,7 @@ mod tests {
             reason: "the first frame has not arrived".into(),
             origin: Origin::Submission,
             dependency: None,
+            the_file_it_was_about: None,
             release: None,
         }
     }

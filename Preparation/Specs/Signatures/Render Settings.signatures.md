@@ -46,3 +46,4 @@
 2026-11-10 — Claude Opus 5.5 (Claude Code subagent), holding `Audits/Build/Twenty-ninth notes/Brief — the drawing pass.md`, outside any round — note 6: *None ticked renders nothing*. No auditor has seen it.
 
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: Camera in Render Settings, First-frame check, Render again, and `Sources/Render Settings.sources.md` entry. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — EEVEE's own time limit from Blender 5.3, at two places; the line at the top of an unchecked file is the warning. No auditor has seen it.

@@ -156,3 +156,9 @@
 2026-12-01 — Claude Opus 5.5, the build runner, outside any round — A9h *The count*: the summary reference removed.
 
 2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: after F27, some files never leave this computer and no look finds them; after G14b, what joins a send by itself leaves out hidden folders and programs' own data. One sources entry. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code), build runner — A hidden file waits for a press as a file in a hidden folder does, but for one under a folder row. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — M14c added (each fixed copy has one path in a render; the `fixed-2` segment) with notes at A2, A3 and M8b, and G3's build detail on a file that crashes Blender while its linked files are missing. No auditor has seen it.

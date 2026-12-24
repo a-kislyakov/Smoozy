@@ -951,7 +951,7 @@ mod on_a_desk_with_openssh {
     /// **What stops it is real and is the transport's own**: every channel on a
     /// connection is fed from the one loop that reads the socket, and that loop
     /// waits whenever one channel's queue is full — a hundred messages
-    /// (`russh` 0.63.1, `client/encrypted.rs`, the channel-data arm's
+    /// (`russh` 0.65.4, `client/encrypted.rs`, the channel-data arm's
     /// `chan.send(…).await`). Here one transfer channel asks for far more than
     /// that and is never read, which is the plainest way to make it happen.
     /// **From then on nothing on the connection moves**: the Files reading
@@ -1004,17 +1004,26 @@ mod on_a_desk_with_openssh {
             "the first reading reads: {first:?}"
         );
 
-        // **One channel asks for 12 MiB in 32 KiB pieces and reads none of
-        // it.**
+        // **One channel asks for 24 MiB in 32 KiB pieces and then reads none
+        // of it.** A second is open beside it, for what is asked later: a
+        // channel that writes takes in its own replies (`Server protocol and
+        // transfers` C19's paragraph of 2026-12-23), so the first asking again
+        // would set the loop going.
         let large = far_end.home.join("large-to-read.bin");
-        std::fs::write(&large, vec![7u8; 12 * 1024 * 1024]).expect("a file to read");
+        std::fs::write(&large, vec![7u8; 24 * 1024 * 1024]).expect("a file to read");
+        let beside = sessions.a_transfer_channel().await.expect("a second transfer channel");
+        let mut beside = Subsystem::negotiate(beside).await.expect("the second subsystem");
+        let its_handle = beside
+            .open_to_read(large.to_string_lossy().as_bytes())
+            .await
+            .expect("the file opens on it too");
         let channel = sessions.a_transfer_channel().await.expect("a transfer channel");
         let mut unread = Subsystem::negotiate(channel).await.expect("the subsystem");
         let handle = unread
             .open_to_read(large.to_string_lossy().as_bytes())
             .await
             .expect("the file opens");
-        for piece in 0..384u64 {
+        for piece in 0..768u64 {
             unread
                 .send_a_read(&handle, piece * 32 * 1024, 32 * 1024)
                 .await
@@ -1027,14 +1036,15 @@ mod on_a_desk_with_openssh {
         // tear-down among them, as on a machine where readings and commands
         // went on being asked while nothing answered.
         let still_asking = tokio::spawn(async move {
-            for piece in 384..416u64 {
-                if unread.send_a_read(&handle, piece * 32 * 1024, 32 * 1024).await.is_err() {
+            for piece in 0..32u64 {
+                if beside.send_a_read(&its_handle, piece * 32 * 1024, 32 * 1024).await.is_err() {
                     break;
                 }
             }
-            unread
+            beside
         });
         tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!still_asking.is_finished(), "the transport is still turning, so this test holds nothing");
         let stopped = Instant::now();
         let seconds = |at: Instant| at.saturating_duration_since(stopped).as_secs_f64();
 
@@ -1075,6 +1085,7 @@ mod on_a_desk_with_openssh {
             reading.abort();
         }
         still_asking.abort();
+        drop(unread);
         came.the_tear_down_returned = tokio::time::timeout(Duration::from_secs(10), tear_down_returned)
             .await
             .ok()

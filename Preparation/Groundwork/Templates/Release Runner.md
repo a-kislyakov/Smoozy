@@ -80,8 +80,6 @@ You are the release runner. Your job is to make one new version of Smoozy and pu
 ## What to tell the Creator at the end
 
 **Two things and no more**: that the version is out, and where. If something stopped you, say what it was in their terms — they do not read code.
-
-**For 0.1.7, one more line, Creator-asked 2026-09-30:** say plainly that it is ready for them to test with their own hands, and how to get it onto their Mac. They asked to be told the moment that is true, whichever chat it happens in. **How to get it onto a Mac, corrected 2026-10-02 before 0.1.8:** unzip it, move the app to Applications, then run `xattr -dr com.apple.quarantine "/Applications/<the app's name as built>.app"` in Terminal once, and open it. **Do not send them to *Privacy & Security → Open Anyway*** — on current macOS an app that is not yet notarized reads as *damaged* and offers no override there. Say the same in the release's own notes.
 ```
 
 ---

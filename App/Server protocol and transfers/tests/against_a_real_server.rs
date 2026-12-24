@@ -114,6 +114,10 @@ const RUNS_UNTIL_ITS_CHANNEL_IS_CLOSED: &str = "a command that runs until its ch
 /// thirteenth notes, piece H.
 const PRINTS_AND_RUNS_ON: &str = "a command that prints and runs on";
 
+/// **A command that prints without end** — here, past the limit and then done,
+/// so the test ends either way.
+const PRINTS_WITHOUT_END: &str = "a command that prints without end";
+
 #[derive(Clone)]
 struct Machine {
     saw: Arc<WhatTheMachineSaw>,
@@ -134,7 +138,7 @@ impl russh::server::Handler for Machine {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        _key: &russh::keys::PublicKey,
+        _key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         self.saw
             .authentication_attempts
@@ -170,6 +174,20 @@ impl russh::server::Handler for Machine {
                 .lock()
                 .expect("nothing panics holding this")
                 .push(channel);
+            return Ok(());
+        }
+        if command == PRINTS_WITHOUT_END.as_bytes() {
+            let handle = session.handle();
+            tokio::spawn(async move {
+                let piece = vec![b'x'; 1024 * 1024];
+                for _ in 0..(smoozy_server_protocol::transport::ssh::THE_MOST_ONE_COMMAND_PRINTS / piece.len() + 4) {
+                    if handle.data(channel, piece.clone()).await.is_err() {
+                        return;
+                    }
+                }
+                let _ = handle.exit_status_request(channel, 0).await;
+                let _ = handle.close(channel).await;
+            });
             return Ok(());
         }
         if command == PRINTS_AND_RUNS_ON.as_bytes() {
@@ -659,6 +677,28 @@ async fn bad_batch_2_a_bounded_command_releases_its_session_and_connection() {
     assert_eq!(next.output_as_text(), Some("Linux\n"));
     assert_eq!(machine.saw.closed_by_the_caller.lock().unwrap().len(), 1,
         "the timed-out command must release its session");
+    connection.tear_down().await;
+    machine.shut_down.shutdown("test completed".to_string());
+}
+
+/// **§1.1 item 2, *every answer has a limit*, 2026-12-22: a command that prints
+/// without end is stopped at the limit**, its channel closed and nothing of it
+/// kept, and the next command on the connection answers.
+#[tokio::test]
+async fn a_command_that_prints_without_end_is_stopped_at_the_limit() {
+    let scratch = Scratch::new("prints-without-end");
+    let host_key = scratch.a_key("host", "");
+    let client_key = scratch.a_key("client", "");
+    let machine = a_machine(&host_key).await;
+    let mut connection = open(
+        &endpoint(machine.address), credential(&client_key, None), AT_THE_DESK,
+        Box::new(Compares { answer: HostTrust::Proceed, offered: Arc::new(Mutex::new(None)) }),
+    ).await.expect("the local test connection opens");
+    let result = connection.run_one_command(CommandString::constant(PRINTS_WITHOUT_END)).await.expect("it is answered");
+    assert_eq!((result.status, result.output.len()), (None, 0));
+    assert!(!result.complaint.is_empty());
+    let next = connection.run_one_command(CommandString::constant("uname -s")).await.unwrap();
+    assert_eq!(next.output_as_text(), Some("Linux\n"));
     connection.tear_down().await;
     machine.shut_down.shutdown("test completed".to_string());
 }

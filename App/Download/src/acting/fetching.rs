@@ -374,6 +374,9 @@ pub struct AUnitOwed {
 /// counts the pool.
 pub struct TheFetchQueue {
     owed: Vec<AUnitOwed>,
+    /// **P3 as added 2026-12-22: the units that failed in this pass**, still
+    /// owed and not offered until [`TheFetchQueue::a_pass_begins`].
+    owed_at_a_later_pass: Vec<AUnitOwed>,
     in_flight: usize,
     point: AdmissionPoint,
     /// **D6: the destination conditions standing at this moment, by D4's own
@@ -396,6 +399,7 @@ impl TheFetchQueue {
     pub fn at_a_server() -> TheFetchQueue {
         TheFetchQueue {
             owed: Vec::new(),
+            owed_at_a_later_pass: Vec::new(),
             in_flight: 0,
             point: AdmissionPoint::over(smoozy_file_browser::pool::THE_DECLARED_ORDER.to_vec()),
             the_standing_conditions: Vec::new(),
@@ -417,9 +421,11 @@ impl TheFetchQueue {
     }
 
     pub(crate) fn withdraw_the_unstarted_auto_download(&mut self, key: &[u8]) {
-        self.owed.retain(|unit| {
-            unit.key != key || unit.arranged_by != WhatArrangedIt::AnAutoDownloadArrangement
-        });
+        for units in [&mut self.owed, &mut self.owed_at_a_later_pass] {
+            units.retain(|unit| {
+                unit.key != key || unit.arranged_by != WhatArrangedIt::AnAutoDownloadArrangement
+            });
+        }
     }
 
     /// **D4: one condition raised, keyed on the refusal's kind and the
@@ -444,6 +450,27 @@ impl TheFetchQueue {
             .retain(|already| already != key);
     }
 
+    /// **Every condition standing at one destination withdrawn**, whatever its
+    /// kind: the probe that passed wrote to that place (D5, D8).
+    pub fn every_condition_at_was_withdrawn(&mut self, the_destination_normalised: &[u8]) {
+        self.the_standing_conditions
+            .retain(|already| already.the_destination_folder_normalised != the_destination_normalised);
+    }
+
+    /// The next unit this queue would offer, held or not — whose size D7's
+    /// probe needs room for.
+    pub fn the_next_owed(&self) -> Option<&AUnitOwed> {
+        self.owed.first().or_else(|| self.owed_at_a_later_pass.first())
+    }
+
+    /// **A pass's fetches begin**: what failed in an earlier one may be offered
+    /// again, at its own place in the order (P3).
+    pub fn a_pass_begins(&mut self) {
+        for unit in std::mem::take(&mut self.owed_at_a_later_pass) {
+            self.owe(unit);
+        }
+    }
+
     /// Whether a unit may be offered at all, **asked of its own destination**.
     ///
     /// **D6 read per unit**: an arrangement whose own destination folder is
@@ -459,9 +486,9 @@ impl TheFetchQueue {
         )
     }
 
-    /// How many units are still owed.
+    /// How many units are still owed, now or at a later pass.
     pub fn owed(&self) -> usize {
-        self.owed.len()
+        self.owed.len() + self.owed_at_a_later_pass.len()
     }
 
     /// **The one offer, and the three gates in front of it.**
@@ -521,7 +548,7 @@ impl TheFetchQueue {
     pub fn it_failed_and_may_come_back(&mut self, unit: AUnitOwed) {
         self.a_unit_ended();
         if matches!(unit.arranged_by, WhatArrangedIt::AnAutoDownloadArrangement) {
-            self.owe(unit);
+            self.owed_at_a_later_pass.push(unit);
         }
     }
 
@@ -788,6 +815,10 @@ mod tests {
         let taken = queue.offer(&[]).expect("a unit is granted");
         queue.it_failed_and_may_come_back(taken);
         assert_eq!(queue.owed(), 1);
+        // **Not in the pass it failed in** (P3 as added 2026-12-22).
+        assert_eq!(queue.offer(&[]), None);
+        queue.a_pass_begins();
+        assert_eq!(queue.offer(&[]), Some(arranged));
 
         let mut queue = TheFetchQueue::at_a_server();
         let asked = a_unit("b", 0, WhatArrangedIt::AManualRequest);
@@ -865,6 +896,45 @@ mod tests {
         assert!(
             manual_at.is_some_and(|at| at <= bound),
             "the manual class waited longer than the declared bound of {bound}"
+        );
+    }
+
+    /// **A probe that wrote to a place withdraws every condition there and none
+    /// elsewhere** (D5, D8). Added 2026-12-23.
+    #[test]
+    fn a_place_that_works_again_releases_its_own_units_alone() {
+        let mut queue = TheFetchQueue::at_a_server();
+        let drive = b"/Volumes/Drive".as_slice();
+        queue.owe(a_unit("a", 0, WhatArrangedIt::AnAutoDownloadArrangement));
+        queue.owe(a_unit_aimed_at("b", 1, WhatArrangedIt::AnAutoDownloadArrangement, drive));
+        queue.a_condition_was_raised(a_condition_on(DOWNLOADS));
+        queue.a_condition_was_raised(a_condition_on(drive));
+        assert_eq!(queue.offer(&[]), None);
+        queue.every_condition_at_was_withdrawn(drive);
+        assert_eq!(queue.offer(&[]).map(|unit| unit.key), Some(b"b".to_vec()));
+        assert_eq!(queue.offer(&[]), None);
+        // What is held is still what comes next, and it is the probe's to size.
+        assert_eq!(queue.the_next_owed().map(|unit| unit.key.as_slice()), Some(b"a".as_slice()));
+    }
+
+    /// **Units at one place in the order come out in the order they joined**,
+    /// and withdrawing one leaves every other one, and a request's own of the
+    /// same name. Added 2026-12-23.
+    #[test]
+    fn a_withdrawn_unit_takes_no_other_with_it() {
+        let mut queue = TheFetchQueue::at_a_server();
+        for key in ["a", "b", "c"] {
+            queue.owe(a_unit(key, 0, WhatArrangedIt::AnAutoDownloadArrangement));
+        }
+        queue.owe(a_unit("b", 0, WhatArrangedIt::AManualRequest));
+        queue.withdraw_the_unstarted_auto_download(b"b");
+        assert_eq!(
+            queue.owed.iter().map(|unit| (unit.key.as_slice(), unit.arranged_by)).collect::<Vec<_>>(),
+            [
+                (b"a".as_slice(), WhatArrangedIt::AnAutoDownloadArrangement),
+                (b"c".as_slice(), WhatArrangedIt::AnAutoDownloadArrangement),
+                (b"b".as_slice(), WhatArrangedIt::AManualRequest),
+            ]
         );
     }
 }

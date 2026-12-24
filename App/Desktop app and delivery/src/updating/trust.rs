@@ -177,7 +177,8 @@ pub const THE_STATEMENT_THIS_BUILD_CARRIES: Option<ACarriedStatement> = Some(ACa
 /// — ~~zero, because none has been~~ ~~2927, Smoozy 0.3.0's~~ ~~2967, Smoozy
 /// 0.3.1's~~ ~~3325, Smoozy 0.4.0's~~ ~~3391, Smoozy 0.4.1's~~ ~~3396, Smoozy
 /// 0.4.2's~~ ~~3519, Smoozy 0.4.3's~~ ~~3527, Smoozy 0.4.4's~~ ~~3535, Smoozy
-/// 0.1.0's, the first in the one repository~~ 3561, Smoozy 0.1.1's.** *(Struck
+/// 0.1.0's, the first in the one repository~~ ~~3561, Smoozy 0.1.1's~~ 3566,
+/// Smoozy 0.1.2's.** *(Struck
 /// 2026-11-08: zero held until Smoozy 0.3.0, the first
 /// release carrying `desktop-update`, was published at 2927. Struck again
 /// 2026-11-15: 2927 held until Smoozy 0.3.1 was published at 2967. Struck again
@@ -187,7 +188,8 @@ pub const THE_STATEMENT_THIS_BUILD_CARRIES: Option<ACarriedStatement> = Some(ACa
 /// 2026-12-05: 3396 held until Smoozy 0.4.3 was published at 3519. Struck again
 /// 2026-12-06: 3519 held until Smoozy 0.4.4 was published at 3527. Struck again
 /// 2026-12-20: 3527 held until Smoozy 0.1.0 was published at 3535. Struck again
-/// 2026-12-21: 3535 held until Smoozy 0.1.1 was published at 3561.)*
+/// 2026-12-21: 3535 held until Smoozy 0.1.1 was published at 3561. Struck
+/// again 2026-12-23: 3561 held until Smoozy 0.1.2 was published at 3566.)*
 ///
 /// It is the floor a copy that remembers nothing is held to, the way the
 /// server package's built-in pair is (`Server protocol and transfers` B9):
@@ -252,13 +254,20 @@ pub const THE_STATEMENT_THIS_BUILD_CARRIES: Option<ACarriedStatement> = Some(ACa
 /// *(Struck 2026-12-21: 3535 was the last published update file's sequence
 /// until Smoozy 0.1.1 was published at 3561.)*
 ///
-/// **It is 3561, raised 2026-12-21, before 0.1.2: the release sequence of
+/// ~~**It is 3561, raised 2026-12-21, before 0.1.2: the release sequence of
 /// Smoozy 0.1.1's published `desktop-update`** (`v0.1.1`, from `7a3d9a611`),
 /// read off that file at the latest address with `smoozy-release check`, which
-/// verified it through the desktop's own reading at release sequence 3561.
+/// verified it through the desktop's own reading at release sequence 3561.~~
+/// *(Struck 2026-12-23: 3561 was the last published update file's sequence
+/// until Smoozy 0.1.2 was published at 3566.)*
+///
+/// **It is 3566, raised 2026-12-23, before 0.1.3: the release sequence of
+/// Smoozy 0.1.2's published `desktop-update`** (`v0.1.2`, from `9732a588b`),
+/// read off that file at the latest address with `smoozy-release check`, which
+/// verified it through the desktop's own reading at release sequence 3566.
 /// Raised again before the next release's green run, to the last published
 /// update file's own sequence.
-pub const THE_GREATEST_RELEASE_SEQUENCE_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u64 = 3561;
+pub const THE_GREATEST_RELEASE_SEQUENCE_PUBLISHED_WHEN_THIS_BUILD_WAS_MADE: u64 = 3566;
 
 /// One recovery key, as the trust set uses it.
 #[derive(Debug, Clone, PartialEq, Eq)]

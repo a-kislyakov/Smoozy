@@ -1,5 +1,7 @@
 # The refund event — the routes to it, read rather than tried
 
+**The paid version was dropped on 2026-10-04. This document is kept as history.**
+
 *What Lemon Squeezy's own documentation establishes, on 2026-08-17, about the two routes that could deliver an `order_refunded` body inside the Creator's existing store: the dashboard's event simulation, and a test-mode order followed by a refund of that test order. What each route would cost, and which of Licence service (`Preparation/Architecture/Licence service.md`, withdrawn) §15 item 5's three remainders each would actually close.*
 
 An **input** to the stage, like [The rented machine](The%20rented%20machine.md), [The host itself](The%20host%20itself%20—%20the%20licence%20platform%20run%20rather%20than%20read.md) and [The seller itself](The%20seller%20itself%20—%20the%20store%20observed%20rather%20than%20read.md): nothing here is a decision or a plan. Rule 1's plain-English rule is suspended here, per the stage's exception.

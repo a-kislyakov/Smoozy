@@ -3,7 +3,9 @@
 //! **Markers used below that belong to another document, each with the document
 //! it belongs to.** `Server protocol and transfers` §12 item 12.
 
-use crate::already_exists::names_are_equal;
+use std::collections::{HashMap, HashSet};
+
+use crate::already_exists::{components, names_are_equal, AComparison, Arriving};
 use crate::listing::{CompleteListing, EntryName};
 
 /// **N4's bound, in bytes, per component.** 255 passes, 256 fails.
@@ -139,6 +141,133 @@ pub fn compose(
     None
 }
 
+/// **Whether a name is one *Keep both* gives this thing**: the front of its own
+/// name, a counted suffix, and what a copy keeps after it. **For *Resume***,
+/// which reads what was picked back from the two names (X9): a request that is
+/// itself a resumed one carries the new name and no word that it was renamed.
+pub fn is_a_name_it_gives(original: &[u8], name: &[u8]) -> bool {
+    let Some(at) = name.windows(2).rposition(|two| two == b" (") else {
+        return false;
+    };
+    let counted = &name[at + 2..];
+    let digits = counted.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    digits > 0
+        && counted.get(digits) == Some(&b')')
+        && original.starts_with(&name[..at])
+        && original[at..].ends_with(&counted[digits + 1..])
+}
+
+/// **X9 over a whole request: the new name of each top-level thing that
+/// collides**, chosen once, and where that puts everything beneath it. Added
+/// 2026-12-22: each colliding file had been renamed by itself, and a folder
+/// was merged into the one already there.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TheNewNames {
+    destination: Vec<u8>,
+    /// By the top-level name as it arrives. Nothing where no name inside the
+    /// length bounds could be made.
+    names: HashMap<Vec<u8>, Option<EntryName>>,
+}
+
+/// Where a path of the request lands once *Keep both* is applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WhereItLands {
+    /// Its top-level thing holds no collision, so it lands where it was going.
+    WhereItWas,
+    /// Under its top-level thing's new name.
+    Under(Vec<u8>),
+    /// No name could be made for its top-level thing.
+    NoNameFits,
+}
+
+impl TheNewNames {
+    /// These names, chosen already.
+    pub fn of(
+        destination: &[u8],
+        names: impl IntoIterator<Item = (EntryName, Option<EntryName>)>,
+    ) -> TheNewNames {
+        TheNewNames {
+            destination: destination.to_vec(),
+            names: names
+                .into_iter()
+                .map(|(from, to)| (from.as_bytes().to_vec(), to))
+                .collect(),
+        }
+    }
+
+    /// **The names, chosen** against the destination folder's own listing —
+    /// nothing where it could not be read, and then no name fits.
+    ///
+    /// `handed` is the landing paths of the units another module sends (U12):
+    /// one of them colliding renames nothing.
+    pub fn chosen(
+        destination: &[u8],
+        arriving: &[Arriving],
+        comparisons: &[AComparison],
+        handed: &HashSet<Vec<u8>>,
+        destination_listing: Option<&CompleteListing>,
+    ) -> TheNewNames {
+        let mut colliding: HashSet<&[u8]> = HashSet::new();
+        for one in comparisons {
+            if one.what.is_a_collision() && !handed.contains(&one.landing_path) {
+                colliding.extend(the_top_of(&one.landing_path, destination));
+            }
+        }
+        // Each top-level thing once, in the order it arrives. It is a folder
+        // where it arrives as one.
+        let mut tops: Vec<(&EntryName, bool)> = Vec::new();
+        let mut seen: HashSet<&EntryName> = HashSet::new();
+        for thing in arriving {
+            if let Some(top) = thing.relative.first() {
+                if seen.insert(top) {
+                    tops.push((top, thing.is_a_folder || thing.relative.len() > 1));
+                }
+            }
+        }
+        let mut also: Vec<EntryName> = tops.iter().map(|(top, _)| (*top).clone()).collect();
+        let mut names = Vec::new();
+        for (top, is_a_folder) in tops {
+            if !colliding.contains(top.as_bytes()) {
+                continue;
+            }
+            let fresh = destination_listing
+                .and_then(|listing| compose(top, is_a_folder, destination, listing, &also));
+            also.extend(fresh.clone());
+            names.push((top.clone(), fresh));
+        }
+        TheNewNames::of(destination, names)
+    }
+
+    /// Whether nothing is renamed.
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Where a path of the request lands now.
+    pub fn where_it_lands(&self, path: &[u8]) -> WhereItLands {
+        let Some(new) = the_top_of(path, &self.destination).and_then(|top| self.names.get(top)) else {
+            return WhereItLands::WhereItWas;
+        };
+        let Some(new) = new else {
+            return WhereItLands::NoNameFits;
+        };
+        let above = components(&self.destination).len();
+        let mut landing = Vec::with_capacity(path.len() + 5);
+        for (at, component) in components(path).into_iter().enumerate() {
+            landing.push(b'/');
+            landing.extend_from_slice(if at == above { new.as_bytes() } else { component });
+        }
+        WhereItLands::Under(landing)
+    }
+}
+
+/// The one name a path puts directly under the destination.
+fn the_top_of<'a>(path: &'a [u8], destination: &[u8]) -> Option<&'a [u8]> {
+    let above = components(destination);
+    let path = components(path);
+    (path.len() > above.len() && path[..above.len()] == above[..]).then(|| path[above.len()])
+}
+
 /// How many bytes of stem fit, given the suffix, what follows it, and both of
 /// N4's bounds. `None` where the suffix alone will not fit.
 fn room_for_the_stem(destination: &[u8], suffix: &[u8], rest: &[u8]) -> Option<usize> {
@@ -240,6 +369,65 @@ mod tests {
         // And a folder whose name holds a dot keeps the whole name as the stem.
         let composed = compose(&name(b"my.assets"), true, b"/dest", &listing(&[]), &[]).unwrap();
         assert_eq!(composed.as_bytes(), b"my.assets (2)");
+    }
+
+    fn arriving(relative: &[&[u8]], is_a_folder: bool) -> Arriving {
+        Arriving { relative: relative.iter().map(|one| name(one)).collect(), is_a_folder }
+    }
+
+    /// The comparisons of a walk over `/dest`, colliding where told.
+    fn compared(things: &[Arriving], colliding: &[&[u8]]) -> Vec<AComparison> {
+        things
+            .iter()
+            .map(|thing| {
+                let landing_path = thing.landing_path(b"/dest");
+                let what = if colliding.contains(&landing_path.as_slice()) {
+                    crate::already_exists::Comparison::CollidesWithAFile
+                } else {
+                    crate::already_exists::Comparison::LandsFresh
+                };
+                AComparison { landing_path, what }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_folder_with_a_clash_inside_moves_whole_and_one_with_none_stays() {
+        let things = vec![
+            arriving(&[b"kitchen"], true),
+            arriving(&[b"kitchen", b"a.png"], false),
+            arriving(&[b"kitchen", b"maps", b"b.png"], false),
+            arriving(&[b"props"], true),
+            arriving(&[b"props", b"cup.png"], false),
+            arriving(&[b"kitchen (2)"], true),
+        ];
+        let names = TheNewNames::chosen(
+            b"/dest",
+            &things,
+            &compared(&things, &[b"/dest/kitchen/a.png"]),
+            &HashSet::new(),
+            Some(&listing(&[b"kitchen", b"props"])),
+        );
+        let lands = |path: &[u8]| names.where_it_lands(path);
+        // **`kitchen (2)` is arriving too**, so the count goes past it.
+        assert_eq!(lands(b"/dest/kitchen"), WhereItLands::Under(b"/dest/kitchen (3)".to_vec()));
+        assert_eq!(lands(b"/dest/kitchen/a.png"), WhereItLands::Under(b"/dest/kitchen (3)/a.png".to_vec()));
+        assert_eq!(lands(b"/dest/kitchen/maps/b.png"), WhereItLands::Under(b"/dest/kitchen (3)/maps/b.png".to_vec()));
+        assert_eq!(lands(b"/dest/props/cup.png"), WhereItLands::WhereItWas);
+        assert_eq!(lands(b"/dest/kitchen (2)"), WhereItLands::WhereItWas);
+    }
+
+    #[test]
+    fn a_handed_unit_renames_nothing_and_an_unread_destination_gives_no_name() {
+        let things = vec![arriving(&[b"kitchen"], true), arriving(&[b"kitchen", b"a.png"], false)];
+        let clash = compared(&things, &[b"/dest/kitchen/a.png"]);
+        let handed = HashSet::from([b"/dest/kitchen/a.png".to_vec()]);
+        assert!(TheNewNames::chosen(b"/dest", &things, &clash, &handed, Some(&listing(&[b"kitchen"]))).is_empty());
+        let unread = TheNewNames::chosen(b"/dest", &things, &clash, &HashSet::new(), None);
+        assert_eq!(unread.where_it_lands(b"/dest/kitchen/a.png"), WhereItLands::NoNameFits);
+        // At the top of the server, a path has nothing above it.
+        let at_the_root = TheNewNames::of(b"/", [(name(b"a.png"), Some(name(b"a (2).png")))]);
+        assert_eq!(at_the_root.where_it_lands(b"/a.png"), WhereItLands::Under(b"/a (2).png".to_vec()));
     }
 
     #[test]
@@ -347,5 +535,24 @@ mod tests {
         whole.push(b'a');
         assert_eq!(whole.len(), 4096);
         assert!(!is_inside_the_length_bounds(&whole));
+    }
+
+    /// **A name *Keep both* gave is known by its shape**, a trimmed one too,
+    /// and no other name is.
+    #[test]
+    fn a_kept_both_name_is_known_by_its_shape() {
+        for (original, name, it_is) in [
+            (&b"kitchen"[..], &b"kitchen (2)"[..], true),
+            (b"a.blend", b"a (13).blend", true),
+            (b"a long name.blend", b"a long (2).blend", true),
+            (b"shot (2)", b"shot (2) (2)", true),
+            (b"kitchen", b"kitchen", false),
+            (b"kitchen", b"kitchen (b)", false),
+            (b"kitchen", b"garden (2)", false),
+            (b"a.blend", b"a (2).png", false),
+            (b"b.png", b"c.png", false),
+        ] {
+            assert_eq!(is_a_name_it_gives(original, name), it_is, "{original:?} {name:?}");
+        }
     }
 }

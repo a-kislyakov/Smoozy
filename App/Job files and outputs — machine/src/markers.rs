@@ -46,7 +46,9 @@ mod tests {
     /// 2026-10-31**, when the live Telegram pass's fault 4 added
     /// `tests/a_videos_name_at_the_desk.rs`. **28 from 2026-11-14**, when
     /// drivers and cheap moves added `tests/drivers_and_cheap_moves_at_the_desk.rs`.
-    const THE_FILE_COUNT: usize = 28;
+    /// **29 from 2026-12-23**, when the check on Blender 5.3.1 added
+    /// `tests/what_is_read_is_what_blender_renders_at_the_desk.rs`.
+    const THE_FILE_COUNT: usize = 29;
 
     /// Whether a word has a clause marker's shape.
     ///

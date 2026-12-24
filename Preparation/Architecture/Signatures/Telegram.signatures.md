@@ -211,3 +211,5 @@
 2026-12-01 — Claude Opus 5.5, the build runner building directly, outside any round — R10: *A paused queue in the Status reply* (note 4 on the 2026-12-01 Mac test copy).
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — A3, a job held at its start is asked about; E1's total; *Interrupted.* No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — S5c, *Is this you?*: a Start counts only once the user says it is theirs; S5b and S6 point to it. No auditor has seen it.

@@ -23,11 +23,11 @@ Colour is reserved. A screen may not use a colour to mean something new.
 | `--busy-fill` | The same meaning in **every** filled shape: a dot, a bar, a mark, a tint |
 | `--bad` | Broken, refused, destructive, or a dependency Smoozy found nothing for *(added 2026-10-08, the same)* |
 | `--accent` | The accent: a link, a chosen thing — in words |
-| `--accent-fill` | The same meaning in a filled shape: whole-job progress, a transfer |
+| `--accent-fill` | The same meaning in a filled shape: whole-job progress *(a transfer has its own two, below; corrected 2026-12-22)* |
 | `--upload-fill` | Blue upload progress |
 | `--download-fill` | Green download progress, with a lighter green in light theme |
 | `--accent-solid` | The same meaning as a ground with words or a mark drawn on it: a button, an open menu, a count on an icon, a ticked box |
-| `--bad-solid` | The same as `--bad`, as a ground with words on it: a button that removes or deletes |
+| `--bad-solid` | The same as `--bad`, as a ground with words on it: a button that removes or deletes, or stops work in progress. In a box, Return never presses it *(the second half added 2026-12-22; no auditor has seen it)* |
 | `--idle` | Nothing happening |
 | `--key` | Blender's keyframe yellow — an animated property, and nothing else |
 | `--lib` | A linked library — a row that is itself another `.blend` |
@@ -37,9 +37,9 @@ Colour is reserved. A screen may not use a colour to mean something new.
 | `--tag-up`, `--tag-dn`, `--tag-dep`, `--tag-auto` | Which kind of transfer a row is. Never anything else |
 | `--ok`, `--bad`, `--idle`, `--busy`, on a job's or a transfer's ending | How a finished job ended: green finished, red failed, grey stopped by the user, amber interrupted; a finished transfer's ending word takes the same green, red and grey *(widened 2026-10-10, the Creator's seventh notes, note 9; no auditor has seen it)* |
 
-**A job's ending is a meaning of its own and is written as one line above.** Two of the four are not covered by those tokens' other meanings — a job the user stopped is not *nothing happening*, and a job abandoned is finished and needs nothing from the user, so it is neither of amber's. Widening either token would make it mean two unrelated things everywhere else it is used, so the ending takes a line instead. The colour is on the word, and the entry's status line repeats it on its dot. The dot is painted, so it takes the fill where the colour has one — an abandoned job has an amber word and a `--busy-fill` dot. [Whole app](Whole%20app.md) holds the decision; this is where the meaning is recorded.
+**A job's ending is a meaning of its own and is written as one line above.** Two of the four are not covered by those tokens' other meanings — a job the user stopped is not *nothing happening*, and a job interrupted twice is finished and needs nothing from the user, so it is neither of amber's. Widening either token would make it mean two unrelated things everywhere else it is used, so the ending takes a line instead. The colour is on the word, and the entry's status line repeats it on its dot. The dot is painted, so it takes the fill where the colour has one — an interrupted job has an amber word and a `--busy-fill` dot. [Whole app](Whole%20app.md) holds the decision; this is where the meaning is recorded.
 
-**The badge palette is eight hues 45 degrees apart, around the whole wheel**: red, gold, green, jade, cyan, blue, violet, magenta. Nothing is left out, and the reason is the shape: a badge is a squircle and every state in Smoozy is a circle, so `--b3` green and `--ok` green can never be confused. The [whole-app Design](Whole%20app.md) owns that rule.
+**The badge palette is eight hues 45 degrees apart, around the whole wheel**: red, gold, green, jade, cyan, blue, violet, magenta. Nothing is left out, and the reason is the shape: a badge is a squircle and no state mark is one *(corrected 2026-12-22, row 12: it read *every state in Smoozy is a circle*; the sidebar has bars, a ring, a wrench and arrows. No auditor has seen it)*, so `--b3` green and `--ok` green can never be confused. The [whole-app Design](Whole%20app.md) owns that rule.
 
 **The eight hues are the same in both themes, and that is a decision rather than an omission.** Every other colour here is given a light value and a dark one, because every other colour means something that has to read the same against two grounds. A badge means *which server* and nothing else, and a hue that shifted between themes would be a second thing to learn about a mark whose whole job is to be recognised at ten pixels. So `--b1` … `--b8` are declared once. Label: **Creator-stated** (2026-08-13).
 
@@ -57,7 +57,7 @@ Colour is reserved. A screen may not use a colour to mean something new.
 
 **The blue split was left half done in the same way**, and was found on 2026-08-24: a transfer file's bar and the search mark on the stale bar were both painting `--accent` where every other bar and dot paints `--accent-fill`. Both are corrected. **Three tints and one border are still on `--accent`** — the drop-into-folder wash, the chosen format chip's ground and border, and an auto-download row's ground — and whether a five-per-cent wash of the pale value reads at all is a thing to look at rather than a rule to apply blind. That is the Creator's, and until it is settled the rule above says nothing about a border.
 
-**The two progress bars are `--busy-fill` and `--accent-fill`**, and the same pair is used at every size a bar comes in — two pixels on a queue row, three on a transfer's file, six ordinarily, seven on an entry — so a row never disagrees with the entry it opens. A transfer's bar is `--accent-fill` too, being one reading of overall progress. **One exception, in Files alone: an upload's bar there is `--ok`**, so an upload and a download running at once are told apart; a download's stays `--accent-fill` *(added 2026-11-18, the Creator's note 11 on the 0.4.0 test copy; Creator-stated. No auditor has seen it)*. [Whole app](Whole%20app.md) owns the reasoning.
+**The two progress bars are `--busy-fill` and `--accent-fill`**, and the same pair is used at every size a bar comes in — two pixels on a queue row, three on a transfer's file, six ordinarily, seven on an entry — so a row never disagrees with the entry it opens. **A transfer's bar says which way it goes, on every screen: an upload's is `--upload-fill`, blue, and a download's is `--download-fill`, green** *(Creator-stated, 2026-11-25, note 10 on 0.4.1. Corrected here 2026-12-22, row 12: this still gave every transfer blue and an upload in Files green. No auditor has seen it)*. [Whole app](Whole%20app.md) owns the reasoning.
 
 **A value Smoozy cannot confirm is shown by the italic face and the dash**, not by a colour of its own. Nothing is reserved for it.
 
@@ -119,7 +119,7 @@ Those are the load-bearing sizes of the window itself. Everything else sizes its
 
 **The widths are the window's, not the screen's** — [Whole app](Whole%20app.md) says why, and the mockup carries a control for walking them, since the pane a mockup is looked at in does not go narrow enough to show them.
 
-**Four widths and a floor.** The window drops a pane at 1180, another at 1020, narrows the rail at 900, and takes the rail down to badges and icons at 780; below 680 Smoozy says the window is too small rather than folding into a strip. The five numbers live in the mockup with the rest; [Whole app](Whole%20app.md) says what goes at each and why.
+**Four widths and a floor.** The window drops a pane at 1180, another at 1020, narrows the rail at 900, and takes the rail down to badges and icons at 780; below 740 *(2026-12-06; it was 680)* Smoozy says the window is too small rather than folding into a strip. The five numbers live in the mockup with the rest; [Whole app](Whole%20app.md) says what goes at each and why.
 
 **Two pages answer to their own width as well.** A job's page stacks its columns below 534 — two gutters, the gap between the columns, `--main-min` and the preview column's smallest width, 22 + 30 + 280 + 180 + 22 — and the server list folds at 806, the second step's 1020 less the rail's 214. Neither moves anything while the rail and the list are where the drawing puts them. Beside the preview, the main column keeps `--main-min` and the preview gives way; beside the list, the entry keeps `--main-min` and its two gutters and the list gives way.
 
@@ -129,7 +129,7 @@ Those are the load-bearing sizes of the window itself. Everything else sizes its
 
 **Most spacing is literal.** Two distances are named — the gutter and the row gap, both below — and every other padding and gap is written where it is used. There is no spacing scale and there should not be one; **Spacing** below says why.
 
-**The rail's icons are a set of their own, drawn on the same 16-pixel box as the file kinds.** Five places and nine toolbar actions, one weight, no fills. They are not tokenised and do not need to be — an icon is a drawing, not a value.
+**The rail's icons are a set of their own, drawn on the same 16-pixel box as the file kinds.** Five places and nine toolbar actions, one weight, no fills. *Settings* is a pair of sliders; the wrench is the status mark for a server being set up. The status slot's pause bars and wrench are solid, because an outline closes up at fourteen pixels. Copy is one drawing everywhere. *(Redrawn 2026-12-23, Creator-stated: “the wrench indicating server setup was ugly as hell”. No auditor has seen it.)* They are not tokenised and do not need to be — an icon is a drawing, not a value.
 
 **Some component-level sizes are literal too** — a badge is a 10px squircle (9px inside running text, and 14px in the rail at the last narrowing step, where the badge is the whole row) at 30% radius, a checkbox 13px, a switch 30 by 17, a progress bar 6px. **The drag grip is drawn, not typed** — six dots, two columns of three, eight pixels by twelve, in the faintest ink and a step darker on hover, centred on the name's line — on a group's heading, its first line, so a heading that wraps in a wider face keeps it there. As two vertical-dot characters at the smallest text size it read as a stray colon (the Creator's twenty-seventh notes, note 8). The other small marks — a chevron, the tick inside a checkbox — are drawn by the type engine and sit on `--t-xs`, as **Type** says. Each is used in few enough places to be findable, and none is a decision anyone would want to change globally.
 

@@ -72,7 +72,7 @@ Label: **Creator-stated** (2026-08-24), and this is what keeps a mail attachment
 
 **And it says what it could not include.** *Do what can be done, and say what can't* holds here too. A report made with no server reachable holds none of the machine's words, and it says which of three things is true — absent, unreachable, or never collected. Collapsing those costs the Creator a round trip back through the user, which is the one thing a report is meant to avoid.
 
-**Where a server is reachable, the report also takes what that machine holds about the job** — its journal's tail and its note on the job. **Blender's own crash file, which the machine writes where Blender died, is the obvious further thing to take**, and a backtrace is exactly what tells a Blender fault from a Smoozy one. Label: **unresolved** — whether such a file carries values out of the machine's own environment is not established, and capturing those into any record is forbidden elsewhere. Until that is answered the crash file is not taken.
+**Where a server is reachable, the report also takes what that machine holds about the job** — its journal's tail and its note on the job. **It takes Blender's own crash file too**, which the machine writes where Blender died: a backtrace is exactly what tells a Blender fault from a Smoozy one. Capturing values out of the machine's own environment is forbidden elsewhere, and the file holds none. Label: **observed in a test** (2026-08-25, Blender 4.5.3; [Reporting a problem](../Architecture/Reporting%20a%20problem.md) G5). *(Changed 2026-12-22, row 7: this read **unresolved**, and that the file is not taken until it is answered. No auditor has seen it.)*
 
 ## Where the user is offered this
 

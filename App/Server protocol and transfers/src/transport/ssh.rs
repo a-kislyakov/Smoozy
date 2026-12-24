@@ -484,6 +484,16 @@ async fn what_the_command_returned_told_as_it_came(
         status: None,
     };
     while let Some(message) = channel.wait().await {
+        // **What a command prints has a limit** (§1.1 item 2, 2026-12-22): past
+        // it the channel is closed, and nothing of what came is a result.
+        if result.output.len() + result.complaint.len() > THE_MOST_ONE_COMMAND_PRINTS {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(1), channel.close()).await;
+            return CommandResult {
+                output: Vec::new(),
+                complaint: b"The server sent too much output.".to_vec(),
+                status: None,
+            };
+        }
         match message {
             ChannelMsg::Data { data } => {
                 told(TheStream::Output, &data);
@@ -503,6 +513,10 @@ async fn what_the_command_returned_told_as_it_came(
     }
     result
 }
+
+/// **§1.1 item 2, *every answer has a limit*, 2026-12-22: what one command
+/// prints, on its two streams together.**
+pub const THE_MOST_ONE_COMMAND_PRINTS: usize = 128 * 1024 * 1024;
 
 /// `Server protocol and transfers`’ bounded-command rule. The session is
 /// released before returning, including at a one-session server limit.
@@ -766,6 +780,23 @@ fn the_transports_configuration(figures: &Figures) -> client::Config {
         // not. The account is `Audits/Build/Step 10c/Owed piece 3, a finished
         // job's frames — what landed.md`.
         nodelay: true,
+        // **The machine renews the keys first in ordinary use** (*When the
+        // connection's keys are renewed*, 2026-12-22). From `russh` 0.65.4 a
+        // re-key this end starts ends the connection if more than twice one
+        // channel's window (4 MiB) arrives before the machine answers it.
+        // **`Download` Q1's two download channels hold at most that between
+        // them**; four, on a line with a 150 ms round trip, were cut (desk,
+        // 2026-12-22). A higher ceiling has to be tried against this first.
+        //
+        // **So what is received is let go to 2 GiB**, twice what OpenSSH sends
+        // before it renews with the cipher both ends prefer, and well inside
+        // what the documents allow. It is set as a field because `russh`'s own
+        // `Limits::new` takes no more than one. The hour, what is sent, and the
+        // window are the transport's own.
+        limits: russh::Limits {
+            rekey_read_limit: 2 << 30,
+            ..russh::Limits::default()
+        },
         ..client::Config::default()
     }
 }
@@ -819,8 +850,8 @@ fn why_the_exchange_failed(failure: russh::Error) -> OpenFailure {
         russh::Error::IO(_) => OpenFailure::TheAddressDidNotAnswer,
         // **Q6's *It differs* path, and it is not confusable with anything
         // else.** This error has exactly two sites in the library's own
-        // source — `src/client/mod.rs` lines 1852 and 1857 of russh 0.63.1,
-        // read from the published crate 2026-09-03 — and both are the line
+        // source — `src/client/mod.rs` lines 2070 and 2075 of russh 0.65.4,
+        // read from the published crate 2026-12-22 — and both are the line
         // immediately after `check_server_key` returned false. So a refusal by
         // the handler is the only thing that produces it, and no second flag
         // is needed to tell it from an ordinary exchange failure.
@@ -841,8 +872,8 @@ fn why_the_exchange_failed(failure: russh::Error) -> OpenFailure {
 /// [`Ending::TheKeepaliveWentUnanswered`]. **The case it now also meets** is a
 /// line that goes silent under an upload. The transport sends from the same
 /// loop that keeps the count, and it waits there until the socket takes all
-/// it was given (`russh` 0.63.1, `client/mod.rs`, `run_inner`: the
-/// `flush_into(stream_write).await` at the foot of every turn). **A silent line
+/// it was given (`russh` 0.65.4, `client/mod.rs`, `run_inner`: the
+/// `flush_or_timeout` at the foot of every turn, no timeout being set). **A silent line
 /// never takes it**, so the loop never turns again: no keepalive is sent, none
 /// is counted, and the break is never declared. **At the desk that was five
 /// silences in six, through OpenSSH's own server**; on the Hyperstack check it
@@ -1076,6 +1107,17 @@ mod tests {
             socket.nodelay().expect("the socket's setting reads"),
             "the transport's socket holds a small write while an earlier one is unacknowledged"
         );
+    }
+
+    /// ***When the connection's keys are renewed*, 2026-12-22**: only the figure
+    /// for what is received is Smoozy's own, above the gibibyte OpenSSH renews
+    /// at with the cipher both ends prefer. The hour and what is sent stand.
+    #[test]
+    fn the_machine_renews_the_keys_first_in_ordinary_use() {
+        let limits = the_transports_configuration(&K3_AT_ITS_OWN_FIGURES).limits;
+        assert_eq!(limits.rekey_read_limit, 2 << 30);
+        assert_eq!(limits.rekey_write_limit, 1 << 30);
+        assert_eq!(limits.rekey_time_limit, std::time::Duration::from_secs(3600));
     }
 
     struct Refuses;

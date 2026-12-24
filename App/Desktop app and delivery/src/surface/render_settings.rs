@@ -233,7 +233,7 @@ pub const THE_LIST_CAME_BACK: &str = "version-list";
 /// both directions. **The count is the array's own and is written nowhere
 /// else**: a number in a name or in a sentence is the one fault this stage
 /// keeps meeting.
-pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 68] = [
+pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 69] = [
     // **`res-cam`: a camera chosen over camera-bound timeline markers** —
     // `Design/Render Settings § Camera`, want 2 of the product review,
     // confirmed 2026-11-28. Drawn and built 2026-12-01.
@@ -360,6 +360,8 @@ pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 68] = [
     "dep-sending",
     "ow-comp",
     "ow-comp2",
+    // Two scenes on one compositor (2026-12-23).
+    "ow-shared",
     "ow-vid",
     // **`§ What it will write`: a video and frames from a File Output node**,
     // named as two outputs with no twice line. Drawn 2026-10-12, the Creator's
@@ -516,7 +518,7 @@ pub(crate) mod words {
     pub const READ_THE_FILE_AGAIN: &str = "Read the file again.";
     pub const THE_SERVER: &str = "Server";
     pub const COULD_NOT_OPEN_THIS_FILE: &str = "This Blender could not open this file.";
-    pub const PICK_A_DIFFERENT_BLENDER: &str = "Pick another Blender and read again.";
+    pub const PICK_A_DIFFERENT_BLENDER: &str = "Pick another Blender or upload the file’s whole folder, then read again.";
     pub const THE_READ_DID_NOT_FINISH: &str = "Reading the file did not finish.";
     pub const SMOOZY_STOPPED_THE_READ: &str = "Reading stopped.";
     /// The Rough what-if answers, share 1 (7, 8): a read thrown away because
@@ -618,7 +620,9 @@ pub(crate) mod words {
     pub const NO_CAMERAS: &str = "No cameras";
     pub const TIMELINE_MARKERS_SWITCH_CAMERAS: &str = "Timeline markers switch cameras.";
     pub const OVERRIDES_CAMERA_MARKERS: &str = "Overrides camera markers for this render.";
-    pub const BACK_TO_THE_FILES_CAMERA: &str = "Back to the file’s value";
+    /// **Every cross's words where the file's own value is not known** (every
+    /// setting's from 2026-12-23; the camera's alone until then).
+    pub const BACK_TO_THE_FILES_OWN: &str = "Back to the file’s value";
     pub const GPUS_UNUSED: &str = "GPUs unused";
     pub const GPU_UNUSED: &str = "GPU unused";
     /// **`Render Settings` D6a**, `Design/Render Settings § What the render runs
@@ -738,6 +742,10 @@ pub(crate) mod words {
         "’s render, so it renders too, at its own settings.";
     pub const PULLED_IN_IS_TICKED_LEAD: &str = "is also ticked, so it renders twice:";
     pub const PULLED_IN_IS_TICKED_REST: &str = "alone and inside this job.";
+    /// **A shared compositor is a different fact**, said in the queue entry's
+    /// own words (2026-12-23): nothing else renders.
+    pub const SHARES_ITS_COMPOSITOR_WITH: &str = "This scene shares its compositor with";
+    pub const THE_IMAGES_MAY_COME_FROM_THAT_SCENE: &str = "The images may come from that scene, not this one.";
     pub const ONE_VIDEO_FILE_LEAD: &str =
         "This job writes one video file, not one file per frame.";
     pub const ONE_VIDEO_FILE_SPLITS: &str = "Blender may split a long render into several files.";
@@ -4840,6 +4848,12 @@ pub fn the_value_is_handed_back(
     };
 
     let setting = match which {
+        // **J3: the group's range is the one shown while more than one scene
+        // is ticked**, so its cross clears that one.
+        WhichSetting::FrameRange if ticked > 1 => {
+            held.store.clear_the_group_range(&key);
+            return None;
+        }
         WhichSetting::FrameRange => Setting::FrameRange,
         WhichSetting::SampleCount => Setting::SampleCount,
         WhichSetting::ResolutionPercentage => Setting::ResolutionPercentage,
@@ -6502,14 +6516,7 @@ fn the_range_field(
         } else {
             the_users.or(the_files.clone()).map(Verbatim::new)
         },
-        hand_back_to: answers.frame_range.as_ref().and(the_files).map(|files| {
-            Words {
-                lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
-                values: vec![Verbatim::new(files)],
-                rest: None,
-                the_rest_joins: false,
-            }
-        }),
+        hand_back_to: the_cross(answers.frame_range.is_some(), the_files),
         greyed: false,
         refused: false,
     }
@@ -6757,12 +6764,7 @@ fn the_samples_field(
                 .or(the_files)
                 .map(|count| Verbatim::new(count.to_string()))
         },
-        hand_back_to: answers.sample_count.and(the_files).map(|files| Words {
-            lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
-            values: vec![Verbatim::new(files.to_string())],
-            rest: None,
-            the_rest_joins: false,
-        }),
+        hand_back_to: the_cross(answers.sample_count.is_some(), the_files.map(|files| files.to_string())),
         greyed: several,
         refused: false,
     }
@@ -7041,15 +7043,7 @@ fn the_resolution(
         } else {
             in_force.map(|percentage| Verbatim::new(percentage.to_string()))
         },
-        hand_back_to: answers
-            .resolution_percentage
-            .and(the_files)
-            .map(|files| Words {
-                lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
-                values: vec![Verbatim::new(format!("{files}%"))],
-                rest: None,
-                the_rest_joins: false,
-            }),
+        hand_back_to: the_cross(answers.resolution_percentage.is_some(), the_files.map(|files| format!("{files}%"))),
         greyed: several,
         refused: false,
     };
@@ -7171,15 +7165,17 @@ fn the_engine(
         cycles: Prose::new(words::CYCLES),
         eevee: Prose::new(words::EEVEE),
         on: Verbatim::new(on),
-        hand_back_to: answers.engine_pick.and(shows.as_ref()).map(|shows| Words {
-            lead: Prose::new(words::BACK_TO_THE_FILES_ENGINE),
-            values: vec![Verbatim::new(match shows {
-                WhatThePageShows::TheFilesOwn(name) => name.as_text().to_string(),
-                WhatThePageShows::Offered(OfferedEngine::Cycles) => words::CYCLES.to_string(),
-                WhatThePageShows::Offered(OfferedEngine::Eevee) => words::EEVEE.to_string(),
-            })],
-            rest: None,
-            the_rest_joins: false,
+        hand_back_to: answers.engine_pick.map(|_| match shows.as_ref() {
+            Some(shows) => with_values(
+                words::BACK_TO_THE_FILES_ENGINE,
+                vec![match shows {
+                    WhatThePageShows::TheFilesOwn(name) => name.as_text().to_string(),
+                    WhatThePageShows::Offered(OfferedEngine::Cycles) => words::CYCLES.to_string(),
+                    WhatThePageShows::Offered(OfferedEngine::Eevee) => words::EEVEE.to_string(),
+                }],
+                None,
+            ),
+            None => plainly(words::BACK_TO_THE_FILES_OWN),
         }),
         note: Prose::new(if standing.is_some() {
             words::LEAVE_IT_UNCHANGED_READ
@@ -7358,18 +7354,25 @@ fn the_device_tag(
     }
 }
 
-fn the_device_hand_back(answers: &SceneEntries, scene: Option<&SceneReading>) -> Option<Words> {
-    answers.device.and(scene).map(|scene| {
-        with_values(
-            words::BACK_TO_THE_FILES_VALUE,
-            vec![match scene.device {
-                reading::DeviceSetting::TheCards => words::GPU,
-                reading::DeviceSetting::TheProcessor => words::CPU,
-            }
-            .to_string()],
-            None,
-        )
+/// **The cross beside a value that is the user's**, naming the file's own
+/// value where it is known (`Design/Render Settings`: upright bold is the
+/// user's, with a cross beside it). **Not known before a read, nor for a range
+/// over several scenes** — until 2026-12-23 there was no cross there.
+fn the_cross(it_is_the_users: bool, the_files: Option<String>) -> Option<Words> {
+    it_is_the_users.then(|| match the_files {
+        Some(files) => with_values(words::BACK_TO_THE_FILES_VALUE, vec![files], None),
+        None => plainly(words::BACK_TO_THE_FILES_OWN),
     })
+}
+
+fn the_device_hand_back(answers: &SceneEntries, scene: Option<&SceneReading>) -> Option<Words> {
+    the_cross(
+        answers.device.is_some(),
+        scene.map(|scene| match scene.device {
+            reading::DeviceSetting::TheCards => words::GPU.to_string(),
+            reading::DeviceSetting::TheProcessor => words::CPU.to_string(),
+        }),
+    )
 }
 
 /// `Design/Render Settings § Camera` (added 2026-12-01, want 2 of the product
@@ -7427,7 +7430,7 @@ fn the_camera(
                 vec![active.as_text().to_string()],
                 None,
             ),
-            None => plainly(words::BACK_TO_THE_FILES_CAMERA),
+            None => plainly(words::BACK_TO_THE_FILES_OWN),
         }
     });
     let markers_line = scene.filter(|s| s.has_camera_bound_markers).map(|_| {
@@ -7547,7 +7550,7 @@ fn the_output_group(
         &map,
         ground.the_folder_composed_under(),
     );
-    let (mut writes, warnings, mut lines) = the_rest_of_the_output_group(writes, warnings, &six, scene, ticked);
+    let (mut writes, warnings, mut lines) = the_rest_of_the_output_group(writes, warnings, &six, scene, outputs, ticked);
     // **A typed frame outside what the read stepped: no figures, and one line
     // in their place** — `Design/Render Settings § What it will write`, added
     // 2026-10-17 (the Creator's tenth notes, note 1). Where there would have
@@ -7965,6 +7968,28 @@ pub(crate) fn where_the_folders_sit(folders: &[String]) -> Option<WhereTheFolder
     Some(WhereTheFoldersSit { tops: named, more })
 }
 
+/// **The scenes this scene's render takes in**, each once, in the reading's
+/// order. The reading names every one the file holds; one the render does not
+/// reach is left out, so no second render is claimed that will not happen.
+fn the_scenes_it_pulls_in<'a>(scene: Option<&'a SceneReading>, outputs: &TheOutputsHalf) -> Vec<&'a ExactName> {
+    use reading::PullInRoute;
+    let gating = &outputs.gating;
+    let the_compositor_is_on = gating.compositing_switch
+        && gating.a_compositing_tree_is_present
+        && gating.four_fives_use_nodes_switch != Some(false);
+    let mut named: Vec<&ExactName> = Vec::new();
+    for one in scene.map(|scene| scene.pulls_in.as_slice()).unwrap_or_default() {
+        let reached = match one.route {
+            PullInRoute::TheCompositor => the_compositor_is_on,
+            PullInRoute::TheVideoSequencer => gating.the_render_goes_out_through_a_sequencer_holding_a_scene_strip,
+        };
+        if reached && !named.iter().any(|held| held.as_bytes() == one.scene.as_bytes()) {
+            named.push(&one.scene);
+        }
+    }
+    named
+}
+
 /// The lines under the list, with the list and the warnings handed through.
 #[allow(clippy::type_complexity)]
 fn the_rest_of_the_output_group(
@@ -7972,6 +7997,7 @@ fn the_rest_of_the_output_group(
     warnings: Vec<TheOutputWarning>,
     six: &smoozy_job_files::holds::TheSixThings,
     scene: Option<&SceneReading>,
+    outputs: &TheOutputsHalf,
     ticked: &[ExactName],
 ) -> (Option<TheWrites>, Vec<TheOutputWarning>, Vec<ASentence>) {
     // **Two more things the read found sit under that list, as lines rather
@@ -7996,37 +8022,38 @@ fn the_rest_of_the_output_group(
     if six.the_render_reaches_frames_and_a_video {
         lines.push(vec![plainly(words::FRAMES_AND_A_VIDEO)]);
     }
-    if let Some(other) = &six.the_tree_is_shared_with {
-        let named = String::from_utf8_lossy(other.as_bytes()).to_string();
+    // **`Render Settings` Q2 item 3: which scene pulls in which**, by the
+    // compositor or the sequencer. Until 2026-12-23 these lines were drawn off
+    // a shared compositor, where nothing else renders.
+    for named in the_scenes_it_pulls_in(scene, outputs) {
         lines.push(vec![
             part(
                 "",
-                vec![scene
-                    .map(|scene| scene.name.as_text().to_string())
-                    .unwrap_or_default()],
+                vec![scene.map(|scene| scene.name.as_text().to_string()).unwrap_or_default()],
                 Some(words::PULLS_IN_LEAD),
                 false,
             ),
-            part(
-                "",
-                vec![named.clone()],
-                Some(words::PULLS_IN_REST),
-                false,
-            ),
+            part("", vec![named.as_text().to_string()], Some(words::PULLS_IN_REST), true),
         ]);
         // **Where both scenes are ticked a second line says the doubling** —
         // a different fact, and only true of that case.
-        if ticked.iter().any(|one| one.as_bytes() == other.as_bytes()) {
+        if ticked.iter().any(|one| one.as_bytes() == named.as_bytes()) {
             lines.push(vec![
-                part(
-                    "",
-                    vec![named],
-                    Some(words::PULLED_IN_IS_TICKED_LEAD),
-                    false,
-                ),
+                part("", vec![named.as_text().to_string()], Some(words::PULLED_IN_IS_TICKED_LEAD), false),
                 plainly(words::PULLED_IN_IS_TICKED_REST),
             ]);
         }
+    }
+    if let Some(other) = &six.the_tree_is_shared_with {
+        lines.push(vec![
+            part(
+                words::SHARES_ITS_COMPOSITOR_WITH,
+                vec![String::from_utf8_lossy(other.as_bytes()).to_string()],
+                Some("."),
+                true,
+            ),
+            plainly(words::THE_IMAGES_MAY_COME_FROM_THAT_SCENE),
+        ]);
     }
     if six.its_output_is_a_single_video_file {
         lines.push(vec![
@@ -9334,12 +9361,7 @@ fn the_simplify(
             store::Shown::PromiseForm => "the-promise-form",
         }),
         value: users.clone().or(files.clone()).map(Verbatim::new),
-        hand_back_to: users.and(files).map(|files| Words {
-            lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
-            values: vec![Verbatim::new(files)],
-            rest: None,
-            the_rest_joins: false,
-        }),
+        hand_back_to: the_cross(users.is_some(), files),
         greyed: false,
         refused: false,
     };
@@ -9397,11 +9419,14 @@ fn the_texture_limit(users: Option<String>, files: Option<String>) -> AField {
             store::Shown::PromiseForm => "the-promise-form",
         }),
         value: users.clone().or(files.clone()).map(Verbatim::new),
-        hand_back_to: users.and(files).map(|files| Words {
-            lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
-            values: Vec::new(),
-            rest: Some(Prose::new(the_texture_limit_said(&files))),
-            the_rest_joins: false,
+        hand_back_to: users.map(|_| match files {
+            Some(files) => Words {
+                lead: Prose::new(words::BACK_TO_THE_FILES_VALUE),
+                values: Vec::new(),
+                rest: Some(Prose::new(the_texture_limit_said(&files))),
+                the_rest_joins: false,
+            },
+            None => plainly(words::BACK_TO_THE_FILES_OWN),
         }),
         greyed: false,
         refused: false,
@@ -11943,7 +11968,7 @@ console.log(JSON.stringify(out));
         let AsTheJobRendersIt { outputs, map, inventory, .. } = the_inventory_of(&outputs, &ground);
         let mut six = the_six_things(&outputs, &map, &inventory, ground.the_folder_composed_under());
         let lines_of = |six: &smoozy_job_files::holds::TheSixThings| -> Vec<String> {
-            the_rest_of_the_output_group(None, Vec::new(), six, None, &[])
+            the_rest_of_the_output_group(None, Vec::new(), six, None, &outputs, &[])
                 .2
                 .iter()
                 .map(the_words_of_a_line)
@@ -13790,6 +13815,130 @@ console.log(JSON.stringify(out));
         assert_eq!(panel.the_frame_count.len(), 2);
         assert!(!panel.one_scene_only.is_empty());
         assert!(panel.what_it_will_write.is_none());
+    }
+
+    /// **Which scene pulls in which is said off that reading, and a shared
+    /// compositor says its own line** (`Design/Render Settings § What it will
+    /// write`, 2026-12-23). Until then the *renders too* lines were drawn for a
+    /// shared compositor alone, where nothing else renders.
+    #[test]
+    fn a_scene_that_pulls_in_another_says_so_and_a_shared_compositor_does_not() {
+        use reading::{PullInRoute, PulledIn};
+        let named = |name: &str| ExactName::as_the_reading_produced_it(name);
+        let lines = |outputs: &TheOutputsHalf, pulls_in: &[PullInRoute], ticked: &[ExactName]| -> Vec<String> {
+            let mut scene = a_scene("Interior");
+            scene.pulls_in =
+                pulls_in.iter().map(|route| PulledIn { scene: named("Exterior"), route: *route }).collect();
+            the_output_group(Some(outputs), Some(&scene), ticked, false, &TheGroundOfTheCount::default())
+                .2
+                .iter()
+                .map(|line| the_words_of_a_line(line).replace('\u{2019}', "'").replace('\u{a0}', " "))
+                .filter(|line| line.contains("Exterior"))
+                .collect()
+        };
+        let it_renders_too = "<Interior> uses <Exterior>'s render, so it renders too, at its own settings.";
+        let twice = "<Exterior> is also ticked, so it renders twice: alone and inside this job.";
+        let shared = "This scene shares its compositor with <Exterior>. The images may come from that scene, not this one.";
+        let tidy = |said: Vec<String>| -> Vec<String> {
+            said.iter().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect()
+        };
+
+        let mut outputs = the_creators_shape();
+        outputs.gating.compositing_switch = true;
+        outputs.the_tree_is_shared_with = None;
+        let one = [named("Interior")];
+        let both = [named("Interior"), named("Exterior")];
+        // Two nodes on the one scene are one line.
+        let by_the_compositor = [PullInRoute::TheCompositor, PullInRoute::TheCompositor];
+        assert_eq!(tidy(lines(&outputs, &by_the_compositor, &one)), [it_renders_too]);
+        assert_eq!(tidy(lines(&outputs, &by_the_compositor, &both)), [it_renders_too, twice]);
+        assert!(lines(&outputs, &[], &both).is_empty());
+
+        // **By the sequencer, only where the render goes through it.**
+        let by_the_sequencer = [PullInRoute::TheVideoSequencer];
+        assert!(lines(&outputs, &by_the_sequencer, &one).is_empty());
+        outputs.gating.the_render_goes_out_through_a_sequencer_holding_a_scene_strip = true;
+        assert_eq!(tidy(lines(&outputs, &by_the_sequencer, &one)), [it_renders_too]);
+
+        // **Compositing off: the other scene does not render**, and nothing says it does.
+        outputs.gating.compositing_switch = false;
+        assert!(lines(&outputs, &by_the_compositor, &both).is_empty());
+
+        // **A shared compositor renders nothing else**, both ticked or not.
+        outputs.gating.compositing_switch = true;
+        outputs.the_tree_is_shared_with =
+            Some(smoozy_job_files::reading::ArtistsText::of(b"Exterior".to_vec()));
+        assert_eq!(tidy(lines(&outputs, &[], &both)), [shared]);
+    }
+
+    /// **A value that is the user's has a cross whether or not the file's own
+    /// is known** (`Specs/Render Settings`, *Handing a setting back is always
+    /// possible*). Until 2026-12-23 a value typed before a read, or a range
+    /// over several scenes, had none, and emptying the box is refused.
+    #[test]
+    fn a_value_of_the_users_can_be_cleared_where_the_files_is_not_known() {
+        let plain = |cross: Option<Words>| cross.map(|cross| cross.lead.as_str().replace('\u{2019}', "'").replace('\u{a0}', " "));
+        let the_words = Some("Back to the file's value".to_string());
+        let server = a_server();
+        let file = "/ephemeral/smoozy/assets/kitchen_v14.blend";
+
+        // **Before any read.**
+        let mut held = WhatTheRunHolds::default();
+        let the_cross_of = |held: &WhatTheRunHolds, which: WhichSetting| {
+            let panel = the_panel(held, &server, file);
+            match which {
+                WhichSetting::FrameRange => panel.the_range.hand_back_to,
+                WhichSetting::SampleCount => panel.samples.hand_back_to,
+                WhichSetting::ResolutionPercentage => panel.resolution.hand_back_to,
+                WhichSetting::EnginePick => panel.engine.hand_back_to,
+                _ => panel.renders_on.expect("the pair").hand_back_to,
+            }
+        };
+        for (which, typed) in [
+            (WhichSetting::FrameRange, "10-20"),
+            (WhichSetting::SampleCount, "64"),
+            (WhichSetting::ResolutionPercentage, "50"),
+            (WhichSetting::EnginePick, "cycles"),
+            (WhichSetting::Device, "the-processor"),
+        ] {
+            assert_eq!(the_cross_of(&held, which), None, "{which:?}: a cross beside the file's own");
+            assert_eq!(the_answer_is_taken(&mut held, &server, file, which, typed), None, "{which:?}");
+            assert_eq!(plain(the_cross_of(&held, which)), the_words, "{which:?}");
+            assert_eq!(the_value_is_handed_back(&mut held, &server, file, which), None, "{which:?}");
+            assert_eq!(the_cross_of(&held, which), None, "{which:?}: the value stayed");
+        }
+        assert_eq!(plain(the_texture_limit(Some("512".into()), None).hand_back_to), the_words);
+
+        // **Several scenes ticked: the range over all of them**, cleared
+        // without touching a scene's own.
+        let mut held = a_run_with_a_reading();
+        let key = FileKey { server: an_identity(&server), path: file.to_string() };
+        only_the_scene_is_ticked(&mut held, &key, "Interior");
+        assert_eq!(the_answer_is_taken(&mut held, &server, file, WhichSetting::FrameRange, "5-6"), None);
+        let provenance = the_provenance(&held, &key).expect("a reading stands");
+        held.store.tick_a_scene(
+            key.clone(),
+            NamedAnswer { name: ExactName::as_the_reading_produced_it("Exterior"), provenance },
+        );
+        assert_eq!(the_cross_of(&held, WhichSetting::FrameRange), None);
+        assert_eq!(the_answer_is_taken(&mut held, &server, file, WhichSetting::FrameRange, "10-20"), None);
+        assert_eq!(plain(the_cross_of(&held, WhichSetting::FrameRange)), the_words);
+        assert_eq!(the_value_is_handed_back(&mut held, &server, file, WhichSetting::FrameRange), None);
+        assert_eq!(the_cross_of(&held, WhichSetting::FrameRange), None);
+        assert_eq!(the_panel(&held, &server, file).the_range.value, None);
+        held.store.untick_a_scene(key.clone(), &ExactName::as_the_reading_produced_it("Exterior"));
+        assert_eq!(the_panel(&held, &server, file).the_range.value.map(|it| it.as_str().to_string()), Some("5-6".into()));
+    }
+
+    fn only_the_scene_is_ticked(held: &mut WhatTheRunHolds, key: &FileKey, scene: &str) {
+        let provenance = the_provenance(held, key).expect("a reading stands");
+        for other in ["Interior", "Exterior", "Attic"] {
+            held.store.untick_a_scene(key.clone(), &ExactName::as_the_reading_produced_it(other));
+        }
+        held.store.tick_a_scene(
+            key.clone(),
+            NamedAnswer { name: ExactName::as_the_reading_produced_it(scene), provenance },
+        );
     }
 
     /// **`§ What it will write` with several scenes ticked: each ticked

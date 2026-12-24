@@ -197,7 +197,11 @@ mod tests {
     /// want 5 of the product review).
     /// 188 on 2026-11-30: `src/quitting.rs` (K28, the quit guard — want 6 of
     /// the product review).
-    const THE_FILE_COUNT: usize = 188; // want 6, quit guard, 2026-11-30.
+    /// 189 on 2026-12-22: `src/what_never_leaves.rs` (`Dependency Upload & Remap`
+    /// F27's and `Dependency Upload & Remap` G14b's paragraphs of that day).
+    /// 188 on 2026-12-23: `src/platform/key_names.rs` went with the default key
+    /// name it read.
+    const THE_FILE_COUNT: usize = 188;
 
     /// Whether a word has a clause marker's shape.
     ///

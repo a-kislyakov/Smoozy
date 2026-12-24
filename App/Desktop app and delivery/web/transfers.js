@@ -340,6 +340,27 @@ function theDownloadQuestionIsPut(asks) {
     saidInto(heading, asks.headline, "b", "mono");
     box.body.appendChild(heading);
   }
+  // **The comparison and the names, as the upload's box draws them**
+  // (`web/files.js`, `theAlreadyExistsBox`).
+  if (asks.compared_by) {
+    const compared = el("p", "msub");
+    compared.textContent = asks.compared_by;
+    box.body.appendChild(compared);
+  }
+  if (asks.names && asks.names.length) {
+    const names = el("div", "clist", "mono");
+    for (const one of asks.names) {
+      const line = el("div");
+      theValueIsDrawnInto(line, one);
+      names.appendChild(line);
+    }
+    if (asks.and_more) {
+      const more = el("div", "more");
+      saidInto(more, asks.and_more, "span");
+      names.appendChild(more);
+    }
+    box.body.appendChild(names);
+  }
   if (asks.sizes) {
     const sizes = el("p", "msub");
     saidInto(sizes, asks.sizes, "span", "mono");
@@ -1444,6 +1465,7 @@ function aRowOfAnswers(answers) {
   for (const answer of answers) {
     const control = el("button", "btn");
     if (answer.quiet) control.classList.add("quiet");
+    if (answer.danger) control.classList.add("danger");
     control.type = "button";
     control.textContent = answer.label;
     control.addEventListener("click", answer.act);
@@ -1485,6 +1507,8 @@ async function theStopBoxIsOpened(request) {
       { label: said.keep, quiet: true, act: () => box.close() },
       {
         label: said.stop_it,
+        // Red, as the Queue's *Stop* is: Return never presses it.
+        danger: true,
         act: () => {
           box.close();
           theActIsTaken("stop-the-request", request);

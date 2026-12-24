@@ -228,7 +228,7 @@ fn a_failure(job: &str, label: &str, cause: TheCause, ordinary: ACollectionOutco
         label: label.into(),
         generation: "1".into(),
         attempt: 1,
-        at_frame: Some((13, 40)),
+        at_frame: Some((13, Some(40))),
         exit_status: Some(1),
         frames_on_the_server: 12,
         ordinary_output: ordinary,

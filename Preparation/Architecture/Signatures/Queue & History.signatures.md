@@ -181,3 +181,7 @@ X1a, 2026-10-27, Claude Opus 5.5, the nineteenth notes' note 7 design pass. No a
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: N14 (`Companion.camera`).
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — E13a: the 5.3 reader no longer waits on a re-read. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — H3, N2, L14 and P4: a *yes* that stands, the started moment, the running job, and the largest preview. No auditor has seen it.

@@ -31,14 +31,6 @@ The read happens at every **close** — a research topic closing, an audit round
 
 **Due:** on the next native test copy. The grid, Add from a key, picker, and navigation are built and checked at the desk. Walk the same flows in the native window, including the system file chooser and clipboard. Check the [explicit key list and one-time upgrade](../Specs/Keys.md#where-keys-fits) on a disposable profile. Confirm removal leaves the files available to add again.
 
-### Blender 5.3's released documentation, read against the beta's
-
-*Parked 2026-10-18 under the Creator's reopening of research for 5.3 (`Preparation/Blender Research/Method.md`, *Reopened for Blender 5.3 alone*); lifted to Due now on 2026-11-27 because Blender 5.3.0 released on 2026-11-10.*
-
-Every 5.3 answer in `Preparation/Blender Research/` comes from the 5.3.0 Beta built 2026-10-16 and documentation copied on 2026-10-11. Copy 5.3.0's released manual, API documentation and release notes into `Blender Sources/`, compare them page by page with the beta snapshot, and re-ask only the questions whose pages moved. Fold any changed answer into its comparison, the joined answers that cite it, and `Preparation/Blender Research/What 5.3 changed.md`. `Audits/Blender Research/Progress.md` sets out the steps.
-
-**Due:** now, on the Creator's word to run the re-read.
-
 ### Simulation stepping — open for discussion with the Creator
 
 *Creator-stated, 2026-11-04: "I think this all needs careful consideration and discussion."*
@@ -67,9 +59,9 @@ Nothing changes about *when* Smoozy steps through earlier frames before renderin
 
 *Tagged for `Preparation/Architecture/Queue & History.md` E13a and §18 item 27.*
 
-`Queue & History` E13a's colour-substitution note on a finished job is unbuilt across versions. *Dependencies 15* quotes 5.3's printed lines from the Mac beta; once the 5.3.0 release re-read confirms those lines held, a reader for 5.3 can be built. 5.4's text has not been read.
+`Queue & History` E13a's colour-substitution note on a finished job is unbuilt across versions. *Dependencies 15* quotes 5.3's printed lines from the Mac beta; a reader for 5.3 can be built from those. 5.4's text has not been read.
 
-**Due:** after the Blender 5.3.0 documentation re-read in **Due now**.
+**Due:** if a user asks for it.
 
 ### Four questions owed to Blender Research (2026-11-11, 2026-11-22)
 
@@ -106,14 +98,6 @@ Covers `Preparation/Specs/Server Setup.md` § *Add-ons* and `Preparation/Archite
 - **Sequence floor checked before manifest signature:** in `App/Server protocol and transfers/src/release/verifying.rs` (`verify_before_download_against`), a release file whose sequence number was tampered downward is refused for its low number (*This Smoozy is older than one used here before*) before its signature is checked. It is still refused, with the wrong reason.
 
 **Due:** when the release tool or `App/Server protocol and transfers/src/release/verifying.rs` is next changed.
-
-### No upper limit on packet length from a server's file service (2026-11-12)
-
-*From `Audits/Build/Fable review/Sitting 7 — what landed.md`; `App/Server protocol and transfers/src/subsystem/client.rs` (`read_one_packet`).*
-
-The client reads a four-byte packet length from the server's file service and allocates that many bytes (up to 4 GB), whereas Smoozy's command channel caps replies at 1 MB. Only a broken or hostile server hits this, costing memory for up to two minutes. Adding a cap requires reading and dating the file-transfer specification's published packet limit first.
-
-**Due:** at the next change to `App/Server protocol and transfers/src/subsystem/client.rs`.
 
 ### Hosted-run timing flakes (2026-11-07, 2026-11-24)
 
@@ -173,82 +157,8 @@ macOS 11, macOS 12, and Ventura/Sonoma without Safari 18.4+ ignore the focus-rin
 
 ## Product wants, not yet in any spec
 
-The Creator put the ten notes from the latest Mac test copy (`Audits/Build/The Creator's notes on the Mac test copy, 2026-11-27/Notes.md`) ahead of the parked product wants below.
-
-### Big-picture product review wants — verify before implementing (2026-11-27)
-
-*Raised in a read-only product review with Gemini 4 Neon (High) on 2026-11-27 and agreed by the Creator as candidates worth investigating. **Nothing below is approved for immediate implementation.** All twelve are product wants under Rule 7.*
-
-**Mandatory gate before any work starts (Creator-stated, 2026-11-27):** Before writing specs, changing designs, or building any item below, **Sol or Opus must independently verify every claim against the current code in `App/` and the plans**, check for hidden traps or conflicts with settled rules, and bring any corrections, pushback, or revised shapes back to the Creator. **Implement an item only after its claims are verified and the Creator confirms.**
-
-1. **Default Workspace folder on the biggest disk (NEEDS MULTI-MODEL DISCUSSION FIRST).**
-   - **Special process (Creator-stated, 2026-11-27):** Do not design or build this solo. **Talk it out in a back-and-forth between models first; ask the Creator which model to discuss it with before starting.**
-   - **The want:** Shield ordinary users from the raw Linux filesystem (`/root`, `/home/ubuntu`, `/mnt/...`, `/usr`, `/etc`) while still letting power users roam freely. Setup already finds the biggest writable disk (`job_disk`); the idea is for Setup to create one visible `Workspace` folder there, have Files open inside it by default (showing a clean path rooted at `Workspace`), allow stepping out into the raw server filesystem whenever needed, and give a clear visual cue plus a one-click way back into `Workspace` if the user veered off into raw Linux folders. Also weigh whether fallback outputs for foreign paths should land in `Workspace` by default.
-   - **Enters at:** Specs (`File Browser`, `Server Setup`, `What a job writes`), then Design, Architecture, Build.
-   - **Verify:** `App/Desktop app and delivery/src/surface/files.rs`, `App/Server Setup — machine/`, `Preparation/Specs/File Browser.md`, `Preparation/Specs/Server Setup.md`.
-
-2. **Camera override in Render Settings.**
-   - **The want:** Let the user pick which camera in the scene renders, alongside scenes, view layers, frame range, samples, resolution percentage, engine, and device (and weigh whether picking multiple cameras is worth it or too much).
-   - **Open Blender check:** Timeline markers bound to cameras override `scene.camera` on frame changes. Verify how Blender handles camera overrides alongside camera-bound markers (and remember the standing rule on Blender research / controlled tests) before promising any behaviour.
-   - **Enters at:** Specs (`Render Settings`, `Rendering`, `Queue & History`).
-
-3. **Opt-in *Connect on launch* per server.**
-   - **The want:** A per-server toggle (off by default) that connects to that server automatically when Smoozy opens, keeping the default explicit-connect behaviour unchanged for any server where it is off.
-   - **Enters at:** Specs (`Servers`), then Design, Architecture, Build.
-
-4. **Paste an SSH command into *Edit server* too.**
-   - **The want:** Support the same `ssh ...` paste parsing already in *Add a server* inside *Edit server* as well, for paused and restarted rentals (Vast.ai, RunPod, etc.) whose port or host changes on restart.
-   - **Enters at:** Specs (`Servers`) and Design (`Servers`).
-   - **Verify:** `App/Desktop app and delivery/web/servers.js` and `App/Desktop app and delivery/src/surface/servers.rs` (claimed present only in Add, absent in Edit).
-
-5. **Prevent idle sleep while uploads or downloads are running.**
-   - **The want:** Hold an operating-system idle-sleep lock while uploads or downloads are actively moving (never fighting lid-close sleep), either by default or behind a Settings switch.
-   - **Rule check:** Deliberately revisits `Preparation/Specs/Whole app.md` (*Where Smoozy's job stops*: *"a laptop that goes to sleep with transfers running is doing what its owner set it to"*). Verify how idle-sleep assertions behave on macOS, Windows, and Linux before promising.
-   - **Enters at:** Specs (`Whole app`, `File Browser`, `Download`), then Architecture, Design, Build.
-
-6. **Confirm before quitting while transfers or server setup are running.**
-   - **The want:** Ask for confirmation before closing the window or quitting **only** when uploads, downloads, or a server setup are actively running (keeping instant quit when idle), saying that active transfers/setups will stop while renders on servers keep going.
-   - **Enters at:** Specs (`Whole app`), then Design, Architecture, Build.
-   - **Verify:** `App/Desktop app and delivery/src/main.rs` and `App/Desktop app and delivery/src/surface/menus.rs` (claimed app updates warn about stopping transfers and setups, while plain close/quit exits immediately).
-
-7. **Pre-flight server free-space warning before a big upload.**
-   - **The want:** Before starting an upload (plain or Dependency Check), compare total upload size against available space on the destination disk; if it will not fit, warn upfront with *Upload anyway* and *Cancel* rather than uploading until the disk hits 0 bytes.
-   - **Enters at:** Specs (`File Browser`, `Dependency Upload & Remap`), then Design, Architecture, Build.
-   - **Verify:** `App/Desktop app and delivery/src/uploading.rs` and `App/Desktop app and delivery/src/the_found_files_sent.rs` (claimed free space is only checked after a write refusal).
-
-8. **Pre-flight local free-space warning before a big manual download.**
-   - **The want:** Mirror item 7 on the local side: once a manual download finishes counting remote files and sizes, compare total bytes against free space on the destination local drive and warn upfront with *Download anyway* and *Cancel* if it will not fit.
-   - **Enters at:** Specs (`Download`), then Design, Architecture, Build.
-   - **Verify:** `App/Desktop app and delivery/src/downloading.rs`.
-
-9. **Pause queue / hold waiting jobs on a server (and in Telegram).**
-   - **The want:** Let the user pause a server's queue (or hold waiting jobs) so the currently rendering job finishes normally without starting the next job in line, and resume when ready — without cancelling queued jobs and losing their setups. Also weigh mirroring pause/resume queue in Telegram under Telegram's rule that it offers the app's actions.
-   - **Enters at:** Specs (`Queue & History`, `Telegram`), then Design, Architecture, Build.
-   - **Verify:** Existing held-job machinery in `App/Queue & History — machine/` and `App/Rented-server runtime — program/`.
-
-10. **Search and filter in History and Files.**
-    - **The want:** A lightweight filter control (and `Cmd/Ctrl+F`) in History (by job name, file, scene, or server) and in Files for large folders.
-    - **Enters at:** Specs (`Queue & History`, `File Browser`) or Design, then Build.
-    - **Verify:** `App/Desktop app and delivery/web/the-history.js` and `App/Desktop app and delivery/web/files.js` (claimed neither currently has search or filter).
-
-11. **Pause and resume active transfers.**
-    - **The want:** Let the user pause and resume an active upload or download (or pause all transfers) without cancelling the request or discarding partial uploads, for moments like calls on a shared connection.
-    - **Enters at:** Specs (`File Browser`, `Download`), then Design, Architecture, Build.
-    - **Verify:** Interaction with partial-file staging, auto-download, and transfer queue in `App/Desktop app and delivery/src/uploading.rs`, `downloading.rs`, and `web/transfers.js`.
-
-12. **In-app Light / Dark / System theme switch.**
-    - **The want:** An appearance choice (`System`, `Light`, `Dark`) in Settings so artists can keep Smoozy dark while their OS is light or automatic.
-    - **Enters at:** Specs (`Whole app`) and Design (`Whole app`, `Settings`), then Build.
-    - **Verify:** `App/Desktop app and delivery/src/main.rs` and `web/settings.js` (claimed Smoozy currently only follows OS theme).
-
-**Checked and confirmed, 2026-11-28.** Opus checked every claim (the check: `Audits/Build/Product review wants, 2026-11-27/The check.md`). The Creator: *"As for wants — I agree with your suggestions, including on dropping some."* So: each is built in the check's reshaped form; **11 (pause and resume transfers) is dropped**; 8 is folded into 7 as one free-space rule; 12 goes ahead, replacing the ruling of 2026-08-10; 2 and 5 need their research first; 1 goes to its model talk with Gemini 4 Carbon medium. Work starts after the ten notes. **Want 1 designed and approved, 2026-11-29:** a `projects` folder beside Smoozy's on the biggest disk, Files opening there, *Go to projects* as the only cue, the real path kept, fallback outputs unchanged — the Creator: *"You had some questions and your leans on all of them — I agree."* (the design: `Audits/Build/Product review wants, 2026-11-27/Want 1 design/The design — what we settled.md`)
-
-~~**Due:** when the Creator asks Sol or Opus to review and verify these wants (with item 1, Workspace, explicitly going to a multi-model back-and-forth first, using the partner model the Creator names).~~
-
----
-
-### Earlier parked wants
-
+- **Several cameras in one submission** *(2026-11-28).* One job per camera, the way *All scenes* makes one per scene. Render Settings takes one camera ([Render Settings](../Specs/Render%20Settings.md)). **Due:** when the Creator asks for it (enters at Specs).
+- **Resume on another server once the first is removed** *(2026-12-23).* Today a job can't be resumed once its server is removed from Smoozy; *Submit again* with the frames typed by hand does the same work. The offer would open the settings page on any connected server, from the last frame the entry recorded ([Rendering](../Specs/Rendering.md)). **Due:** when the Creator next asks for features (enters at Specs).
 - **Reading a file in Render Settings also checks its dependencies, and the reverse** *(Creator-stated, 2026-10-11; deferred 2026-10-13).* Either read starts the other on the same file and Blender where none is already running or done. Planned text from commit `ec71463d` and piece N4 in `Audits/Build/Step 10c/The Creator's eighth notes 1 to 4 and ninth notes — what each piece is, which files it owns, and in what order.md` are ready to restore when wanted. **Due:** when the Creator asks for it (enters at Specs).
 - **Files' picture viewer showing OpenEXR, TIFF, Targa and HDR** *(2026-10-31).* Today the viewer shows PNG and JPEG and offers *Download* for working formats; supporting them needs the server's Blender to make a viewing copy. **Due:** when the Creator asks for it (enters at Specs `File Browser`).
 - **Leaving Smoozy's own marker lines out of shown or sent output logs** *(2026-10-31).* Hide `SMOOZY-MATERIAL` lines when displaying or sending Blender's output log while keeping the stored log whole. **Due:** when the Creator asks for it.
@@ -256,7 +166,7 @@ The Creator put the ten notes from the latest Mac test copy (`Audits/Build/The C
 - **Matching files whose names differ only in Unicode accent form in the dependency check** *(2026-09-29, 2026-10-01).* A macOS decomposed filename (`и` + combining mark vs `й`) is not matched to a `.blend`'s composed path unless offered like a case difference. Offered to the Creator after the thirteenth pass. **Due:** the Creator's word (enters at Specs `Dependency Upload & Remap`).
 - **Telling the user when a render ran out of memory or spilled into system RAM** *(Creator-stated 2026-08-06; 2026-09-30).* Detecting out-of-memory kills (`status -9`) or heavy GPU memory spill onto system RAM and saying so on the job entry. **Due:** when the Creator asks to weigh it (enters at Specs `Rendering` and `Queue & History`).
 - **Two computers using one server** *(2026-11-10).* Today Smoozy assumes one desktop per server setup; a second computer can clash with a running render or split journal events. **Due:** when the Creator decides whether to support it, refuse it with a plain message, or leave it past Smoozy's line.
-- **Showing the server's own reason when a job submission is refused** *(2026-11-11).* Render Settings says *Not submitted. The server did not accept the job.* without showing the server's reason (such as a full disk or unreadable file). **Due:** when Render Settings' error words are next opened (enters at Design).
+- **Showing the server's own reason when a job submission is refused** *(2026-11-11).* Render Settings says *Not submitted. The server refused the job.* A file that could not be read, and a server whose Smoozy needs updating, have their own sentences. Any other reason the server gives, such as a full disk, is not shown. **Due:** when Render Settings' error words are next opened (enters at Design).
 - **One-tap Telegram bot creation** *(2026-08-25).* Replacing the BotFather copy-paste walkthrough with Telegram's pre-filled manager-bot flow, at the cost of Smoozy operating a standing manager bot of its own. **Due:** if the Creator ever wants to replace the walkthrough (enters at Specs `Telegram`).
 - **Removing empty `.smoozy-staging` folders after an upload finishes** *(2026-09-30).* Hidden by default since *Show hidden files* landed, though still left on disk and visible when hidden files are shown. **Due:** if the Creator wants them cleaned up (enters at Architecture `Server protocol and transfers` S1).
 - **Answering or dropping held jobs left by an earlier setup of the same server** *(2026-10-01).* If a server is removed with *Leave it running* while first-frame checks are held and then re-added, those held jobs block replacing Smoozy's server program (`Rented-server runtime` G21 to G23). **Due:** if the Creator wants an in-app way to clear them without renting a fresh server (enters at Specs).

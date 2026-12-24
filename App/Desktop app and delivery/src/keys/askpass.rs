@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use smoozy_keys::generation::{ASKPASS_REQUIREMENT, ASKPASS_VARIABLE, FORCE, THE_TOOL};
+use smoozy_keys::generation::{ASKPASS_REQUIREMENT, ASKPASS_VARIABLE, FORCE};
 use smoozy_security_and_licence::plaintext::OneUseBroker;
 
 /// The environment value that names the channel and turns Smoozy's own binary
@@ -158,7 +158,14 @@ const NAMES_TRIED: usize = 64;
 /// How the tool run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolRun {
-    Finished { exit_was_success: bool },
+    Finished {
+        exit_was_success: bool,
+        /// **The helper reached the channel and was handed the value.** Where
+        /// it never was, a run that failed says nothing about the passphrase
+        /// (`Keys` S7's paragraph of 2026-12-22): the helper could not run, the
+        /// tool never asked, or Smoozy's own end of the channel failed.
+        the_helper_was_served: bool,
+    },
 }
 
 /// Runs one `ssh-keygen` invocation with the askpass route open for it.
@@ -229,16 +236,18 @@ pub fn run_with_the_askpass_route(
         return Err(CouldNotDeliver::reported(error));
     }
 
-    let mut child = crate::starting_a_program::without_a_window(THE_TOOL)
-        .args(arguments)
-        .env(ASKPASS_VARIABLE, helper)
-        .env(ASKPASS_REQUIREMENT, FORCE)
-        .env(CHANNEL_VARIABLE, &channel)
-        // **No terminal**, which is half of what makes the route fire.
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
+    let mut child = crate::starting_a_program::the_key_tool()
+        .and_then(|mut tool| {
+            tool.args(arguments)
+                .env(ASKPASS_VARIABLE, helper)
+                .env(ASKPASS_REQUIREMENT, FORCE)
+                .env(CHANNEL_VARIABLE, &channel)
+                // **No terminal**, which is half of what makes the route fire.
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+        })
         .map_err(|error| {
             let _ = std::fs::remove_file(&channel);
             CouldNotDeliver::reported(error)
@@ -247,34 +256,36 @@ pub fn run_with_the_askpass_route(
     // Hop 2, spent here: the value is exposed for the length of this one
     // delivery and the broker has no second one to make.
     let ended = broker.deliver(|value| {
-        value.expose(|bytes| loop {
-            match listener.accept() {
-                Ok((mut asking, _)) => {
-                    // The tool's own askpass protocol: the value, then a
-                    // newline, on the helper's standard output. What crosses
-                    // this channel is that value and nothing else.
-                    let _ = asking.write_all(bytes);
-                    let _ = asking.flush();
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            return ToolRun::Finished {
-                                exit_was_success: status.success(),
+        value.expose(|bytes| {
+            let mut the_helper_was_served = false;
+            // **Smoozy's own failure on the channel is not the tool's answer**,
+            // whatever was served before it.
+            let the_channel_failed = ToolRun::Finished {
+                exit_was_success: false,
+                the_helper_was_served: false,
+            };
+            loop {
+                match listener.accept() {
+                    Ok((mut asking, _)) => {
+                        // The tool's own askpass protocol: the value, then a
+                        // newline, on the helper's standard output. What crosses
+                        // this channel is that value and nothing else.
+                        let handed = asking.write_all(bytes).and_then(|()| asking.flush());
+                        the_helper_was_served |= handed.is_ok();
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        match child.try_wait() {
+                            Ok(Some(status)) => {
+                                return ToolRun::Finished {
+                                    exit_was_success: status.success(),
+                                    the_helper_was_served,
+                                }
                             }
-                        }
-                        Ok(None) => std::thread::sleep(Duration::from_millis(5)),
-                        Err(_) => {
-                            return ToolRun::Finished {
-                                exit_was_success: false,
-                            }
+                            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+                            Err(_) => return the_channel_failed,
                         }
                     }
-                }
-                Err(_) => {
-                    return ToolRun::Finished {
-                        exit_was_success: false,
-                    }
+                    Err(_) => return the_channel_failed,
                 }
             }
         })

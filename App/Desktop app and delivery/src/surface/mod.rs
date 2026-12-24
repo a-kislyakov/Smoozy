@@ -226,6 +226,7 @@ pub fn the_registration_list<R: tauri::Runtime>(
         telegram::the_pasted_token_is_checked,
         telegram::the_bot_is_kept_again,
         telegram::the_replacement_token_is_saved,
+        telegram::the_start_is_answered,
         telegram::the_reporting_default_is_set,
         telegram::the_default_minutes_are_typed,
         said_once::the_warnings_switched_off,

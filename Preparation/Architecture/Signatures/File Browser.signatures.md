@@ -113,3 +113,8 @@
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
 2026-12-20 — GPT-6 (Codex) — Retired H4a and retained both picker paths under H4.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after X9, how *Keep both* sets a whole arriving folder aside. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — After L17: how the lists last read are kept. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — L29: a picture stating more pixels than can be drawn is not handed to the window. No auditor has seen it.

@@ -31,3 +31,5 @@
 2026-12-01 — Gemini 4 Neon (High, Antigravity) — Widened step 5a's no-excluded-link rule to cover `Website/`, `Blender Sources/` and `.claude/` beside `Audits/`, and noted omitting the 2026-11-29 line directly above the patched `Method.md` paragraph in the public export.
 
 2026-12-06 — Gemini 4 Neon (Antigravity) — Updated Release Runner for the Creator's decision to combine public source and releases into one repository (`a-kislyakov/Smoozy`), attaching releases directly to step 5a's tag (`--verify-tag --latest`) while keeping the parsed tag-form sentence and the nine signature-patch lines unchanged.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — deleted the spent paragraph about the old 0.1.7.

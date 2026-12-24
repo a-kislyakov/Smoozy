@@ -204,3 +204,8 @@
 
 2026-11-29 — Claude Opus 5.5, builder — want 1 of the product review: R7d, `projects` made beside the root; E7's bullet for it.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: R1b's sentence.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: before B11, a candidate another account could have put there or changed is not run. One sources entry. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code), build runner — An account that can become root is not *another account* in the paragraph before B11, so a build the user unpacked under their own other login stays on the list. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Y7b: the figure of the user's own build going up. No auditor has seen it.

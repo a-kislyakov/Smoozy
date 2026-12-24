@@ -910,6 +910,7 @@ mod tests {
                 work: an_identity(IdentityKind::Job),
                 the_predicate_the_placing_document_declared: "Row 54".into(),
             }),
+            the_file_it_was_about: None,
             release: Some(Release {
                 outcome: ReleaseOutcome::Released,
                 produced_by: "an answer, over ThePhone".into(),
@@ -922,6 +923,30 @@ mod tests {
         };
         let back: HoldRecord = read(&write(&record).unwrap()).unwrap();
         assert_eq!(back, record);
+    }
+
+    /// **U2's file, as added 2026-12-22**: it comes back as it was written, and
+    /// a record with none is written exactly as an older program writes one,
+    /// so each reads the other's.
+    #[test]
+    fn a_hold_record_carries_the_file_its_question_was_about_and_an_older_one_carries_none() {
+        let older = HoldRecord {
+            hold: an_identity(IdentityKind::Operation),
+            subject: Subject::Job(an_identity(IdentityKind::Job)),
+            reason: "two destinations aimed at one name in one place".into(),
+            origin: Origin::RenderStart,
+            dependency: None,
+            the_file_it_was_about: None,
+            release: None,
+        };
+        let written = write(&older).unwrap();
+        assert!(!String::from_utf8_lossy(&written).contains("the_file_it_was_about"));
+        assert_eq!(read::<HoldRecord>(&written).unwrap(), older);
+        let newer = HoldRecord {
+            the_file_it_was_about: Some("the four values".into()),
+            ..older
+        };
+        assert_eq!(read::<HoldRecord>(&write(&newer).unwrap()).unwrap(), newer);
     }
 
     /// **A machine's clock is its own and nothing here corrects one**, so a
@@ -940,6 +965,7 @@ mod tests {
                 reason: "a reason the placing document declared".into(),
                 origin: Origin::RenderStart,
                 dependency: None,
+                the_file_it_was_about: None,
                 release: Some(Release {
                     outcome: ReleaseOutcome::Dropped,
                     produced_by: "its dependency ended".into(),

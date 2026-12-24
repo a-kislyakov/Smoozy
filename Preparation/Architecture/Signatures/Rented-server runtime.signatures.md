@@ -135,3 +135,7 @@
 2026-11-17 — GPT-6 (Codex) — Corrected the live-pass faults and their desk checks.
 2026-11-17 — Claude Opus 5.5 (Claude Code subagent) — the folder delete section uses the request's new name. No auditor has seen it.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: A11b and G21's sentence.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — in G1b, how the claim is made and how an empty one is taken over. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — U2, U7 and M1: the file a hold keeps, the hand-over of a *yes*, and the sinks' path. No auditor has seen it.

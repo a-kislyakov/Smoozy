@@ -93,7 +93,7 @@
 //! of each sits outside this stage's citation surface. For 5.3 it quotes the
 //! text, from a beta on a Mac, and the view's replacement prints no line. **The
 //! build runner's ruling of 2026-11-02 parks a reader for those in Open Threads
-//! until the release re-read.** [`WhatTheLineWas`] carries no colour arm, and
+//! until a user asks for it.** [`WhatTheLineWas`] carries no colour arm, and
 //! E13a's observation reaches [`crate::ending::what_the_entry_says_about_colour`]
 //! only from a reader somebody writes then. **Absence is never evidence that no
 //! substitution happened**, which is E13a's own rule, and the entry saying
@@ -1110,5 +1110,31 @@ mod tests {
                 WhatTheLineWas::NothingReadable
             );
         }
+    }
+
+    /// **Smoozy's own simulation marker** (`Queue & History` R6a): a frame up
+    /// to and with the last, the finish, and nothing for a figure past the last
+    /// or a line cut short. Added 2026-12-23.
+    #[test]
+    fn the_simulation_marker_is_read_and_a_broken_one_is_not() {
+        for (line, was) in [
+            (r#"SMOOZY-SIMULATION {"frame":3,"to":9}"#, WhatTheLineWas::Simulation { frames: Some((3, 9)) }),
+            (r#"SMOOZY-SIMULATION {"frame":9,"to":9}"#, WhatTheLineWas::Simulation { frames: Some((9, 9)) }),
+            (r#"SMOOZY-SIMULATION {"finished":true}"#, WhatTheLineWas::Simulation { frames: None }),
+            (r#"SMOOZY-SIMULATION {"finished":false}"#, WhatTheLineWas::NothingReadable),
+            (r#"SMOOZY-SIMULATION {"frame":10,"to":9}"#, WhatTheLineWas::NothingReadable),
+            (r#"SMOOZY-SIMULATION {"frame":3"#, WhatTheLineWas::NothingReadable),
+        ] {
+            assert_eq!(read_one_line(FOUR_FIVE, None, line), was, "{line}");
+        }
+    }
+
+    /// **A save announcement naming nothing is not a saved frame.**
+    #[test]
+    fn an_empty_name_between_quotes_is_no_path() {
+        assert_eq!(between_single_quotes("''"), None);
+        assert_eq!(between_single_quotes("'a'"), Some("a".to_string()));
+        assert_eq!(between_single_quotes("'it's a.png' x"), Some("it's a.png".to_string()));
+        assert_eq!(between_single_quotes("no quotes"), None);
     }
 }

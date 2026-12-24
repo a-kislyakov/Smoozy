@@ -199,6 +199,12 @@ pub const WHY_THERE_IS_NO_WORK_FIELD: &str = "why there is no work";
 /// area holds (`State, identity and recovery` D5, §2.3). **Absent where the
 /// machine holds none**, which is the machine that journals nothing.
 pub const THE_MACHINES_CLOCK_FIELD: &str = "machine clock";
+/// **`Rendering` S16: the file a question at render start is about**, in
+/// `Job files and outputs`' own written form, which the hold record keeps.
+pub const THE_FILE_THE_QUESTION_IS_ABOUT_FIELD: &str = "file the question is about";
+/// **`Rendering` S16: every *yes* given about the job**, one JSON list, handed
+/// to the worker with its work. Absent where none was given.
+pub const THE_YESES_GIVEN_FIELD: &str = "yeses given";
 /// The render process's pair, as `Rented-server runtime` X1 writes it.
 pub const THE_RENDER_PROCESS_FIELD: &str = "render process";
 /// Whether a write the worker asked for landed: yes or no.
@@ -319,6 +325,9 @@ pub struct TheWork {
     /// files and outputs` P21); `None` where no root is recorded, and such a
     /// job is refused rather than given a folder guessed at.
     pub the_layout: Option<smoozy_job_files_machine::layout::TheLayout>,
+    /// **`Rendering` S16: every *yes* the user has given about this job**, read
+    /// off the hold records each time a worker is started.
+    pub the_yeses_given: Vec<smoozy_job_files_machine::holds::AYes>,
 }
 
 /// **`Job files and outputs` L1's root, as this machine recorded it, beside
@@ -689,6 +698,7 @@ impl TheAttemptAsComposed {
             .and_then(|at| at.as_str())
             .ok_or_else(|| format!("{at}: the remap material's reference is not a location"))?
             .to_string();
+        what_an_earlier_operation_left_is_set_aside(&work.record_directory, work.attempt)?;
         let previous_attempts = the_attempt_records_before(&work.record_directory, work.attempt);
 
         // **`Job files and outputs` R7's two bullets, and step 3 decides
@@ -816,6 +826,7 @@ impl TheAttemptAsComposed {
             // `Render Settings` Q1 both make the recorded reading one reading
             // with both halves — and it is piece 15's to close.
             the_manifests_settings_half: None,
+            the_yeses_given: &work.the_yeses_given,
         }
     }
 }
@@ -838,13 +849,81 @@ fn the_folder_holding(path: &[u8]) -> &[u8] {
 /// oldest first.** A record that is not there or does not read back is left
 /// out, and the reckoning walks back past it to the latest that does — or
 /// covers the whole range where none does (`Job files and outputs` C20).
+/// **What an earlier operation of the job left comes first** (its M9's
+/// paragraph of 2026-12-22; [`what_an_earlier_operation_left_is_set_aside`]).
 fn the_attempt_records_before(record_directory: &str, attempt: u32) -> Vec<AttemptRecord> {
-    (1..attempt)
-        .filter_map(|number| {
-            let at = format!("{record_directory}/attempt-{number}.json");
+    let in_one = |folder: String, numbers: std::ops::RangeInclusive<u32>| {
+        numbers.filter_map(move |number| {
+            let at = format!("{folder}/attempt-{number}.json");
             AttemptRecord::read_back(&std::fs::read(at).ok()?)
         })
+    };
+    (1..)
+        .map(|earlier| the_folder_set_aside(record_directory, earlier))
+        .take_while(|folder| std::path::Path::new(folder).is_dir())
+        // **An operation makes two attempts and never a third** (`State,
+        // identity and recovery` G2).
+        .flat_map(|folder| in_one(folder, 1..=2))
+        .chain(in_one(record_directory.to_string(), 1..=attempt.saturating_sub(1)))
         .collect()
+}
+
+/// Where the files of the job's `earlier`th operation are set aside.
+fn the_folder_set_aside(record_directory: &str, earlier: u32) -> String {
+    format!("{record_directory}/earlier-{earlier}")
+}
+
+/// **`Job files and outputs` M9's paragraph of 2026-12-22: what an earlier
+/// operation of the job left is set aside before this attempt writes its
+/// own.**
+///
+/// A job let go by a *yes* starts a new operation, whose attempts count from 1
+/// again (`Rendering` S16), in the one job record directory. **So a file at
+/// this attempt's number or past it is an earlier operation's** — this
+/// attempt has written nothing yet — and it goes into a folder of its own
+/// there: never written over, never removed, and still read by
+/// [`the_attempt_records_before`].
+///
+/// **A move that fails ends the attempt**: going on would count this render
+/// against the old reading.
+fn what_an_earlier_operation_left_is_set_aside(
+    record_directory: &str,
+    attempt: u32,
+) -> Result<(), String> {
+    let said = |at: &str, why: std::io::Error| format!("{at}: {why}");
+    let mut theirs = Vec::new();
+    for entry in std::fs::read_dir(record_directory).map_err(|why| said(record_directory, why))? {
+        let name = entry.map_err(|why| said(record_directory, why))?.file_name();
+        let numbered = name.to_str().and_then(the_attempt_a_files_name_carries);
+        if numbered.is_some_and(|number| number >= attempt) {
+            theirs.push(name);
+        }
+    }
+    if theirs.is_empty() {
+        return Ok(());
+    }
+    let folder = (1..)
+        .map(|earlier| the_folder_set_aside(record_directory, earlier))
+        .find(|folder| !std::path::Path::new(folder).exists())
+        .expect("a number no folder carries");
+    std::fs::create_dir(&folder).map_err(|why| said(&folder, why))?;
+    for name in theirs {
+        let from = std::path::Path::new(record_directory).join(&name);
+        std::fs::rename(&from, std::path::Path::new(&folder).join(&name))
+            .map_err(|why| said(&from.display().to_string(), why))?;
+    }
+    Ok(())
+}
+
+/// **The attempt number in the name of a file kept for an attempt** — its
+/// record and what stands beside it, its recorded reading, and its list of
+/// placed copies. The scripts are not among them: each is written afresh.
+fn the_attempt_a_files_name_carries(name: &str) -> Option<u32> {
+    let rest = ["attempt-", "recorded-reading-", "placed-copies-"]
+        .iter()
+        .find_map(|start| name.strip_prefix(start))?;
+    let digits = rest.find(|letter: char| !letter.is_ascii_digit())?;
+    rest[..digits].parse().ok()
 }
 
 // ---------------------------------------------------------------------------
@@ -855,7 +934,13 @@ fn the_attempt_records_before(record_directory: &str, attempt: u32) -> Vec<Attem
 /// stand in for the supervisor and nothing else.
 pub trait AsksTheSupervisor {
     /// `Rendering` P1 step 5. `None` where the supervisor is not answering.
-    fn place_a_hold(&self, work: &TheWork, reason: &str) -> Option<Identity>;
+    /// **The file goes with the question** (`Rendering` S16).
+    fn place_a_hold(
+        &self,
+        work: &TheWork,
+        reason: &str,
+        the_file: Option<&SourceReading>,
+    ) -> Option<Identity>;
     /// `Rendering` L5.
     fn record_the_render_process(&self, work: &TheWork, pair: RecordedPair) -> Result<(), String>;
     /// **`Rendering` K4's paragraph of 2026-11-11: the reading's Blender, told
@@ -1001,8 +1086,12 @@ impl<S: AsksTheSupervisor> TheWorkersOwnSteps for TheMachineAnswersTheWorker<'_,
         }
     }
 
-    fn ask_the_supervisor_to_place_the_hold(&mut self, reason: &str) -> Option<Identity> {
-        self.supervisor.place_a_hold(self.work, reason)
+    fn ask_the_supervisor_to_place_the_hold(
+        &mut self,
+        reason: &str,
+        the_file: Option<&SourceReading>,
+    ) -> Option<Identity> {
+        self.supervisor.place_a_hold(self.work, reason, the_file)
     }
 
     fn walk_the_job_output_folder(&mut self, at: &str) -> WhatTheWalkOfTheFolderIs {
@@ -2972,13 +3061,26 @@ impl AsksTheSupervisor for TheSupervisorAsTheWorkerReachesIt {
             .ask(&the_figures_report(&work.operation, &work.run, &report));
     }
 
-    fn place_a_hold(&self, work: &TheWork, reason: &str) -> Option<Identity> {
+    fn place_a_hold(
+        &self,
+        work: &TheWork,
+        reason: &str,
+        the_file: Option<&SourceReading>,
+    ) -> Option<Identity> {
+        let fields = Fields::none()
+            .and(THE_OPERATION_FIELD, work.operation.as_text())
+            .and(asked::THE_HOLD_REASON_FIELD, reason);
+        let fields = match the_file {
+            Some(read) => fields.and(
+                THE_FILE_THE_QUESTION_IS_ABOUT_FIELD,
+                smoozy_job_files_machine::holds::the_file_as_a_hold_keeps_it(read),
+            ),
+            None => fields,
+        };
         let request = Self::a_request(
             THE_HOLD_IS_PLACED_AT_RENDER_START_REQUEST,
             Self::a_fresh_identity().ok()?,
-            Fields::none()
-                .and(THE_OPERATION_FIELD, work.operation.as_text())
-                .and(asked::THE_HOLD_REASON_FIELD, reason),
+            fields,
         );
         let answered = self.endpoint.ask(&request).ok()??;
         Identity::read_back(
@@ -3118,6 +3220,10 @@ fn the_work_in(answered: &Answered) -> Result<TheWork, String> {
         },
         job,
         the_layout: None,
+        the_yeses_given: fields
+            .value(THE_YESES_GIVEN_FIELD)
+            .and_then(|written| serde_json::from_slice(written).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -3132,6 +3238,14 @@ pub fn the_work_as_fields(work: &TheWork, available_bytes: u64) -> Fields {
         // recovery` D5), and a machine holding no installation identity names
         // none at all.
         Some(Clock::ThisComputer) | None => Fields::none(),
+    };
+    let fields = if work.the_yeses_given.is_empty() {
+        fields
+    } else {
+        fields.and(
+            THE_YESES_GIVEN_FIELD,
+            serde_json::to_string(&work.the_yeses_given).expect("a list of answers always renders"),
+        )
     };
     fields
         .and(THE_OPERATION_FIELD, work.operation.as_text())
@@ -3422,6 +3536,18 @@ pub(crate) mod tests {
                 smoozy_state::observed::MachineClock("installation-1".to_string()),
             )),
             the_layout: None,
+            // **`Rendering` S16: every *yes* goes with the work.**
+            the_yeses_given: vec![smoozy_job_files_machine::holds::AYes {
+                conditions: vec![
+                    smoozy_job_files_machine::holds::WhatHoldsTheJob::TheJobWillWriteNothingAtAll,
+                ],
+                the_file: SourceReading {
+                    size: 7,
+                    inode: "42".to_string(),
+                    modification_time: 1,
+                    change_time: 2,
+                },
+            }],
         };
         let request = Request::speaking(
             THE_PROTOCOL_VERSION_THIS_BUILD_SPEAKS,
@@ -3982,6 +4108,7 @@ pub(crate) mod tests {
                 smoozy_state::observed::MachineClock("installation-1".to_string()),
             )),
             the_layout: None,
+            the_yeses_given: Vec::new(),
         };
         let composed = TheAttemptAsComposed {
             manifest: smoozy_rendering_machine::composition::testing::a_manifest(&job, "5.2", "Scene"),
@@ -4479,6 +4606,7 @@ pub(crate) mod tests {
                 smoozy_state::observed::MachineClock("installation-1".to_string()),
             )),
             the_layout: None,
+            the_yeses_given: Vec::new(),
         };
         let composed = TheAttemptAsComposed {
             manifest: smoozy_rendering_machine::composition::testing::a_manifest(&job, "5.2", "Scene"),
@@ -4638,6 +4766,7 @@ pub(crate) mod tests {
                 smoozy_state::observed::MachineClock("installation-1".to_string()),
             )),
             the_layout: None,
+            the_yeses_given: Vec::new(),
         }
     }
 

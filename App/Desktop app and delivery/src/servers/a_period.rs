@@ -549,10 +549,6 @@ impl ThePeriodsThisRun {
         // **`Queue & History` C6: the last-known queue reading is period-held,
         // and the period ending drops it entirely.**
         self.the_machines_work.the_period_ended(server);
-        // **`File Browser` L10 and L16: the `.blend` version tags are a live
-        // reading and end with the period.** Step 10c's twelfth-pass fix
-        // piece 6b, which first gave the application a reader for them.
-        crate::surface::files::the_tags_period_ended(server);
         // **`Server Setup` E5, *the connected period's end takes the
         // password, however it ends* (2026-11-12, Fable's fresh look at the
         // admin password, finding 4).** A password kept *While connected* is
@@ -560,6 +556,9 @@ impl ThePeriodsThisRun {
         // mark let it go, so a restart wait that was given up, a disconnect
         // during it, or an edit to another address left it in memory.
         crate::setting_up::the_connections_password_goes(server);
+        // **`File Browser` M13: the pasteboard's life is the connected
+        // period's too** (step 10c's Files' owed acts piece 5).
+        crate::managing_files::the_pasteboard_goes_with_the_period(server);
         let Ok(mut standing) = self.standing.lock() else {
             return (None, false);
         };
@@ -651,6 +650,9 @@ impl ThePeriodsThisRun {
         // **`Server Setup` Y7a as changed 2026-11-09: the row's removal lets
         // its *Server output* go.**
         crate::setting_up::the_servers_words_go(server);
+        // **`File Browser` L16: the lists read go with the row**, a list left
+        // standing by a period already ended included.
+        crate::surface::files::the_folders_last_seen_go(server);
         self.it_ends_at(server, PeriodEnding::TheRowIsRemovedAtItsLocalForget)
     }
 
@@ -855,6 +857,12 @@ pub fn a_period_is_opened_carrying<R: Runtime>(
         // with it** — `Servers` S11, and the other Subject's must-do 6 in
         // step 10b's first audit round (the runner's R5 to this one).
         crate::surface::the_queue::a_connected_period_ended(&server);
+        // **`File Browser` L10 and L16: the lists read, and their `.blend`
+        // tags, by which ending this was** — after the period has left the
+        // register, so no reading of it is kept late.
+        if outcome.as_ref().is_some_and(|outcome| the_lists_read_go(&outcome.ended)) {
+            crate::surface::files::the_folders_last_seen_go(&server);
+        }
         // **`Server Setup` R1b's period-held answer ends with the period** —
         // a swap owed is lost, and the next comparison finds it again.
         // Added 2026-10-12.
@@ -1279,6 +1287,25 @@ impl TheDesktopsSide for WhatTheDesktopKeeps<'_> {
         check: smoozy_state::identities::InstallationCheck,
         hardware: Option<smoozy_servers::hardware::HardwareReading>,
     ) {
+        // **`File Browser` L17: a machine that is not the one this row was set
+        // up on takes the lists read before it.** A row never set up has no
+        // installation to differ from, and its lists stand until re-read.
+        if matches!(
+            check,
+            smoozy_state::identities::InstallationCheck::Absent
+                | smoozy_state::identities::InstallationCheck::PresentAndDifferent
+        ) {
+            let mut was_set_up = false;
+            self.record.lend(&mut |connection| {
+                was_set_up = server_rows::one(connection, server)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|row| row.last_confirmed_installation_identity.is_some());
+            });
+            if was_set_up {
+                crate::surface::files::the_folders_last_seen_go(server);
+            }
+        }
         let mut a_fresh_reading_was_kept = false;
         if let Some(reading) = hardware {
             self.record.lend(&mut |connection| {
@@ -1308,6 +1335,20 @@ impl TheDesktopsSide for WhatTheDesktopKeeps<'_> {
         // **The list draws the hardware from the row and the branch**, and
         // both have just moved.
         self.periods.the_publisher().the_server_is_told_again(server);
+    }
+}
+
+/// **`File Browser` L16, by how the driving ended.** Where the repair stopped
+/// for good no ending was reached (`Servers` N8b), so the lists stand; an
+/// opening that never became live read none, so one left standing before it
+/// stands still.
+fn the_lists_read_go(ended: &HowTheDrivingEnded) -> bool {
+    use smoozy_file_browser::cache::{what_an_ending_does, WhatBecomesOfTheTree};
+    match ended {
+        HowTheDrivingEnded::ThePeriodEnded(PeriodEnding::TheOpeningConnectionNeverBecameLive)
+        | HowTheDrivingEnded::TheOpeningAttemptStopped(_)
+        | HowTheDrivingEnded::TheRepairStoppedForGood => false,
+        HowTheDrivingEnded::ThePeriodEnded(ending) => what_an_ending_does(*ending) == WhatBecomesOfTheTree::ItGoes,
     }
 }
 
@@ -1466,13 +1507,10 @@ fn the_key_row_named<R: Runtime>(
 /// but the row, and the comparison that held it went with the attempt — so
 /// there is no value here to write in its place.
 ///
-/// **What this does not do is tell a standing period the question was
-/// answered.** `Servers` Q17's bound lives on `APeriod`'s own
-/// `the_user_accepted_the_changed_identity`, and the only route to it is
-/// `&mut APeriod`, which the driving thread holds for the period's whole life.
-/// The consequence is narrow and is recorded rather than worked around: inside
-/// one standing repair, a **second** differing identity raises no second
-/// warning.
+/// **A standing period is not told the question was answered, and needs no
+/// telling**: the next attempt reads the row again and finds no key held, and
+/// `Servers` Q17's warning begins afresh at the next break. *(Until 2026-12-22
+/// it began once for the whole period, so a second change was never told.)*
 pub fn the_changed_identity_is_accepted<R: Runtime>(app: &AppHandle<R>, server: &str) -> bool {
     let Some(started) = app.try_state::<Mutex<Started>>() else {
         return false;
@@ -5694,6 +5732,129 @@ mod tests {
                 job.destination.join(smoozy_file_browser::partial::THE_RESERVED_STAGING_FOLDER);
             out.retain(|folder| *folder != the_desktops_own);
             out
+        }
+
+        /// **`Download` J9b: a stopped job's finished frames are not doubted**
+        /// — *Files, downloads and transfers*, row 3 (2026-12-23). Read from
+        /// what the server itself writes: the manifest, the recorded reading,
+        /// the attempt record, and the note with the statement its ending took.
+        /// Until then every file of the folder was marked.
+        #[cfg(unix)]
+        #[test]
+        fn only_the_frames_that_did_not_finish_are_doubted() {
+            use smoozy_download::acting::record_directory::{
+                read_the_frames_that_finished, ReadsOneFileOnTheMachine, TheFramesThatFinished,
+            };
+            use smoozy_download::vouching::{the_mark_for, AVouchingMark, WhatTheLocalRecordSays};
+            use smoozy_job_files::reckoning::{the_completeness_statement, AWalkEntry, WhatKindOfEntry};
+            use smoozy_queue_history::acting::note::*;
+            use smoozy_queue_history::ending::Ending;
+            use smoozy_state::observed::{Clock, MachineClock, Reading};
+
+            struct TheDisk;
+            impl ReadsOneFileOnTheMachine for TheDisk {
+                async fn read_one_whole_file(&mut self, path: &[u8]) -> Result<Vec<u8>, smoozy_server_protocol::subsystem::SubsystemFailure> {
+                    std::fs::read(std::str::from_utf8(path).expect("text"))
+                        .map_err(|_| smoozy_server_protocol::subsystem::SubsystemFailure::TheChannelIsGone)
+                }
+            }
+            let desk = TheDesk::new("j9b");
+            let notes_at = desk.at.join("per-job-notes");
+            std::fs::create_dir_all(&notes_at).expect("the notes' folder");
+            // **One stopped job**: its files as (frame, bytes), its attempts,
+            // and whether the note carries the statement.
+            let the_stopped_job = |files: &[(i64, usize)], attempts: u32, a_statement: bool| {
+                let job = a_job_submitted_unread(&desk, "j9b", 8);
+                the_machine_writes_the_recorded_reading(&job);
+                the_machine_writes_the_attempt_record(&job);
+                if attempts == 2 {
+                    let record = Path::new(&job.paths.job_record_directory);
+                    std::fs::copy(record.join(the_recorded_readings_file_name(1)), record.join(the_recorded_readings_file_name(2)))
+                        .expect("a second attempt's reading");
+                }
+                let folder = job.paths.job_output_folder.clone();
+                let WhatTheInventoryIs::It(inventory) = &job.composed.inventory else { panic!("predictable") };
+                let walk: Vec<AWalkEntry> = files
+                    .iter()
+                    .map(|(frame, size)| {
+                        let (_, at) = job.frames.iter().find(|(which, _)| which == frame).expect("a frame of the job");
+                        AWalkEntry {
+                            path_under_the_job_output_folder: at
+                                .strip_prefix(&folder)
+                                .expect("under the folder")
+                                .to_str()
+                                .expect("text")
+                                .as_bytes()
+                                .to_vec(),
+                            kind: WhatKindOfEntry::AFile,
+                            size: *size as u64,
+                        }
+                    })
+                    .collect();
+                let statement = the_completeness_statement(inventory, &walk, &folder);
+                let now = || Reading::taken((), std::time::SystemTime::now(), Clock::AMachine(MachineClock("row".into())));
+                let mut notes = ThePerJobNotesOnTheMachine::at(&notes_at);
+                notes.create(&job.job, "j9b").expect("a note");
+                for attempt in 1..=attempts {
+                    notes.the_attempt_started(&job.job, attempt, &[1, 2, 3, 4, 5, 6, 7, 8], now()).expect("started");
+                }
+                let last = files.iter().filter(|(_, size)| *size > 0).map(|(frame, _)| *frame).max();
+                notes
+                    .the_outcome_was_written(
+                        &job.job,
+                        TheEndingOnTheNote {
+                            outcome: TheOutcomeAsWritten::LeftStopped,
+                            exit_status: None,
+                            the_attempt_whose_capture_record_holds_the_words: attempts,
+                            the_reason_the_machine_recorded: None,
+                            no_render_began: false,
+                            the_files_missing: Vec::new(),
+                            the_device_line_as_observed: None,
+                        },
+                        now(),
+                        last.map_or(WhatTheFigureIs::NoFrameCountsAsAlreadyThere, WhatTheFigureIs::It),
+                        if a_statement {
+                            TheStatementAtTheEnding::It(statement)
+                        } else {
+                            TheStatementAtTheEnding::NoneWasTaken { why: "a test's ending".into() }
+                        },
+                        TheFreeSpaceAtTheEnding::NoneWasTaken { why: "a test's ending".into() },
+                    )
+                    .expect("the ending is written");
+                let read = a_runtime().block_on(read_the_frames_that_finished(
+                    &mut TheDisk,
+                    notes.where_one_sits(&job.job).to_str().expect("text").as_bytes(),
+                    job.paths.job_record_directory.as_bytes(),
+                ));
+                (job, read)
+            };
+            // **What the question before a download would mark**, among the
+            // files there, by frame.
+            let doubted = |files: &[(i64, usize)], attempts: u32, a_statement: bool| -> Vec<i64> {
+                let (job, read): (AJob, Option<TheFramesThatFinished>) = the_stopped_job(files, attempts, a_statement);
+                files
+                    .iter()
+                    .filter(|(frame, size)| {
+                        let (_, at) = job.frames.iter().find(|(which, _)| which == frame).expect("a frame");
+                        let at = at.to_str().expect("text").as_bytes();
+                        let says = WhatTheLocalRecordSays {
+                            the_file_is_inside_the_jobs_output_folder: true,
+                            the_recorded_ending: Some(Ending::Stopped),
+                            the_completeness_statement: read.as_ref().and_then(|read| read.the_statement_about(at)),
+                        };
+                        let frame = read.as_ref().and_then(|read| read.the_frame_of(at));
+                        the_mark_for(&says, frame, *size as u64) == AVouchingMark::CannotBeVouchedFor
+                    })
+                    .map(|(frame, _)| *frame)
+                    .collect()
+            };
+            let five = [(1, 9), (2, 9), (3, 9), (4, 9), (5, 9)];
+            let six_begun = [(1, 9), (2, 9), (3, 9), (4, 9), (5, 9), (6, 0)];
+            assert_eq!(doubted(&five, 1, true), vec![5], "which was being written cannot be told, so the last alone");
+            assert_eq!(doubted(&six_begun, 1, true), vec![6], "the sixth was begun, so the five are whole");
+            assert_eq!(doubted(&six_begun, 2, true), vec![5, 6], "a later attempt renders among an earlier one's files");
+            assert_eq!(doubted(&[(1, 0)], 1, true), vec![1], "nothing finished");
+            assert_eq!(doubted(&five, 1, false), vec![1, 2, 3, 4, 5], "no statement, so the whole folder");
         }
 
         /// **The fixes before 0.1.8, fault 3, as a person meets it: a job's

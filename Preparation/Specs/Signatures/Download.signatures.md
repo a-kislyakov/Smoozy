@@ -41,3 +41,4 @@
 2026-11-16 — GPT-6 (Codex) — Wrote the file-in-use response from the Windows ruling.
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: *Manual downloads* (*may not fit* warning) and *Auto-download* (never asks). No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — A job is *interrupted*, not *abandoned*. No auditor has seen it.

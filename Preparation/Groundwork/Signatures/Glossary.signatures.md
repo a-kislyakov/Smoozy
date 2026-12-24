@@ -30,3 +30,5 @@
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Removed withdrawn paid text or obsolete references in wave 5; the account holds the complete change and check list.
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Applied the Creator’s rule for naming seats by job.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — Server Setup no longer supplies add-ons, parked on 2026-10-08.

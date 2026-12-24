@@ -159,3 +159,7 @@
 2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: All scenes whole, paths wrap, Render one width, even-width frame count, the panel scrolls as one when short (UI audit).
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — A scene that pulls in another and a shared compositor are two lines; a cross beside every value of the user's; one control's name. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The sentence that the folder can't be changed is said at submitting only. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — The message for a file this Blender could not open also names uploading its whole folder. No auditor has seen it.

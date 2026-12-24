@@ -63,3 +63,5 @@
 2026-11-14 — Claude Opus 5.5 — added *Force stop* after a stop Smoozy stopped waiting for (the Creator's ruling on 287, Rough share 3).
 2026-11-14 — Claude Opus 5.5 — Render Settings says when a file's scripts will run (the leftovers of the Rough what-if answers, 222, 227).
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: render-start camera override and marker clearing, plus `Sources/Rendering.sources.md` entry. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Resume goes with the server and starts at the last frame; two old sentences corrected. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — A GPU job on cards of two makes fails before it renders; seven things are put in place as a render starts, the camera among them; which four versions the research means. No auditor has seen it.

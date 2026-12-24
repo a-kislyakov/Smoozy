@@ -130,6 +130,9 @@ export function mountSshKeysSection(host) {
   return {
     itIsCurrentNow() { theViewIsOpened(view); },
     itIsPutAway() { theViewIsClosed(view); },
+    // A saved server came, went or changed, so the servers named against each
+    // key are read again. Put away, the list reads them when it next opens.
+    theServersChanged() { if (currentView === view) theApplicationIsAsked(view); },
     reveal(key, refresh) {
       if (currentView !== view) return;
       if (!key && view.heading.textContent) {
@@ -795,15 +798,15 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   const picking = screen.picker;
   root.classList.add("ky-line");
 
-  // The name, or the key's path where it has none.
+  // The name, on one line; a longer one is cut and read whole on hover.
   const label = document.createElement("span");
   label.className = "ky-namecell";
   label.id = `ssh-key-name-${picking ? "p" : ""}${at}`;
   label.appendChild(theKeyMark());
   const heading = document.createElement("span");
   heading.className = "ky-name";
-  if (name) theValueIsDrawnInto(heading, name);
-  else theKeyPathIsDrawnInto(heading, said, field("row", at, "Path"));
+  theValueIsDrawnInto(heading, name || "");
+  heading.title = name || "";
   label.appendChild(heading);
 
   // How many servers use it, and those servers outlined above while the
@@ -981,7 +984,7 @@ function theKeyLineIsDrawn(row, name, shortFingerprint, clearRemembered, fingerp
   copyIcon.setAttribute("viewBox", "0 0 16 16");
   copyIcon.setAttribute("aria-hidden", "true");
   const stroke = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  stroke.setAttribute("d", "M6 4V3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1M3 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z");
+  stroke.setAttribute("d", "M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9M7 5.6h5.3a1.4 1.4 0 0 1 1.4 1.4v5.3a1.4 1.4 0 0 1-1.4 1.4H7a1.4 1.4 0 0 1-1.4-1.4V7A1.4 1.4 0 0 1 7 5.6z");
   copyIcon.appendChild(stroke);
   copy.replaceChildren(copyIcon, copyLabel);
   print.appendChild(copySlot);
@@ -1051,7 +1054,7 @@ function theKeyMark() {
   mark.setAttribute("aria-hidden", "true");
   mark.classList.add("ky-mark");
   const stroke = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  stroke.setAttribute("d", "M5 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM8 8h7M12.5 8v2.5M14.5 8v1.5");
+  stroke.setAttribute("d", "M1.8 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M7.8 8h6.6v2.6M11.4 8v2");
   mark.appendChild(stroke);
   return mark;
 }
@@ -1401,10 +1404,7 @@ function theNewKeyBox() {
   nameField.id = `${heading.id}-name`;
   nameLabel.htmlFor = nameField.id;
   nameField.className = "fld";
-  const nameNote = document.createElement("span");
-  nameNote.className = "ky-nt";
   nameCell.appendChild(nameField);
-  nameCell.appendChild(nameNote);
 
   const passLabel = document.createElement("label");
   passLabel.className = "ky-fl";
@@ -1557,7 +1557,6 @@ function theNewKeyBox() {
     form,
     nameLabel,
     nameField,
-    nameNote,
     passLabel,
     passField,
     advOpen,
@@ -1583,6 +1582,8 @@ function theNewKeyBox() {
     doneControl,
     use,
     chosen: null,
+    typesAreRead: false,
+    waitingPress: null,
   };
 }
 
@@ -1610,6 +1611,7 @@ function theNewKeyDialogIsOpened() {
   // queue.
   box.types.replaceChildren();
   box.chosen = null;
+  box.typesAreRead = false;
   // **A dialog opened again opens ready to be used** — it is the same control
   // and the act it was marked for is long over.
   theMakeControlComesBack();
@@ -1636,15 +1638,22 @@ function theKeyIsAskedFor() {
   // 2026-09-17).
   box.go.disabled = true;
   theMarkOnAControl(box.go, box.goLabel || "");
-  // **A press with no type chosen is sent rather than swallowed** (item 32): the
-  // page holds no sentence of its own, so the refusal is the application's to
-  // word and to draw where the user pressed. ~~The press returned here in
-  // silence~~ when it was made before the type probe answered.
+  const asked = { name: box.nameField.value, passphrase: box.passField.value };
+  // **A press made while the types are still being read waits for them**, marked
+  // underway, and goes with what was typed when it was made (2026-12-23).
+  if (box.typesAreRead) theMakeIsSent(box, asked);
+  else box.waitingPress = asked;
+}
+
+// **A press with no type chosen is sent rather than swallowed** (item 32): the
+// page holds no sentence of its own, so the refusal is the application's to
+// word and to draw where the user pressed.
+function theMakeIsSent(box, asked) {
   box.makeRequest = String(++nextAsk);
   shell.core.invoke("a_key_is_made", {
     request: box.makeRequest,
-    name: box.nameField.value,
-    passphrase: box.passField.value,
+    name: asked.name,
+    passphrase: asked.passphrase,
     keyType: box.chosen || "",
   });
 }
@@ -1653,15 +1662,16 @@ function theTypesAreDrawn(said) {
   const box = screen.boxes.newKey;
   box.heading.textContent = said.newKeyHeading || "";
   box.nameLabel.textContent = said.theNameField || "";
-  box.nameNote.textContent = said.nameItAfterTheProvider || "";
+  box.nameField.placeholder = said.nameItAfterTheProvider || "";
   box.passLabel.textContent = said.thePassphraseField || "";
   box.passField.placeholder = said.optional || "";
   // **`Design/Keys` as added 2026-11-11: on Windows no passphrase field**, and
   // the sentence about the limit in its place; the words come from the
   // application. The four questions, scout 2.13.
   const noPassphrase = Boolean(said.thePassphraseCannotBeUsed);
+  // The words come once before the types and once with them, so nothing the
+  // user has typed is cleared here; the opening clears it.
   box.passField.hidden = noPassphrase;
-  box.passField.value = "";
   if (!box.passNote) {
     box.passNote = document.createElement("span");
     box.passNote.className = "ky-nt";
@@ -1679,6 +1689,7 @@ function theTypesAreDrawn(said) {
   // by the statement rather than opened beside it** — a dialog whose one control
   // can offer nothing is not a screen the user asked for.
   if (said.theToolsAreMissing === "yes") {
+    theMakeControlComesBack();
     if (screen === makingForServer?.view) {
       box.form.hidden = true;
       box.go.hidden = true;
@@ -1741,6 +1752,11 @@ function theTypesAreDrawn(said) {
     box.typesNote.appendChild(document.createTextNode(" "));
     box.typesNote.appendChild(words);
   }
+
+  box.typesAreRead = true;
+  const waiting = box.waitingPress;
+  box.waitingPress = null;
+  if (waiting) theMakeIsSent(box, waiting);
 }
 
 // ── The refusals, and the statement ─────────────────────────────────────────
@@ -1912,7 +1928,9 @@ function theTakingAwayBox() {
   });
   const go = document.createElement("button");
   go.type = "button";
-  go.className = "btn";
+  // **Red, as every button that removes** (`Design/Design values`), so Return
+  // never presses it.
+  go.className = "btn danger";
   const done = document.createElement("button");
   done.type = "button";
   done.className = "btn";
@@ -2091,6 +2109,7 @@ function theKeyAnswerIsDrawn(said) {
 function theMakeControlComesBack() {
   if (!screen) return;
   const box = screen.boxes.newKey;
+  box.waitingPress = null;
   box.go.disabled = false;
   theMarkComesOffAControl(box.go, box.goLabel || "");
 }

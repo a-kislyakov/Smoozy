@@ -167,6 +167,7 @@ impl ThePlatformFileAdapter {
                             failure: LocalFailure("File already exists. Not overwritten.".to_string()),
                             the_name_was_taken: true,
                             file_in_use: false,
+                            refusal: files::Refusal::Unclassified,
                         },
                         WhyNothingWasPublished::ItWasRefused(failure) => {
                             publication_failure(failure)
@@ -178,6 +179,39 @@ impl ThePlatformFileAdapter {
                     .map_err(|failure| publication_failure(failure))
             }
         }
+    }
+}
+
+/// **The three acts that write a staged file, each with the class of its
+/// refusal** (F4) beside the system's words — `Download` D1 takes the class
+/// from the write that failed. The transfer loop's own trait carries the words
+/// alone.
+impl ThePlatformFileAdapter {
+    pub(crate) fn create_staging_saying_why(&mut self, path: &str) -> Result<(), files::Failure> {
+        if let Some(parent) = Path::new(path).parent() {
+            files::ensure_directory(parent)?;
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map(|_| ())
+            .map_err(|error| files::Failure::from_error(&error, files::Where::Open))
+    }
+
+    pub(crate) fn write_at_saying_why(&mut self, path: &str, offset: u64, bytes: &[u8]) -> Result<(), files::Failure> {
+        let refused_writing = |error| files::Failure::from_error(&error, files::Where::Write);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .map_err(|error| files::Failure::from_error(&error, files::Where::Open))?;
+        file.seek(SeekFrom::Start(offset)).map_err(refused_writing)?;
+        file.write_all(bytes).map_err(refused_writing)
+    }
+
+    pub(crate) fn make_durable_saying_why(&mut self, path: &str) -> Result<(), files::Failure> {
+        let file = std::fs::File::open(path).map_err(|error| files::Failure::from_error(&error, files::Where::Open))?;
+        files::flush_to_the_device(&file).map_err(|error| files::Failure::from_error(&error, files::Where::Write))
     }
 }
 
@@ -211,24 +245,11 @@ impl TheUsersOwnComputer for ThePlatformFileAdapter {
     /// crate's own plan defines an S1 too** — the secret store per system — and
     /// a bare marker here resolves to it.
     fn create_staging_exclusively(&mut self, path: &str) -> Result<(), LocalFailure> {
-        if let Some(parent) = Path::new(path).parent() {
-            files::ensure_directory(parent).map_err(|failure| LocalFailure(failure.reported))?;
-        }
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .map(|_| ())
-            .map_err(said)
+        self.create_staging_saying_why(path).map_err(its_words)
     }
 
     fn write_at(&mut self, path: &str, offset: u64, bytes: &[u8]) -> Result<(), LocalFailure> {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(path)
-            .map_err(said)?;
-        file.seek(SeekFrom::Start(offset)).map_err(said)?;
-        file.write_all(bytes).map_err(said)
+        self.write_at_saying_why(path, offset, bytes).map_err(its_words)
     }
 
     /// **S20's ordering on this end**, through the adapter's own
@@ -236,8 +257,7 @@ impl TheUsersOwnComputer for ThePlatformFileAdapter {
     /// `fsync`, because Apple's own manual says the plain call does not reach
     /// the platters.
     fn make_durable(&mut self, path: &str) -> Result<(), LocalFailure> {
-        let file = std::fs::File::open(path).map_err(said)?;
-        files::flush_to_the_device(&file).map_err(said)
+        self.make_durable_saying_why(path).map_err(its_words)
     }
 
     /// **F15a's own branch where the call refuses**: the identity is reported
@@ -326,6 +346,11 @@ impl TheUsersOwnComputer for ThePlatformFileAdapter {
         file.set_times(std::fs::FileTimes::new().set_accessed(at).set_modified(at))
             .map_err(said)
     }
+}
+
+/// A classed failure's own words, which is all the transfer loop carries.
+fn its_words(failure: files::Failure) -> LocalFailure {
+    LocalFailure(failure.reported)
 }
 
 fn said(error: std::io::Error) -> LocalFailure {
@@ -1079,11 +1104,13 @@ pub(crate) struct APublicationRefusal {
     pub failure: LocalFailure,
     pub the_name_was_taken: bool,
     pub file_in_use: bool,
+    pub refusal: files::Refusal,
 }
 fn publication_failure(failure: files::Failure) -> APublicationRefusal {
     APublicationRefusal {
         file_in_use: failure.refusal == files::Refusal::FileInUse,
         the_name_was_taken: false,
+        refusal: failure.refusal,
         failure: LocalFailure(failure.reported),
     }
 }

@@ -145,3 +145,4 @@
 2026-12-16 — Claude Opus 5.5 (Claude Code), builder — *Steady and roomy*: long output cut at every width, Install spaced from its words, the step's mark before its figure, one mark size (UI audit).
 
 2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The user's own build uploads as a step of the card; when the unpack tool's box opens; two buttons red; *End setup* and *Server output* for their old names. No auditor has seen it.

@@ -110,3 +110,6 @@
 
 2026-12-03 — GPT-6 (Codex) — Updated the key handoff and the first-server journey to use All servers.
 2026-12-21 — GPT-6 (Codex) — Keys warns about saved servers before removal. Key-file deletion is no longer an action.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — step 10: cut the offer to supply add-ons, parked on 2026-10-08. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Updates: Windows and Linux ask before the download. The renting steps left the Add Server dialog. Step 1 follows.

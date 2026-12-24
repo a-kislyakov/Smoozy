@@ -27,3 +27,5 @@
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Applied the wave 7b privacy fixes.
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Applied the Creator’s rule for naming seats by job.
 2026-11-29 — Gemini 4 Carbon at medium (agy) — Converted the Phase 2 <del> strike block to ~~ without changing any words.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — struck the licence service, withdrawn on 2026-10-04.

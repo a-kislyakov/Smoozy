@@ -31,12 +31,15 @@
 //! document it belongs to.** `Servers` K1a. `Job files and outputs` K4.
 
 use std::collections::HashMap;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 use super::wire::{extension, kind, open_flag, Composed, Fields, StatusCode};
 use super::{
     Announcement, Attributes, Entry, FilesystemStatistics, Handle, Limits, SubsystemFailure,
+    THE_LARGEST_PACKET_TAKEN, THE_MOST_ONE_LISTING_HOLDS, THE_MOST_REPLIES_HELD,
 };
 
 /// A file-transfer subsystem channel, driven.
@@ -55,6 +58,18 @@ pub struct Subsystem<S> {
     /// may send to the server"* and every request is identified by a
     /// client-chosen `id`.
     stashed: HashMap<u32, (u8, Vec<u8>)>,
+    /// What those replies come to, held under [`THE_MOST_REPLIES_HELD`].
+    stashed_bytes: usize,
+    /// **What arrived while a request was still being written**, in the order
+    /// it came and not yet read as replies (`Server protocol and transfers`
+    /// C19's paragraph of 2026-12-23). Held under [`THE_MOST_REPLIES_HELD`].
+    arrived: Vec<u8>,
+    /// How much of `arrived` has been read.
+    arrived_read: usize,
+    /// **What each folder being listed has come to**, by its handle, held under
+    /// [`THE_MOST_ONE_LISTING_HOLDS`]. Counted here, so a listing read one
+    /// reply at a time is held to it as a whole one is.
+    listed: HashMap<Vec<u8>, usize>,
     /// The identifiers of writes handed over and not yet settled.
     writes_in_flight: Vec<u32>,
     /// **Set while a request is being written or a reply read, and left set
@@ -128,6 +143,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
                 limits: Limits::RECOMMENDED_WHERE_NONE_ARE_ANNOUNCED,
             },
             stashed: HashMap::new(),
+            stashed_bytes: 0,
+            arrived: Vec::new(),
+            arrived_read: 0,
+            listed: HashMap::new(),
             writes_in_flight: Vec::new(),
             a_packet_was_cut: false,
         };
@@ -217,7 +236,31 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
         self.open(path, open_flag::READ, Attributes::none()).await
     }
 
+    /// **One file read whole, up to a limit the caller names** (§1.1 item 2,
+    /// *every answer has a limit*, 2026-12-22): a file that goes on past it is
+    /// an answer that could not be read. **The handle is closed on every path
+    /// out**, and the close's own refusal is not the read's answer.
+    pub async fn read_whole_up_to(&mut self, path: &[u8], most: usize) -> Result<Vec<u8>, SubsystemFailure> {
+        let handle = self.open_to_read(path).await?;
+        let chunk = self.announcement.limits.read_chunk();
+        let mut whole = Vec::new();
+        let outcome = loop {
+            match self.read_at(&handle, whole.len() as u64, chunk).await {
+                // The subsystem's own end of file is an empty piece.
+                Ok(piece) if piece.is_empty() => break Ok(()),
+                Ok(piece) => whole.extend_from_slice(&piece),
+                Err(failure) => break Err(failure),
+            }
+            if whole.len() > most {
+                break Err(SubsystemFailure::TheAnswerCouldNotBeRead);
+            }
+        };
+        let _ = self.close(&handle).await;
+        outcome.map(|()| whole)
+    }
+
     pub async fn close(&mut self, handle: &Handle) -> Result<(), SubsystemFailure> {
+        self.listed.remove(handle.bytes());
         let id = self.take_an_id();
         let mut composed = Composed::new();
         composed.u32(id).string(handle.bytes());
@@ -710,12 +753,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
     /// operations, for a caller that reads them one operation at a time
     /// (§1.1 item 2: *a listing of many names is many operations*, 2026-11-28).
     /// The handle is the caller's to close.
+    ///
+    /// **A path past [`super::THE_LONGEST_PATH_ASKED_FOR`] is not asked for**
+    /// (§1.1 item 2, *every answer has a limit*).
     pub async fn open_a_folder(&mut self, path: &[u8]) -> Result<Handle, SubsystemFailure> {
+        if path.len() > super::THE_LONGEST_PATH_ASKED_FOR {
+            return Err(SubsystemFailure::TheAnswerCouldNotBeRead);
+        }
         let id = self.take_an_id();
         let mut composed = Composed::new();
         composed.u32(id).string(path);
         self.send(kind::OPENDIR, &composed).await?;
-        self.expect_a_handle(id).await
+        let handle = self.expect_a_handle(id).await?;
+        // A server gives a closed folder's handle out again.
+        self.listed.remove(handle.bytes());
+        Ok(handle)
     }
 
     /// **The next names of an open directory, as one reply carries them**, or
@@ -735,11 +787,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
                     .u32()
                     .ok_or(SubsystemFailure::TheAnswerCouldNotBeRead)?;
                 let mut entries = Vec::new();
+                // A reply of no names counts as something, so a run of them
+                // ends too.
+                let mut came_to = std::mem::size_of::<Entry>();
                 for _ in 0..count {
                     let name = fields
                         .string()
                         .ok_or(SubsystemFailure::TheAnswerCouldNotBeRead)?
                         .to_vec();
+                    // **A name in a listing is one name** (§1.1 item 2's
+                    // paragraph of 2026-12-22): every caller joins it to the
+                    // folder it asked for, so a reply holding anything else is
+                    // not read.
+                    if name.is_empty() || name.iter().any(|byte| matches!(byte, b'/' | 0)) {
+                        return Err(SubsystemFailure::TheAnswerCouldNotBeRead);
+                    }
                     // Revision 3 sends a display form beside the name; it
                     // is read past and never used, being a rendering.
                     fields
@@ -748,7 +810,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
                     let attributes = fields
                         .attributes()
                         .ok_or(SubsystemFailure::TheAnswerCouldNotBeRead)?;
+                    came_to += std::mem::size_of::<Entry>() + name.len();
                     entries.push(Entry { name, attributes });
+                }
+                // **One folder's listing has a limit** (§1.1 item 2,
+                // 2026-12-22).
+                let so_far = self.listed.entry(directory.bytes().to_vec()).or_default();
+                *so_far += came_to;
+                if *so_far > THE_MOST_ONE_LISTING_HOLDS {
+                    let _ = self.close(directory).await;
+                    return Err(SubsystemFailure::TheAnswerCouldNotBeRead);
                 }
                 Ok(Some(entries))
             }
@@ -780,10 +851,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
             return Err(SubsystemFailure::TheChannelIsGone);
         }
         self.a_packet_was_cut = true;
-        self.stream
-            .write_all(&composed.framed(packet_kind))
-            .await
-            .map_err(|_| SubsystemFailure::TheChannelIsGone)?;
+        self.write_and_take_in(&composed.framed(packet_kind)).await?;
         self.stream
             .flush()
             .await
@@ -792,11 +860,56 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
         Ok(())
     }
 
+    /// **One request written, taking in what arrives while the write waits**
+    /// (C19's paragraph of 2026-12-23). A connection feeds every channel from one loop, and that loop
+    /// waits where a channel's replies are not taken. A writer that only wrote
+    /// waited for that loop in its turn, and nothing on the connection moved
+    /// again, not even a keepalive, until the break was declared. Found
+    /// 2026-12-23, before 0.1.3, as an upload that never moved again after a
+    /// short silence.
+    async fn write_and_take_in(&mut self, framed: &[u8]) -> Result<(), SubsystemFailure> {
+        let Subsystem { stream, arrived, arrived_read, .. } = self;
+        if *arrived_read == arrived.len() {
+            arrived.clear();
+            *arrived_read = 0;
+        }
+        let mut written = 0;
+        std::future::poll_fn(|cx| loop {
+            match Pin::new(&mut *stream).poll_write(cx, &framed[written..]) {
+                Poll::Ready(Ok(0) | Err(_)) => return Poll::Ready(Err(SubsystemFailure::TheChannelIsGone)),
+                Poll::Ready(Ok(some)) => {
+                    written += some;
+                    if written == framed.len() {
+                        return Poll::Ready(Ok(()));
+                    }
+                    continue;
+                }
+                Poll::Pending => {}
+            }
+            let mut piece = [0u8; 8 * 1024];
+            let mut piece = ReadBuf::new(&mut piece);
+            match Pin::new(&mut *stream).poll_read(cx, &mut piece) {
+                Poll::Ready(Ok(())) if !piece.filled().is_empty() => {
+                    // The same limit as the replies held for other requests:
+                    // past it a server is answering what nobody asked.
+                    if arrived.len() + piece.filled().len() > THE_MOST_REPLIES_HELD {
+                        return Poll::Ready(Err(SubsystemFailure::TheAnswerCouldNotBeRead));
+                    }
+                    arrived.extend_from_slice(piece.filled());
+                }
+                Poll::Ready(_) => return Poll::Ready(Err(SubsystemFailure::TheChannelIsGone)),
+                Poll::Pending => return Poll::Pending,
+            }
+        })
+        .await
+    }
+
     /// Reads until the reply carrying this identifier arrives, stashing any
     /// other reply on the way. **Correlation is by the identifier and never by
     /// arrival order**, which is C2's rule at this layer.
     async fn reply_to(&mut self, wanted: u32) -> Result<(u8, Vec<u8>), SubsystemFailure> {
         if let Some(stashed) = self.stashed.remove(&wanted) {
+            self.stashed_bytes -= stashed.1.len();
             return Ok(stashed);
         }
         loop {
@@ -808,7 +921,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
                 return Err(SubsystemFailure::TheChannelIsGone);
             }
             self.a_packet_was_cut = true;
-            let (packet_kind, payload) = read_one_packet(&mut self.stream).await?;
+            let mut first = WhatArrivedFirst {
+                arrived: &self.arrived,
+                read: &mut self.arrived_read,
+                then: &mut self.stream,
+            };
+            let (packet_kind, payload) = read_one_packet(&mut first).await?;
             self.a_packet_was_cut = false;
             let mut fields = Fields::over(&payload);
             let id = fields
@@ -817,7 +935,17 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Subsystem<S> {
             if id == wanted {
                 return Ok((packet_kind, payload));
             }
-            self.stashed.insert(id, (packet_kind, payload));
+            // **What is held for other requests has a limit** (§1.1 item 2,
+            // 2026-12-22): past it, a server is answering what nobody asked,
+            // and the channel is not used again.
+            self.stashed_bytes += payload.len();
+            if self.stashed_bytes > THE_MOST_REPLIES_HELD {
+                self.a_packet_was_cut = true;
+                return Err(SubsystemFailure::TheAnswerCouldNotBeRead);
+            }
+            if let Some((_, replaced)) = self.stashed.insert(id, (packet_kind, payload)) {
+                self.stashed_bytes -= replaced.len();
+            }
         }
     }
 
@@ -880,6 +1008,27 @@ fn refusal_in(payload: &[u8]) -> SubsystemFailure {
     }
 }
 
+/// **What was taken in while a request was being written, and then the
+/// stream** (C19's paragraph of 2026-12-23).
+struct WhatArrivedFirst<'a, S> {
+    arrived: &'a [u8],
+    read: &'a mut usize,
+    then: &'a mut S,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for WhatArrivedFirst<'_, S> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, into: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        let left = &self.arrived[*self.read..];
+        if left.is_empty() {
+            return Pin::new(&mut *self.then).poll_read(cx, into);
+        }
+        let some = left.len().min(into.remaining());
+        into.put_slice(&left[..some]);
+        *self.read += some;
+        Poll::Ready(Ok(()))
+    }
+}
+
 /// One framed packet: a four-byte length, then that many bytes, the first of
 /// which is the type.
 async fn read_one_packet<S: AsyncRead + Unpin>(
@@ -891,7 +1040,8 @@ async fn read_one_packet<S: AsyncRead + Unpin>(
         .await
         .map_err(|_| SubsystemFailure::TheChannelIsGone)?;
     let length = u32::from_be_bytes(length) as usize;
-    if length == 0 {
+    // **Read before anything is set aside for it** (§1.1 item 2, 2026-12-22).
+    if length == 0 || length > THE_LARGEST_PACKET_TAKEN {
         return Err(SubsystemFailure::TheAnswerCouldNotBeRead);
     }
     let mut whole = vec![0u8; length];
@@ -907,6 +1057,52 @@ async fn read_one_packet<S: AsyncRead + Unpin>(
 mod tests {
     use super::*;
     use crate::subsystem::wire::Composed;
+
+    /// **C19's paragraph of 2026-12-23: a server that answers each write before it reads the next is
+    /// never waited on for ever.** The line holds less than the answers come
+    /// to, so a writer that took nothing in would wait for the server while
+    /// the server waited for it. Every answer is then still read, in turn.
+    #[tokio::test]
+    async fn answers_that_arrive_during_a_write_are_taken_in_and_nothing_waits_for_ever() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (ours, mut theirs) = tokio::io::duplex(256);
+        tokio::spawn(async move {
+            loop {
+                let mut length = [0u8; 4];
+                if theirs.read_exact(&mut length).await.is_err() {
+                    return;
+                }
+                let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                if theirs.read_exact(&mut whole).await.is_err() {
+                    return;
+                }
+                let mut reply = Composed::new();
+                let reply = if whole[0] == kind::INIT {
+                    reply.u32(3).framed(kind::VERSION)
+                } else {
+                    // The fortieth write is refused, so an answer read out of
+                    // its turn would show.
+                    let id = Fields::over(&whole[1..]).u32().expect("an identifier");
+                    reply.u32(id).u32(if id == 40 { 4 } else { 0 }).string(b"").string(b"").framed(kind::STATUS)
+                };
+                if theirs.write_all(&reply).await.is_err() {
+                    return;
+                }
+            }
+        });
+        let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+        let handle = Handle::of(b"h".to_vec());
+        let all_sent = async {
+            for at in 0..64u64 {
+                subsystem.send_a_write(&handle, at * 1024, &[7u8; 1024]).await.expect("a write goes out");
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(10), all_sent)
+            .await
+            .expect("the writer and the server waited for each other");
+        assert_eq!(subsystem.settle_the_writes().await, Err(SubsystemFailure::TheServerRefused(StatusCode::Failure)));
+        assert_eq!(subsystem.close(&handle).await, Ok(()), "the channel is still in step");
+    }
 
     /// **The finding this test exists for, and it was found by running rather
     /// than by reading.**
@@ -1107,6 +1303,206 @@ mod tests {
             .await;
         assert_eq!(said, Err(SubsystemFailure::ThatCapabilityWasNotAnnounced));
         assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "a packet reached the server");
+    }
+
+    /// **§1.1 item 2, *a name in a listing is one name*, 2026-12-22**: a reply
+    /// carrying a name no folder can hold is an answer that could not be read,
+    /// and nothing of the listing is used.
+    #[tokio::test]
+    async fn a_listing_with_a_name_no_folder_can_hold_is_not_read() {
+        for name in [&b"../../outside.txt"[..], b"inside/file.txt", b"/", b"", b"a\0b"] {
+            let (ours, mut theirs) = tokio::io::duplex(4096);
+            tokio::spawn(async move {
+                loop {
+                    let mut length = [0u8; 4];
+                    if theirs.read_exact(&mut length).await.is_err() {
+                        return;
+                    }
+                    let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                    theirs.read_exact(&mut whole).await.unwrap();
+                    let mut composed = Composed::new();
+                    let answer = if whole[0] == kind::INIT {
+                        composed.u32(3);
+                        composed.framed(kind::VERSION)
+                    } else {
+                        composed.u32(u32::from_be_bytes([whole[1], whole[2], whole[3], whole[4]]));
+                        if whole[0] == kind::OPENDIR {
+                            composed.string(b"h").framed(kind::HANDLE)
+                        } else {
+                            composed.u32(2);
+                            composed.string(b"0001.png").string(b"").u32(0);
+                            composed.string(name).string(b"").u32(0).framed(kind::NAME)
+                        }
+                    };
+                    theirs.write_all(&answer).await.unwrap();
+                }
+            });
+            let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+            let folder = subsystem.open_a_folder(b"/jobs/abc").await.expect("it opens");
+            assert_eq!(
+                subsystem.the_next_names(&folder).await,
+                Err(SubsystemFailure::TheAnswerCouldNotBeRead),
+                "{:?} was taken as a name",
+                String::from_utf8_lossy(name)
+            );
+        }
+    }
+
+    /// **`Server protocol and transfers` §1.1 item 2, 2026-12-23: folders inside
+    /// folders without end.** A server whose every folder holds one more is
+    /// walked no deeper than the longest path, and the walk ends.
+    #[tokio::test]
+    async fn folders_that_never_stop_nesting_end_at_the_longest_path() {
+        let ours = a_server_that(|kind, id, _| {
+            let mut composed = Composed::new();
+            composed.u32(id);
+            match kind {
+                kind::OPENDIR => composed.string(b"h").framed(kind::HANDLE),
+                _ => composed.u32(1).string(&[b'd'; 200]).string(b"").u32(0).framed(kind::NAME),
+            }
+        });
+        let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+        let mut path = b"/jobs".to_vec();
+        let mut folders = 0;
+        let ended = loop {
+            assert!(folders < 1000, "the walk does not end");
+            let folder = match subsystem.open_a_folder(&path).await {
+                Ok(folder) => folder,
+                Err(why) => break why,
+            };
+            let names = subsystem.the_next_names(&folder).await.expect("it reads").expect("a name");
+            path.push(b'/');
+            path.extend_from_slice(&names[0].name);
+            folders += 1;
+        };
+        assert_eq!(ended, SubsystemFailure::TheAnswerCouldNotBeRead);
+        assert!(folders * 201 > 4096, "a path Linux takes is still asked for");
+    }
+
+    /// A far end that negotiates, opens anything, and answers every other
+    /// request with what `answer` makes of its kind, its identifier and how
+    /// many came before it.
+    fn a_server_that(
+        answer: impl Fn(u8, u32, usize) -> Vec<u8> + Send + 'static,
+    ) -> tokio::io::DuplexStream {
+        let (ours, mut theirs) = tokio::io::duplex(1024 * 1024);
+        tokio::spawn(async move {
+            let mut answered = 0;
+            loop {
+                let mut length = [0u8; 4];
+                if theirs.read_exact(&mut length).await.is_err() {
+                    return;
+                }
+                let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                if theirs.read_exact(&mut whole).await.is_err() {
+                    return;
+                }
+                let mut composed = Composed::new();
+                let reply = if whole[0] == kind::INIT {
+                    composed.u32(3);
+                    composed.framed(kind::VERSION)
+                } else {
+                    let id = u32::from_be_bytes([whole[1], whole[2], whole[3], whole[4]]);
+                    match whole[0] {
+                        kind::OPEN | kind::OPENDIR => composed.u32(id).string(b"h").framed(kind::HANDLE),
+                        kind::CLOSE => composed.u32(id).u32(0).framed(kind::STATUS),
+                        asked => {
+                            answered += 1;
+                            answer(asked, id, answered - 1)
+                        }
+                    }
+                };
+                if theirs.write_all(&reply).await.is_err() {
+                    return;
+                }
+            }
+        });
+        ours
+    }
+
+    fn the_end(id: u32) -> Vec<u8> {
+        let mut composed = Composed::new();
+        composed.u32(id).u32(1).framed(kind::STATUS)
+    }
+
+    /// **§1.1 item 2, *every answer has a limit*: a packet past the largest one
+    /// taken is not read**, and one at it is.
+    #[tokio::test]
+    async fn a_packet_past_the_largest_one_taken_is_not_read() {
+        for (over, read) in [(0, true), (1, false)] {
+            // The kind, the identifier and the string's own length are nine.
+            let bytes = super::super::THE_LARGEST_PACKET_TAKEN - 9 + over;
+            let ours = a_server_that(move |_, id, _| {
+                let mut composed = Composed::new();
+                composed.u32(id).string(&vec![7u8; bytes]).framed(kind::DATA)
+            });
+            let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+            let handle = subsystem.open_to_read(b"/f").await.expect("it opens");
+            let came = subsystem.read_at(&handle, 0, bytes).await;
+            assert_eq!(came.is_ok(), read, "{over} over");
+        }
+    }
+
+    /// **And no read asks for more than fits in one**, whatever a server says
+    /// it would send.
+    #[test]
+    fn no_read_asks_for_more_than_one_packet_holds() {
+        let limits = Limits { largest_packet: u64::MAX, largest_read: u64::MAX, largest_write: u64::MAX, open_handles: 1 };
+        assert!(limits.read_chunk() < super::super::THE_LARGEST_PACKET_TAKEN);
+        assert!(limits.write_chunk() < super::super::THE_LARGEST_PACKET_TAKEN);
+    }
+
+    /// **Replies nobody asked after are held up to a limit.**
+    #[tokio::test]
+    async fn replies_to_requests_never_made_are_held_only_so_far() {
+        let ours = a_server_that(|_, id, _| {
+            let mut all = Vec::new();
+            for other in 0..70u32 {
+                let mut composed = Composed::new();
+                composed.u32(id + 1_000 + other).string(&vec![7u8; 1_000_000]);
+                all.extend(composed.framed(kind::DATA));
+            }
+            all.extend(the_end(id));
+            all
+        });
+        let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+        let handle = subsystem.open_to_read(b"/f").await.expect("it opens");
+        assert_eq!(
+            subsystem.read_at(&handle, 0, 64).await,
+            Err(SubsystemFailure::TheAnswerCouldNotBeRead)
+        );
+    }
+
+    /// One reply of a hundred names, each 255 bytes long.
+    fn a_hundred_names(id: u32) -> Vec<u8> {
+        let mut composed = Composed::new();
+        composed.u32(id).u32(100);
+        for _ in 0..100 {
+            composed.string(&[b'f'; 255]).string(b"").u32(0);
+        }
+        composed.framed(kind::NAME)
+    }
+
+    /// **A listing that never ends fails at its limit, and a folder of 200,000
+    /// frames lists whole.**
+    #[tokio::test]
+    async fn a_listing_that_never_ends_fails_and_two_hundred_thousand_frames_list() {
+        let ours = a_server_that(|_, id, before| {
+            if before < 2_000 { a_hundred_names(id) } else { the_end(id) }
+        });
+        let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+        assert_eq!(subsystem.list(b"/out").await.expect("it lists").len(), 200_000);
+
+        // It would end by itself well past the limit, so this test ends too.
+        let past = super::super::THE_MOST_ONE_LISTING_HOLDS / (255 * 100) + 1_000;
+        let ours = a_server_that(move |_, id, before| {
+            if before < past { a_hundred_names(id) } else { the_end(id) }
+        });
+        let mut subsystem = Subsystem::negotiate(ours).await.expect("negotiated");
+        assert_eq!(
+            subsystem.list(b"/out").await.err(),
+            Some(SubsystemFailure::TheAnswerCouldNotBeRead)
+        );
     }
 
     #[test]

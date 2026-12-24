@@ -17,8 +17,9 @@
 //! **What cannot be helped here**: a library recorded as a whole location, which
 //! has no relative place to stand at. It keeps M8's assignment and reload.
 
-use crate::bytes::{folder_of, join, last_segment};
+use crate::bytes::{folder_of, join, last_segment, segments};
 use crate::check::Kind;
+use crate::landing::FIXED;
 use crate::remap::Pair;
 
 /// **The name of each folder standing for a step above the file's own**, for a
@@ -36,11 +37,12 @@ pub struct TheOpeningFolder {
     pub the_file: Vec<u8>,
     /// Each link's place, and what it points at: the file, and each library.
     pub links: Vec<(Vec<u8>, Vec<u8>)>,
-    /// **Each folder here with the real folder it stands for**, the file's own
-    /// first and then each step above it. Whatever really stands in the real
-    /// folder gets a link here too, so a location no pair names reads as it did
-    /// from the file's real folder.
-    pub stands_for: Vec<(Vec<u8>, Vec<u8>)>,
+    /// **Each folder here with the real folders it stands for**, the file's own
+    /// first and then each step above it. Whatever really stands in them gets a
+    /// link here too, the first of them first: the fixed copies' own tree (M14c),
+    /// then the file's real folder, so a location no pair names reads as it did
+    /// from there.
+    pub stands_for: Vec<(Vec<u8>, Vec<Vec<u8>>)>,
 }
 
 /// **The steps of a recorded location below `//`**, or nothing where it is not
@@ -58,11 +60,85 @@ fn the_steps_of(match_text: &[u8]) -> Option<Vec<&[u8]>> {
     }
 }
 
+/// **M14c: the fixed copies' own tree, and the folder in it the job's file stands
+/// for** — the one from which the file's recorded places land on the fixed copies
+/// themselves, so each has one path however it is reached.
+struct TheFixedTree {
+    /// The segment's own folder, `…/fixed-2`.
+    top: Vec<u8>,
+    /// The steps from there to the file's folder. One nothing names is
+    /// [`A_STEP_ABOVE`]: a file whose every library is reached through `..`.
+    the_files_folder: Vec<Vec<u8>>,
+}
+
+/// **Where these steps lead from a folder**, or nothing where they climb past its
+/// top.
+fn from_the_folder(folder: &[Vec<u8>], steps: &[&[u8]]) -> Option<Vec<Vec<u8>>> {
+    let mut place = folder.to_vec();
+    for step in steps {
+        if *step == b".." {
+            place.pop()?;
+        } else {
+            place.push(step.to_vec());
+        }
+    }
+    Some(place)
+}
+
+/// The tree these libraries stand in, or nothing where none is a fixed copy of
+/// today's kind. **The folder most of them agree on**, and among equals the one
+/// with the fewest unnamed steps: a library the user located somewhere else, or
+/// a copy made before M14c, agrees with none and keeps its own link.
+fn the_fixed_tree_of(libraries: &[(Vec<&[u8]>, &[u8])]) -> Option<TheFixedTree> {
+    let mark = format!("/{FIXED}/").into_bytes();
+    // Each library's steps, the tree's top, and its fixed copy's steps below it.
+    let standing: Vec<(&Vec<&[u8]>, &[u8], Vec<Vec<u8>>)> = libraries
+        .iter()
+        .filter_map(|(steps, to)| {
+            let at = to.windows(mark.len()).position(|window| window == mark)?;
+            let below = segments(&to[at + mark.len()..]).into_iter().map(<[u8]>::to_vec).collect();
+            Some((steps, &to[..at + mark.len() - 1], below))
+        })
+        .collect();
+    let mut best: Option<((usize, std::cmp::Reverse<usize>), TheFixedTree)> = None;
+    for (steps, top, below) in &standing {
+        // The folder this one library asks for: its own steps taken back off.
+        let (mut climbs, mut down) = (0usize, Vec::new());
+        for step in steps.iter() {
+            if *step != b".." {
+                down.push(step.to_vec());
+            } else if down.pop().is_none() {
+                climbs += 1;
+            }
+        }
+        let Some(folder) = below.strip_suffix(down.as_slice()) else {
+            continue;
+        };
+        let mut folder = folder.to_vec();
+        folder.extend(std::iter::repeat_n(A_STEP_ABOVE.to_vec(), climbs));
+        let agreeing = standing
+            .iter()
+            .filter(|(steps, its_top, below)| its_top == top && from_the_folder(&folder, steps).as_ref() == Some(below))
+            .count();
+        let worth = (agreeing, std::cmp::Reverse(climbs));
+        if best.as_ref().is_none_or(|(so_far, _)| worth > *so_far) {
+            best = Some((worth, TheFixedTree { top: top.to_vec(), the_files_folder: folder }));
+        }
+    }
+    best.map(|(_, tree)| tree)
+}
+
 /// **M8b: the folder for these pairs**, under `root`, or nothing where no library
 /// pair has a relative place — the file then opens where it sits, as it always has.
 ///
 /// **Only library pairs.** Every other pair is assigned after the load as before
 /// (M9), which is proved for the image kind by render.
+///
+/// **Laid out as the fixed copies' own tree is** (M14c), where they stand in one:
+/// the file sits at the folder it stands for, and whatever else the tree holds is
+/// linked in beside it. A fixed copy names the others relative to itself, so a
+/// library the file links and one a library links are one path, and Blender loads
+/// each once.
 pub fn the_folder_the_file_opens_from(
     pairs: &[Pair],
     the_files_path: &[u8],
@@ -76,6 +152,7 @@ pub fn the_folder_the_file_opens_from(
     if libraries.is_empty() {
         return None;
     }
+    let tree = the_fixed_tree_of(&libraries);
 
     // **How far up any library reaches**, so a `..` never leaves the folder.
     let mut how_far_up = 0usize;
@@ -90,26 +167,21 @@ pub fn the_folder_the_file_opens_from(
             }
         }
     }
-    let mut the_files_own_folder = root.to_vec();
-    for _ in 0..how_far_up {
-        the_files_own_folder = join(&the_files_own_folder, A_STEP_ABOVE);
-    }
+    // The file's folder below the root: the tree's own steps, under as many more as
+    // the farthest library still needs.
+    let below_the_tree = tree.as_ref().map_or(&[][..], |tree| tree.the_files_folder.as_slice());
+    let more = how_far_up.saturating_sub(below_the_tree.len());
+    let mut the_files_folder = vec![A_STEP_ABOVE.to_vec(); more];
+    the_files_folder.extend_from_slice(below_the_tree);
+    let under_the_root = |steps: &[Vec<u8>]| steps.iter().fold(root.to_vec(), |at, step| join(&at, step));
 
-    let the_file = join(&the_files_own_folder, last_segment(the_files_path));
+    let the_file = join(&under_the_root(&the_files_folder), last_segment(the_files_path));
     let mut links = vec![(the_file.clone(), the_files_path.to_vec())];
     for (steps, to) in &libraries {
-        let mut place: Vec<Vec<u8>> = vec![A_STEP_ABOVE.to_vec(); how_far_up];
-        for step in steps {
-            if *step == b".." {
-                place.pop();
-            } else {
-                place.push(step.to_vec());
-            }
-        }
-        let mut at = root.to_vec();
-        for step in &place {
-            at = join(&at, step);
-        }
+        let Some(place) = from_the_folder(&the_files_folder, steps) else {
+            continue;
+        };
+        let at = under_the_root(&place);
         // **One place can hold one thing.** Two recorded locations that come to
         // one place, or a library standing where another's folder has to go, leave
         // the later one to M8's assignment and reload.
@@ -124,12 +196,18 @@ pub fn the_folder_the_file_opens_from(
     }
 
     let mut stands_for = Vec::new();
-    let mut here = the_files_own_folder;
     let mut real = folder_of(the_files_path);
-    for _ in 0..=how_far_up {
-        stands_for.push((here.clone(), real.clone()));
-        here = folder_of(&here);
-        real = folder_of(&real);
+    for step in 0..=the_files_folder.len() {
+        let kept = the_files_folder.len() - step;
+        let mut holds = Vec::new();
+        if let Some(tree) = tree.as_ref().filter(|_| kept >= more) {
+            holds.push(tree.the_files_folder[..kept - more].iter().fold(tree.top.clone(), |at, step| join(&at, step)));
+        }
+        if step <= how_far_up {
+            holds.push(real.clone());
+            real = folder_of(&real);
+        }
+        stands_for.push((under_the_root(&the_files_folder[..kept]), holds));
     }
 
     Some(TheOpeningFolder {
@@ -188,7 +266,7 @@ mod tests {
         );
         assert_eq!(
             folder.stands_for,
-            vec![(b"/r/opening-1".to_vec(), b"/home/u/scenes".to_vec())]
+            vec![(b"/r/opening-1".to_vec(), vec![b"/home/u/scenes".to_vec()])]
         );
     }
 
@@ -220,11 +298,82 @@ mod tests {
         assert_eq!(
             folder.stands_for,
             vec![
-                (b"/r/o/above/above".to_vec(), b"/home/u/scenes".to_vec()),
-                (b"/r/o/above".to_vec(), b"/home/u".to_vec()),
-                (b"/r/o".to_vec(), b"/home".to_vec()),
+                (b"/r/o/above/above".to_vec(), vec![b"/home/u/scenes".to_vec()]),
+                (b"/r/o/above".to_vec(), vec![b"/home/u".to_vec()]),
+                (b"/r/o".to_vec(), vec![b"/home".to_vec()]),
             ]
         );
+    }
+
+    /// **M14c: laid out as the fixed copies' tree is.** The file sits where its
+    /// recorded places land on the fixed copies, and each step down to it stands
+    /// for that step of the tree, the user's own folder after it.
+    #[test]
+    fn fixed_copies_in_one_tree_give_the_folder_the_trees_shape() {
+        let folder = the_folder_the_file_opens_from(
+            &[
+                a_library(b"//../../lib/a.blend", b"/s/assets/fixed-2/assets/files/U/film/lib/a.blend"),
+                a_library(b"//set.blend", b"/s/assets/fixed-2/assets/files/U/film/shots/s1/set.blend"),
+                a_library(b"//found.blend", b"/s/assets/fixed-2/assets/files/U/elsewhere/found.blend"),
+            ],
+            b"/home/u/shot.blend",
+            b"/r/o",
+        )
+        .unwrap();
+        assert_eq!(folder.the_file, b"/r/o/assets/files/U/film/shots/s1/shot.blend");
+        let places: Vec<&[u8]> = folder.links.iter().skip(1).map(|(at, _)| at.as_slice()).collect();
+        assert_eq!(
+            places,
+            vec![
+                &b"/r/o/assets/files/U/film/lib/a.blend"[..],
+                b"/r/o/assets/files/U/film/shots/s1/set.blend",
+                b"/r/o/assets/files/U/film/shots/s1/found.blend",
+            ]
+        );
+        let own = |at: &str, holds: &[&str]| (at.as_bytes().to_vec(), holds.iter().map(|one| one.as_bytes().to_vec()).collect::<Vec<_>>());
+        assert_eq!(folder.stands_for.len(), 7);
+        assert_eq!(
+            folder.stands_for[..4],
+            [
+                own("/r/o/assets/files/U/film/shots/s1", &["/s/assets/fixed-2/assets/files/U/film/shots/s1", "/home/u"]),
+                own("/r/o/assets/files/U/film/shots", &["/s/assets/fixed-2/assets/files/U/film/shots", "/home"]),
+                own("/r/o/assets/files/U/film", &["/s/assets/fixed-2/assets/files/U/film", "/"]),
+                own("/r/o/assets/files/U", &["/s/assets/fixed-2/assets/files/U"]),
+            ]
+        );
+        assert_eq!(folder.stands_for[6], own("/r/o", &["/s/assets/fixed-2"]));
+    }
+
+    /// **Every library above the file**: the steps nothing names are made up, and
+    /// the libraries still land on themselves.
+    #[test]
+    fn a_file_whose_every_library_is_above_it_still_lands_on_them() {
+        let folder = the_folder_the_file_opens_from(
+            &[a_library(b"//../../lib/a.blend", b"/s/assets/fixed-2/film/lib/a.blend")],
+            b"/home/u/shot.blend",
+            b"/r/o",
+        )
+        .unwrap();
+        assert_eq!(folder.the_file, b"/r/o/film/above/above/shot.blend");
+        assert_eq!(folder.links[1].0, b"/r/o/film/lib/a.blend");
+    }
+
+    /// **A climb past the tree's own top** still stays inside the folder.
+    #[test]
+    fn a_climb_past_the_trees_top_stays_inside() {
+        let folder = the_folder_the_file_opens_from(
+            &[
+                a_library(b"//a.blend", b"/s/fixed-2/film/a.blend"),
+                a_library(b"//../../../x/b.blend", b"/s/fixed-2/other/b.blend"),
+            ],
+            b"/home/u/shot.blend",
+            b"/r/o",
+        )
+        .unwrap();
+        assert_eq!(folder.the_file, b"/r/o/above/above/film/shot.blend");
+        assert_eq!(folder.links[2].0, b"/r/o/x/b.blend");
+        assert_eq!(folder.stands_for[1], (b"/r/o/above/above".to_vec(), vec![b"/s/fixed-2".to_vec(), b"/home".to_vec()]));
+        assert_eq!(folder.stands_for[2], (b"/r/o/above".to_vec(), vec![b"/".to_vec()]));
     }
 
     /// **Nothing to do where nothing has a relative place**: no library pair, or

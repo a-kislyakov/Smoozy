@@ -263,7 +263,7 @@ function drawEveryCountdown() {
       continue;
     }
     if (one.elapsed !== undefined) {
-      theElapsedTime(one.line, one.elapsed + (performance.now() - one.drawnAt) / 1000);
+      (one.draws || theElapsedTime)(one.line, one.elapsed + (performance.now() - one.drawnAt) / 1000);
     } else theTimeLeft(one.line, one.dueAt, one.words);
   }
   if (ticking.size === 0 && theTick !== null) {
@@ -317,6 +317,29 @@ export function theElapsed(seconds) {
 function theElapsedTime(line, elapsed) {
   const seconds = Math.floor(Math.max(0, elapsed));
   line.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+
+/// **How long Smoozy has waited for a server it restarted** — ` · waiting 40s
+/// so far`, on the row's own line (`Design/Servers § A row`). It counts on from
+/// the application's own figure, as [`theElapsed`] does: it takes no reading
+/// and says nothing about how long is left. Added 2026-12-22.
+export function theWaitSoFar(said) {
+  const line = document.createElement("span");
+  line.className = "sub tnum";
+  const elapsed = Math.max(0, Number(said.so_far_in_seconds) || 0);
+  const draws = (into, seconds) => {
+    const whole = Math.floor(seconds);
+    const minutes = Math.floor(whole / 60);
+    const figure = minutes
+      ? `${minutes}${said.minutes}${BETWEEN_A_FIGURE_AND_ITS_UNIT}${String(whole % 60).padStart(2, "0")}${said.seconds}`
+      : `${whole}${said.seconds}`;
+    into.textContent = ` · ${said.waiting} ${figure}${BETWEEN_A_FIGURE_AND_ITS_UNIT}${said.so_far}`;
+  };
+  draws(line, elapsed);
+  ticking.add({ line, elapsed, drawnAt: performance.now(), draws });
+  if (theTick === null) theTick = setInterval(drawEveryCountdown, 1000);
+  return line;
 }
 
 /// **How long is left, drawn as words and a number.**

@@ -87,7 +87,7 @@ use smoozy_security_and_licence::secret_store::SecretStore;
 use smoozy_telegram::proof::{KeepsTheProvedBot, TheBot, TheConversation};
 use smoozy_telegram::told::WhatSmoozyTells;
 use smoozy_telegram::walkthrough::{
-    check_the_bot_answers, TheCheckPassed, TheHelloWasSaid, TheOffer, ThePaste, WhatComesNext,
+    check_the_bot_answers, AStart, TheCheckPassed, TheHelloWasSaid, TheOffer, ThePaste, TheProof, TheWaitForStart, WhatComesNext,
     WhatOneAskFound, WhatTheCheckFound, WhyTheBotWasNotKept, WhyTheCheckDidNotFinish,
     THE_STORE_CALLS_DEADLINE,
 };
@@ -107,11 +107,11 @@ pub const THE_SECTION: &str = "telegram:the-section";
 /// **The walkthrough dialog.** `web/telegram.js` names the same string.
 pub const THE_WALKTHROUGH: &str = "telegram:the-walkthrough";
 
-/// **The fourteen mockup states this file draws**, the drawing's own names: the
-/// section before Telegram is on, and the thirteen of the bot step as drawn
-/// again on 2026-10-24 (the seventeenth notes' piece 7). A test reads them out
-/// of `Preparation/Design/Mockup/Smoozy.html`.
-pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 15] = [
+/// **The mockup states this file draws**, the drawing's own names: the section
+/// before Telegram is on, and those of the bot step as drawn again on
+/// 2026-10-24 (the seventeenth notes' piece 7), with *Is this you?* since
+/// 2026-12-23. A test reads them out of `Preparation/Design/Mockup/Smoozy.html`.
+pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 16] = [
     "set-tgoff",
     "set-bot",
     "set-bot-new",
@@ -126,6 +126,7 @@ pub const THE_STATES_THIS_PIECE_DRAWS: [&str; 15] = [
     "set-botbad",
     "set-botnet",
     "set-bot-ok",
+    "set-bot-you",
     "set-bot-start",
 ];
 
@@ -279,6 +280,12 @@ mod words {
     pub const START: &str = "Start";
     pub const UNTIL_YOU_DO: &str = "The bot can't message you until you do.";
     pub const WAITING_FOR_START: &str = "Waiting for you to press Start.";
+    // `Telegram` S5c: whose Start it is. The name stands before the first.
+    pub const PRESSED_START: &str = "pressed Start.";
+    pub const SOMEONE_PRESSED_START: &str = "Someone pressed Start.";
+    pub const IS_THIS_YOU: &str = "Is this you?";
+    pub const YES: &str = "Yes";
+    pub const NO: &str = "No";
     pub const THE_BOT_REPLIED: &str = "The bot replied.";
     pub const TELEGRAM_IS_SET_UP: &str = "Telegram is set up.";
     /// Before the chat's name, where the Start named one.
@@ -677,6 +684,10 @@ pub enum TheStage {
     /// entry to S6 per checked candidate"*); every later drawing of the same
     /// wait copies nothing.
     WaitingForStart { username: String, not_reached: bool, copy_the_name: bool },
+    /// `set-bot-you`: **a Start arrived, and the user is asked whether it was
+    /// theirs** (`Telegram` S5c). `answered`: they said yes, and Smoozy is
+    /// saying hello back; `not_reached`: the last hello did not reach Telegram.
+    IsThisYou { username: String, who: Option<String>, answered: bool, not_reached: bool },
     /// `set-bot-start`: the reply arrived and the bot is kept.
     TheBotReplied {
         username: String,
@@ -746,6 +757,9 @@ pub fn the_walkthrough_says(stage: &TheStage, username: Option<&str>) -> Event {
         ("start", words::START),
         ("untilYouDo", words::UNTIL_YOU_DO),
         ("waitingForStart", words::WAITING_FOR_START),
+        ("isThisYou", words::IS_THIS_YOU),
+        ("yes", words::YES),
+        ("no", words::NO),
         ("theBotReplied", words::THE_BOT_REPLIED),
         ("telegramIsSetUp", words::TELEGRAM_IS_SET_UP),
         ("done", words::DONE),
@@ -785,6 +799,19 @@ pub fn the_walkthrough_says(stage: &TheStage, username: Option<&str>) -> Event {
                 event = value(event, "copyTheName", "yes");
             }
             ("waiting", Some(username))
+        }
+        TheStage::IsThisYou { username, who, answered, not_reached } => {
+            event = match who {
+                Some(who) => prose(value(event, "whoPressedStart", who.clone()), "pressedStart", words::PRESSED_START),
+                None => prose(event, "pressedStart", words::SOMEONE_PRESSED_START),
+            };
+            if *answered {
+                event = value(event, "answered", "yes");
+            }
+            if *not_reached {
+                event = prose(event, "theFailure", words::NOT_REACHED);
+            }
+            ("isthisyou", Some(username))
         }
         TheStage::TheBotReplied { username, chat } => {
             if let Some(chat) = chat {
@@ -874,6 +901,10 @@ struct Held {
     /// until it is pressed; Cancel, Escape and a new opening drop it, and the
     /// token is overwritten as it goes.
     the_replacement: Option<TheCheckPassed>,
+    /// **`set-bot-you`: a Start waiting for the user's answer** (`Telegram`
+    /// S5c), with the serial of the walkthrough it arrived in and the bot's
+    /// username. Nothing is sent or stored until it is *Yes*.
+    the_start: Option<(u64, AStart, String)>,
 }
 
 /// Retain the completed save when only the reporting switch failed. Retrying
@@ -910,7 +941,7 @@ static SERIAL: AtomicU64 = AtomicU64::new(0);
 
 fn held() -> &'static Mutex<Held> {
     static HELD: OnceLock<Mutex<Held>> = OnceLock::new();
-    HELD.get_or_init(|| Mutex::new(Held { offer: None, kept_again: None, the_replacement: None }))
+    HELD.get_or_init(|| Mutex::new(Held { offer: None, kept_again: None, the_replacement: None, the_start: None }))
 }
 
 fn the_username_on_offer() -> Option<String> {
@@ -1125,6 +1156,7 @@ fn the_walkthrough_opens<R: Runtime>(app: &AppHandle<R>) {
         held.offer = offer;
         held.kept_again = None;
         held.the_replacement = None;
+        held.the_start = None;
     }
     the_walkthrough_is_posted(app, serial, TheStage::ThePaste);
 }
@@ -1149,6 +1181,7 @@ pub fn the_telegram_walkthrough_is_shut<R: Runtime>(app: AppHandle<R>) {
         held.offer = None;
         held.kept_again = None;
         held.the_replacement = None;
+        held.the_start = None;
     }
     posted(&app, the_walkthrough_says(&TheStage::Shut, None));
 }
@@ -1181,7 +1214,7 @@ fn the_proved_bot<R: Runtime>(app: &AppHandle<R>) -> Option<TheBot> {
 /// it so a test can drive it with a stand-in Telegram.
 enum AfterTheCheck {
     TheBotAlreadyUsed(TheStage, TheCheckPassed),
-    WaitForStart(TheStage, smoozy_telegram::walkthrough::TheWaitForStart),
+    WaitForStart(TheStage, TheWaitForStart),
 }
 
 fn after_the_check(check: TheCheckPassed, proved: Option<&TheBot>) -> AfterTheCheck {
@@ -1219,60 +1252,112 @@ fn the_check_runs<R: Runtime>(app: &AppHandle<R>, serial: u64, paste: ThePaste) 
             the_walkthrough_is_posted(app, serial, stage);
         }
         // `Telegram` S5: a new bot, and the one poll for Start.
-        AfterTheCheck::WaitForStart(stage, mut wait) => {
-            let username = wait.the_check().the_bot().username.clone();
+        AfterTheCheck::WaitForStart(stage, wait) => {
             the_walkthrough_is_posted(app, serial, stage);
-            // **fix-here item 8: a failed ask or hello shows *Could not reach
-            // Telegram*, and the next call that succeeds clears it.** The
-            // retrying goes on underneath either way.
-            let mut showing_not_reached = false;
-            let mut proof = loop {
-                if SERIAL.load(Ordering::SeqCst) != serial {
-                    return;
-                }
-                wait = match wait.ask_once(ONE_ASK_WAITS_SECONDS) {
-                    WhatOneAskFound::StartArrived(proof) => {
-                        whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, true);
-                        break proof;
-                    }
-                    WhatOneAskFound::NothingYet(wait) => {
-                        whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, true);
-                        wait
-                    }
-                    // `Telegram` S5: stop competing for another app's bot.
-                    WhatOneAskFound::TheAskFailed(_, why) if another_app_holds_the_bot(&why) => {
-                        the_walkthrough_is_posted(app, serial, the_waiting_stage_after(&username, Some(&why)));
-                        return;
-                    }
-                    WhatOneAskFound::TheAskFailed(wait, _) => {
-                        whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, false);
-                        std::thread::sleep(AFTER_A_FAILED_CALL);
-                        wait
-                    }
-                };
-            };
-            // `Telegram` S6: hello back, said again until it goes or the user
-            // leaves; nothing is kept until it has gone.
-            let hello = loop {
-                if SERIAL.load(Ordering::SeqCst) != serial {
-                    return;
-                }
-                match proof.say_hello_back() {
-                    Ok(hello) => {
-                        whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, true);
-                        break hello;
-                    }
-                    Err((again, _)) => {
-                        whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, false);
-                        proof = again;
-                        std::thread::sleep(AFTER_A_FAILED_CALL);
-                    }
-                }
-            };
-            let chat = hello.the_chats_name().map(str::to_string);
-            the_bot_is_kept(app, serial, TheKeepToRetry::Keep(hello), username, chat);
+            the_wait_runs(app, serial, wait);
         }
     }
+}
+
+/// **`Telegram` S5: the one poll for Start, until one arrives**, and then the
+/// question whose it is (`Telegram` S5c). Nothing is polled while the question
+/// stands.
+fn the_wait_runs<R: Runtime>(app: &AppHandle<R>, serial: u64, mut wait: TheWaitForStart) {
+    let username = wait.the_check().the_bot().username.clone();
+    // **fix-here item 8: a failed ask shows *Could not reach Telegram*, and
+    // the next call that succeeds clears it.** The retrying goes on
+    // underneath either way.
+    let mut showing_not_reached = false;
+    let start = loop {
+        if SERIAL.load(Ordering::SeqCst) != serial {
+            return;
+        }
+        wait = match wait.ask_once(ONE_ASK_WAITS_SECONDS) {
+            WhatOneAskFound::StartArrived(start) => break start,
+            WhatOneAskFound::NothingYet(wait) => {
+                whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, true);
+                wait
+            }
+            // `Telegram` S5: stop competing for another app's bot.
+            WhatOneAskFound::TheAskFailed(_, why) if another_app_holds_the_bot(&why) => {
+                the_walkthrough_is_posted(app, serial, the_waiting_stage_after(&username, Some(&why)));
+                return;
+            }
+            WhatOneAskFound::TheAskFailed(wait, _) => {
+                whether_telegram_was_reached_is_posted(app, serial, &username, &mut showing_not_reached, false);
+                std::thread::sleep(AFTER_A_FAILED_CALL);
+                wait
+            }
+        };
+    };
+    let stage = the_question_about(&start, &username);
+    if let Ok(mut held) = held().lock() {
+        held.the_start = Some((serial, start, username));
+    }
+    the_walkthrough_is_posted(app, serial, stage);
+}
+
+/// **`Telegram` S5c: *@anna pressed Start. Is this you?***
+fn the_question_about(start: &AStart, username: &str) -> TheStage {
+    TheStage::IsThisYou {
+        username: username.to_string(),
+        who: start.the_chats_name().map(str::to_string),
+        answered: false,
+        not_reached: false,
+    }
+}
+
+/// **`set-bot-you`'s *Yes* and *No*** — `Telegram` S5c. *Yes* says hello back
+/// and keeps the bot; *No* sends that person nothing and goes on waiting.
+#[tauri::command]
+pub fn the_start_is_answered<R: Runtime>(app: AppHandle<R>, mine: bool) {
+    let serial = SERIAL.load(Ordering::SeqCst);
+    let Some((start, username)) = held().lock().ok().and_then(|mut held| the_start_to_answer(&mut held.the_start, serial)) else {
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if mine {
+            the_hello_runs(&app, serial, start.is_the_users(), username);
+        } else {
+            the_walkthrough_is_posted(&app, serial, the_waiting_stage_after(&username, None));
+            the_wait_runs(&app, serial, start.is_someone_elses());
+        }
+    });
+}
+
+/// **The Start a press answers: taken once, and only in the walkthrough it
+/// arrived in.** One left by a walkthrough since cancelled is dropped.
+fn the_start_to_answer(held: &mut Option<(u64, AStart, String)>, serial: u64) -> Option<(AStart, String)> {
+    held.take().filter(|(its, _, _)| *its == serial).map(|(_, start, username)| (start, username))
+}
+
+/// **`Telegram` S6: hello back, said again until it goes or the user leaves.**
+/// Nothing is kept until it has gone.
+fn the_hello_runs<R: Runtime>(app: &AppHandle<R>, serial: u64, mut proof: TheProof, username: String) {
+    let chat = proof.the_chats_name().map(str::to_string);
+    let mut showing_not_reached = false;
+    let hello = loop {
+        if SERIAL.load(Ordering::SeqCst) != serial {
+            return;
+        }
+        match proof.say_hello_back() {
+            Ok(hello) => break hello,
+            Err((again, _)) => {
+                if !showing_not_reached {
+                    showing_not_reached = true;
+                    the_walkthrough_is_posted(
+                        app,
+                        serial,
+                        TheStage::IsThisYou { username: username.clone(), who: chat.clone(), answered: true, not_reached: true },
+                    );
+                }
+                proof = again;
+                std::thread::sleep(AFTER_A_FAILED_CALL);
+            }
+        }
+    };
+    the_bot_is_kept(app, serial, TheKeepToRetry::Keep(hello), username, chat);
 }
 
 /// **`set-bot-replace`'s *Save token*** — `Telegram` P4 and L4: the new token
@@ -1637,7 +1722,7 @@ mod tests {
 
     /// The drawing's Telegram states, including the token-paste conflict.
     #[test]
-    fn the_fifteen_are_the_drawings_own() {
+    fn the_states_are_the_drawings_own() {
         let drawing = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Preparation/Design/Mockup/Smoozy.html")).unwrap();
         let list = drawing.split("<select id=\"state\"").nth(1).and_then(|rest| rest.split("</select>").next()).unwrap();
         for state in THE_STATES_THIS_PIECE_DRAWS {
@@ -2191,9 +2276,9 @@ mod tests {
         service.then_answers(r#"{"ok":true,"result":[]}"#);
         let WhatOneAskFound::NothingYet(wait) = wait.ask_once(0) else { panic!("still waiting for Start") };
         service.then_answers(r#"{"ok":true,"result":[{"update_id":1,"message":{"chat":{"id":9001,"type":"private"},"text":"/start"}}]}"#);
-        let WhatOneAskFound::StartArrived(proof) = wait.ask_once(0) else { panic!("Start arrived") };
+        let WhatOneAskFound::StartArrived(start) = wait.ask_once(0) else { panic!("Start arrived") };
         service.then_answers(r#"{"ok":true,"result":{"message_id":2}}"#);
-        proof.say_hello_back().unwrap()
+        start.is_the_users().say_hello_back().unwrap()
     }
 
     #[derive(Default)]
@@ -2417,6 +2502,50 @@ mod tests {
         assert!(!fine.contains("theFailure"));
     }
 
+    /// **`Telegram` S5c: the question names who pressed Start**, or says
+    /// *Someone* where the Start named no one, and never says the bot replied.
+    #[test]
+    fn the_question_names_who_pressed_start() {
+        let asked = |who: Option<&str>| {
+            said(&the_walkthrough_says(
+                &TheStage::IsThisYou { username: "studio_render_bot".into(), who: who.map(str::to_string), answered: false, not_reached: false },
+                None,
+            ))
+        };
+        let named = asked(Some("@anna"));
+        assert!(named.contains(&format!("\"whoPressedStart\": Value({:?})", Verbatim::new("@anna"))), "{named}");
+        assert!(named.contains(&format!("\"pressedStart\": Prose({:?})", Prose::new(words::PRESSED_START))), "{named}");
+        assert!(!named.contains("theFailure") && !named.contains("\"answered\"") && !named.contains("copyTheName"));
+        let unnamed = asked(None);
+        assert!(!unnamed.contains("whoPressedStart"));
+        assert!(unnamed.contains(&format!("\"pressedStart\": Prose({:?})", Prose::new(words::SOMEONE_PRESSED_START))), "{unnamed}");
+    }
+
+    /// **`Telegram` S5c: a Start is answered once, and only in the walkthrough
+    /// it arrived in**, and nothing is sent to the person before *Yes*.
+    #[test]
+    fn a_start_is_answered_once_and_never_after_its_walkthrough_ended() {
+        let a_start = || {
+            let service = Arc::new(AStandInService::new());
+            let AfterTheCheck::WaitForStart(_, wait) = after_the_check(a_passed_check(&service, 8, "studio_render_bot"), None) else { panic!() };
+            service.then_answers(r#"{"ok":true,"result":[{"update_id":1,"message":{"chat":{"id":666,"type":"private","username":"anna"},"text":"/start"}}]}"#);
+            let WhatOneAskFound::StartArrived(start) = wait.ask_once(0) else { panic!("a Start arrived") };
+            (service, start)
+        };
+        let (service, start) = a_start();
+        assert_eq!(
+            the_question_about(&start, "studio_render_bot"),
+            TheStage::IsThisYou { username: "studio_render_bot".into(), who: Some("@anna".into()), answered: false, not_reached: false }
+        );
+        assert!(service.heard().iter().all(|call| call.method != "sendMessage"), "someone was answered before the user said yes");
+        let mut held = Some((7, start, "studio_render_bot".to_string()));
+        assert!(the_start_to_answer(&mut held, 7).is_some());
+        assert!(the_start_to_answer(&mut held, 7).is_none(), "one Start was answered twice");
+        let mut held = Some((7, a_start().1, "studio_render_bot".to_string()));
+        assert!(the_start_to_answer(&mut held, 8).is_none(), "a cancelled walkthrough's Start was answered");
+        assert!(held.is_none());
+    }
+
     /// **fix-here item 13: an over-long or empty paste is answered with the *no token*
     /// stage**; anything else goes to the check.
     #[test]
@@ -2447,6 +2576,10 @@ mod tests {
             "the_pasted_token_is_checked",
             "the_bot_is_kept_again",
             "the_replacement_token_is_saved",
+            // *Is this you?*, 2026-12-23.
+            "the_start_is_answered",
+            "\"isthisyou\"",
+            "whoPressedStart",
             // The seventeenth notes' piece 7: the replace box's stage and the
             // one-time copy's mark.
             "\"replace\"",
@@ -2685,6 +2818,10 @@ mod tests {
                 &TheStage::WaitingForStart { username: name.clone(), not_reached: true, copy_the_name: false }, offer)),
             "waitingAgain": as_the_page_gets_it(the_walkthrough_says(
                 &TheStage::WaitingForStart { username: name.clone(), not_reached: false, copy_the_name: false }, offer)),
+            "isThisYou": as_the_page_gets_it(the_walkthrough_says(
+                &TheStage::IsThisYou { username: name.clone(), who: Some("@anna".into()), answered: false, not_reached: false }, offer)),
+            "isThisYouUnreached": as_the_page_gets_it(the_walkthrough_says(
+                &TheStage::IsThisYou { username: name.clone(), who: Some("@anna".into()), answered: true, not_reached: true }, offer)),
             "replied": as_the_page_gets_it(the_walkthrough_says(&TheStage::TheBotReplied { username: name.clone(), chat: Some("@alex_k".into()) }, offer)),
             "shut": as_the_page_gets_it(the_walkthrough_says(&TheStage::Shut, None)),
         });
@@ -2928,6 +3065,31 @@ mod tests {
         assert_eq!(line("waiting-again"), (copied_line.clone(), Some(false)));
         assert_eq!(copies("icon-pressed"), 2, "the icon did not copy the name again");
 
+        // `set-bot-you`: who pressed Start, Yes and No beside it, and no Done.
+        shown("set-bot-you", [false, false, true]);
+        has("set-bot-you", "ok", "@anna pressed Start. Is this you?");
+        lacks("set-bot-you", "ok", "Waiting for you");
+        assert_eq!(at("set-bot-you")["done"], false, "Done shows before the question is answered");
+        let row = |state: &str| -> Vec<(String, bool)> {
+            at(state)["answersShown"].as_array().unwrap().iter()
+                .map(|b| (flat(&b["text"]), b["disabled"].as_bool().unwrap())).collect()
+        };
+        let of = |words: &[(&str, bool)]| words.iter().map(|(w, d)| (w.to_string(), *d)).collect::<Vec<_>>();
+        assert_eq!(row("set-bot-you"), of(&[(words::YES, false), (words::NO, false)]));
+        assert_eq!(copies("set-bot-you"), copies("icon-pressed"), "the question copied the name again");
+        // Return presses neither: the question is answered by the user's own
+        // choice, never by a key meant for something else.
+        assert_eq!(at("you-return")["answers"], serde_json::json!([]), "Return answered the question");
+        assert_eq!(at("you-no")["answers"], serde_json::json!([false]));
+        assert_eq!(row("you-no"), of(&[(words::YES, true), (words::NO, true)]));
+        has("you-waiting-again", "ok", "Waiting for you to press Start.");
+        lacks("you-waiting-again", "ok", words::IS_THIS_YOU);
+        assert_eq!(row("you-waiting-again"), of(&[]));
+        assert_eq!(at("you-yes")["answers"], serde_json::json!([false, true]));
+        assert_eq!(row("you-yes"), of(&[(words::YES, true), (words::NO, true)]));
+        has("you-unreached", "ok", words::NOT_REACHED);
+        assert_eq!(row("you-unreached"), of(&[(words::YES, true), (words::NO, true)]));
+
         // `set-bot-start`: the reply, and Done.
         shown("set-bot-start", [false, false, true]);
         assert_eq!(at("set-bot-start")["done"], true);
@@ -2986,6 +3148,7 @@ mod tests {
 <script type="module">
 import { theRouteIsOpen } from "./event-route.js";
 import { theTelegramSectionIsBuilt } from "./telegram.js";
+import "./the-return-key.js";
 import deliveries from "./deliveries.js";
 const out = { states: {}, standInTook: window.__standInTook };
 const write = () => { out.troubles = window.__troubles; document.getElementById("out").textContent = JSON.stringify(out); };
@@ -3076,6 +3239,8 @@ try {
         && Boolean(usernameRow.querySelector(".ib + .mini")),
       copyResult: result ? { text: shown(result) ? result.textContent : "", bad: result.classList.contains("bad") } : null,
       done: buttons().some((b) => b.closest("#stgbotok .mact") && !b.classList.contains("quiet")),
+      answersShown: buttons().filter((b) => b.closest("#stgbotok .botyou")).map((b) => ({ text: b.textContent, disabled: b.disabled || b.getAttribute("aria-disabled") === "true" })),
+      answers: window.__calls.filter((c) => c.command === "the_start_is_answered").map((c) => c.args.mine),
       copied: [...window.__copied],
       calls: window.__calls.map((c) => c.command),
       checks: checks.length,
@@ -3107,6 +3272,13 @@ try {
   await tell("waitingUnreached"); look("waiting-unreached");
   await tell("waitingAgain"); look("waiting-again");
   await pressLabelled("Copy bot name"); look("icon-pressed");
+  await tell("isThisYou"); look("set-bot-you");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await settle(); look("you-return");
+  await press("No"); look("you-no");
+  await tell("waitingAgain"); look("you-waiting-again");
+  await tell("isThisYou"); await press("Yes"); look("you-yes");
+  await tell("isThisYouUnreached"); look("you-unreached");
   await tell("replied"); look("set-bot-start");
   await tell("shut");
 

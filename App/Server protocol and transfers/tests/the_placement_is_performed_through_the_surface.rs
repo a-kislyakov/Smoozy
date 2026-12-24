@@ -207,7 +207,7 @@ impl russh::server::Handler for Machine {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        _key: &russh::keys::PublicKey,
+        _key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         Ok(Auth::Accept)
     }
@@ -1645,6 +1645,127 @@ async fn a_claim_that_will_not_read_back_is_said_as_a_claim_and_not_as_a_broken_
         WhatARecordHeld::Nothing
     ));
     assert_eq!(std::fs::read(&claim_path.0).expect("it is still there"), b"");
+}
+
+/// **`Rented-server runtime` G1b, 2026-12-22: a claim file left empty by a
+/// setup cut off before it wrote its name is taken over once it is ten minutes
+/// old by the server's own clock, and by one claimant.** Until then every later
+/// setup on that server was refused, for good.
+#[tokio::test]
+async fn an_empty_claim_ten_minutes_old_is_taken_over_by_one_claimant_alone() {
+    let _deadline = TheTestsDeadline::started();
+    let sftp_server = the_server_or_say_so!();
+    let scratch = Scratch::new("claim-empty");
+    let host_key = scratch.a_key("host");
+    let user_key = scratch.a_key("user");
+    let machine = a_machine(&host_key, sftp_server, scratch.0.clone()).await;
+    let connection = a_connection(&machine, &user_key).await;
+    let mut one = a_subsystem(&connection).await;
+    let mut other = a_subsystem(&connection).await;
+    let area_path = scratch.at("package-area");
+    std::fs::create_dir_all(&area_path).expect("the area is made");
+    let area = area_path.to_string_lossy().into_owned();
+    let at = smoozy_server_protocol::placement::TheClaimsOwnPath::in_the_package_area(&area).0;
+    let left_empty = |seconds_ago: u64| {
+        std::fs::write(&at, b"").expect("left empty");
+        let then = std::time::SystemTime::now() - Duration::from_secs(seconds_ago);
+        std::fs::File::options()
+            .write(true)
+            .open(&at)
+            .and_then(|file| file.set_modified(then))
+            .expect("its time is set");
+    };
+    let (mine, theirs) = (an_identity(IdentityKind::Installation), an_identity(IdentityKind::Installation));
+
+    // **Nine minutes is not ten.**
+    left_empty(9 * 60);
+    let (met, _) = take_the_claim(&mut one, &area, &an_owner(mine.clone(), Route::SetupPlacement), Phase::Inspecting)
+        .await
+        .expect("answered");
+    assert_eq!(met, WhatTakingTheClaimReached::AClaimStandsWhoseOwnerCouldNotBeRead);
+    assert_eq!(std::fs::read_dir(&area_path).expect("listed").count(), 1, "a refused claimant left something");
+
+    // **Several rounds of two claimants at once: exactly one wins each.**
+    for round in 0..8u64 {
+        left_empty(60 * 60 + round);
+        let my_owner = an_owner(mine.clone(), Route::SetupPlacement);
+        let their_owner = an_owner(theirs.clone(), Route::AutomaticRepair);
+        let (first, second) = tokio::join!(
+            take_the_claim(&mut one, &area, &my_owner, Phase::Inspecting),
+            take_the_claim(&mut other, &area, &their_owner, Phase::Inspecting),
+        );
+        let acquired = WhatTakingTheClaimReached::TheRulesHalfSays(ClaimOutcome::Acquired);
+        let wins = [&first, &second]
+            .iter()
+            .filter(|one| one.as_ref().is_ok_and(|(reached, _)| *reached == acquired))
+            .count();
+        assert_eq!(wins, 1, "round {round}: {first:?} and {second:?}");
+        let holds: smoozy_runtime::package::phase::Claim =
+            smoozy_runtime::written_form::read(&std::fs::read(&at).expect("the claim stands")).expect("it reads");
+        let winner = if first.is_ok_and(|(reached, _)| reached == acquired) { &mine } else { &theirs };
+        assert_eq!(&holds.owner.installation, winner);
+        smoozy_server_protocol::placement::release_the_claim_at_the_terminal_write(&mut one, &area)
+            .await
+            .expect("released");
+    }
+
+    // **A claim that names somebody is never taken for its age**, and one that
+    // holds something unreadable is left alone.
+    let week = std::time::SystemTime::now() - Duration::from_secs(7 * 24 * 60 * 60);
+    std::fs::write(&at, b"not a claim").expect("written");
+    std::fs::File::options().write(true).open(&at).and_then(|file| file.set_modified(week)).expect("aged");
+    let (met, _) = take_the_claim(&mut one, &area, &an_owner(mine, Route::SetupPlacement), Phase::Inspecting)
+        .await
+        .expect("answered");
+    assert_eq!(met, WhatTakingTheClaimReached::AClaimStandsWhoseOwnerCouldNotBeRead);
+    assert_eq!(std::fs::read(&at).expect("still there"), b"not a claim");
+}
+
+/// **`Rented-server runtime` G1b, 2026-12-22: the claim file is never there and
+/// empty.** Another reader looks at it over and over while it is taken and
+/// released, and each time it is there it names its owner.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_claim_file_is_never_seen_empty() {
+    let _deadline = TheTestsDeadline::started();
+    let sftp_server = the_server_or_say_so!();
+    let scratch = Scratch::new("claim-whole");
+    let host_key = scratch.a_key("host");
+    let user_key = scratch.a_key("user");
+    let machine = a_machine(&host_key, sftp_server, scratch.0.clone()).await;
+    let connection = a_connection(&machine, &user_key).await;
+    let mut subsystem = a_subsystem(&connection).await;
+    let area_path = scratch.at("package-area");
+    std::fs::create_dir_all(&area_path).expect("the area is made");
+    let area = area_path.to_string_lossy().into_owned();
+    let at = smoozy_server_protocol::placement::TheClaimsOwnPath::in_the_package_area(&area).0;
+    let over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let looking = {
+        let (at, over) = (at.clone(), Arc::clone(&over));
+        std::thread::spawn(move || {
+            let (mut seen, mut empty) = (0u32, 0u32);
+            while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                if let Ok(read) = std::fs::read(&at) {
+                    seen += 1;
+                    empty += u32::from(read.is_empty());
+                }
+            }
+            (seen, empty)
+        })
+    };
+    let mine = an_identity(IdentityKind::Installation);
+    for _ in 0..60 {
+        take_the_claim(&mut subsystem, &area, &an_owner(mine.clone(), Route::SetupPlacement), Phase::Inspecting)
+            .await
+            .expect("taken");
+        smoozy_server_protocol::placement::release_the_claim_at_the_terminal_write(&mut subsystem, &area)
+            .await
+            .expect("released");
+    }
+    over.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (seen, empty) = looking.join().expect("it looked");
+    assert!(seen > 0, "the claim was never seen at all");
+    assert_eq!(empty, 0, "the claim stood empty {empty} of the {seen} times it was seen");
+    assert_eq!(std::fs::read_dir(&area_path).expect("listed").count(), 0, "something was left behind");
 }
 
 /// **`Rented-server runtime` G17's *committed, unverified* row, run end to end:

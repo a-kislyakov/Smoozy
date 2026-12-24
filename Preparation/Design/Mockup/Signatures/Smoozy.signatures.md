@@ -412,3 +412,8 @@ The mockup had no companion signatures file before this one. It is a document un
 2026-12-21 — GPT-6 (Codex) — Updated the SSH guidance and removal warning in the All servers drawing.
 2026-12-21 — GPT-6 (Codex) — Drew the four manual check states alongside the install offer.
 2026-12-21 — Claude Opus 5.5 — The update box's What's new link takes no side padding, as the app's does.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Old details put right, Remove all servers, and red buttons in the boxes that remove or stop.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — `tg-asks`, `h-cleared`, the third held question, three bot messages, and old details of Queue, History and the phone. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — `ow-shared` is new; `su-point` is the card and no longer a box; `su-no-blender` reads *Setup not finished*; *Set up anyway* and *Replace* are red; seven old wordings corrected. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — *57 files unfinished*, the retry line's control, the upload that did not finish, *Show in Finder* in Transfers, the partial transfers line, and a folder read before opening while offline. No state was added. No auditor has seen it.
+- 2026-12-23 — Claude Opus 5.6 (Claude Code), runner — The first-frame picture beside its question; the icons and the New key field of the same day. No auditor has seen it.

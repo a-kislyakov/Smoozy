@@ -94,19 +94,15 @@
 //!   landing folders, and each file admitted, sent, published and recorded.
 //!
 //! **A server this run never held a period for shows no listing, because no
-//! entry was ever made** — `File Browser` L14's own last sentence — and that is
-//! what this screen draws wherever no connection is live.
+//! entry was ever made** — `File Browser` L14's own last sentence. **While a
+//! connection is down the folder last read stays**, marked offline with its
+//! acts greyed (`File Browser` L15, [`the_tab_as_last_seen`]), built
+//! 2026-12-23: until then the list went at the drop and read *Not listed yet.*
 //!
 //! **What still cannot happen, each for its own reason, and the screen says so
 //! in the words the All servers screen already uses for an act that is not
 //! finished:**
 //!
-//! - **The stale listing of `File Browser` L15.** Keeping a folder's last
-//!   listing across a drop wants the tree to be told which of `Servers` S10's
-//!   six endings ended the period (`File Browser` L16), and the endings arrive
-//!   in `src/servers/a_period.rs`, which is not this screen's. So a listing is
-//!   read afresh on every visit and nothing is shown where no connection is
-//!   live.
 //! - **Delete, rename, move, copy, paste, a new folder and the hand-over to
 //!   the dependency check** were listed here as not built; they have been
 //!   built since. **The retry with admin access was built on 2026-11-12**
@@ -188,6 +184,7 @@
 //! header list cannot tell the two apart.
 
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -195,12 +192,12 @@ use smoozy_file_browser::already_exists::{
     self, AComparison, CollisionAnswer, Comparison, TheAnswer as TheWalksAnswer,
 };
 use smoozy_file_browser::cache::{
-    availability, how_the_browser_composes, AnActThatNeedsTheMachine, Availability,
-    HowTheBrowserComposes,
+    availability, how_the_browser_composes, AnActThatNeedsTheMachine, Availability, HowTheBrowserComposes,
+    ListingTree,
 };
 use smoozy_file_browser::blend_version::{read_the_tag, PrefixGrowth, Tag, TagKey, TagsThisPeriod};
 use smoozy_file_browser::listing::{
-    the_list_shows, ApparentSize, DirectoryAnswer, EntryName, Kind, LastChanged, Lease, ListedEntry,
+    the_list_shows, ApparentSize, CompleteListing, DirectoryAnswer, EntryName, Kind, LastChanged, Lease, ListedEntry,
     ReadsADirectory,
 };
 use smoozy_file_browser::managing::{the_answers_offered, CutOrCopy, TheAnswersOffered};
@@ -321,6 +318,9 @@ pub(crate) mod words {
     // stays and says it is offline, with when it was last updated."*
     pub const NOT_LIVE_LEAD: &str = "Offline — last updated";
     pub const NOT_LIVE_REST: &str = "Reconnecting.";
+    // `Design/File Browser § While the connection is down` — *"the free-space
+    // figure says it is what was last seen"*, in the drawing's words.
+    pub const FREE_WHEN_LAST_CHECKED: &str = "free when last checked";
 
     // `Design/File Browser § The browser opened so the user can point at a
     // file` — the bar says who is asking and for what, with a way out beside
@@ -1606,6 +1606,11 @@ pub struct TheBrowser {
     /// this answer's *being read* at once and asks [`the_folder_is_read`] for
     /// the rows, so the drawing thread never waits on a machine (P5).
     pub a_reading_follows: bool,
+    /// **`File Browser` L15: this list is the one last read**, and these are
+    /// the folders that still open from it — nothing where the list is live.
+    /// The page starts no other act while it is here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub still_open: Option<Vec<Vec<u8>>>,
     /// **What a folder's Size cell says while its count is out** — the
     /// twenty-third notes, note 2.
     pub calculating: Words,
@@ -2203,7 +2208,7 @@ pub async fn the_files_tab<R: Runtime>(
     let point = the_live_point_of(periods.as_deref(), &server);
     let live = point.is_some();
     let paste = the_row_of(&app, &server).as_ref().and_then(what_paste_carries_on);
-    let home = point.and_then(|point| point.the_logins_home_as_read());
+    let home = point.and_then(|point| point.the_logins_home_as_read()).or_else(|| the_home_last_seen(&server));
     // **A server not browsed yet is drawn at its home folder where this
     // connection has already read it** (`File Browser` N1a as changed
     // 2026-11-17); otherwise at `/` until the reading names home.
@@ -2211,7 +2216,10 @@ pub async fn the_files_tab<R: Runtime>(
     // `projects` where one is held for this server**, which reads nothing.
     let projects = the_projects_folder_held(&server);
     let folder = folder.or_else(|| projects.clone()).or_else(|| home.clone());
-    let mut browser = the_tab_from(there_is, &server, folder, chosen, live, shown);
+    let last_seen = (!live && matches!(there_is, WhatThereIs::TheServer(..)))
+        .then(|| the_tab_as_last_seen(&server, folder.as_deref(), chosen.as_deref(), smoozy_is_reconnecting(periods.as_deref(), &server), shown))
+        .flatten();
+    let mut browser = last_seen.unwrap_or_else(|| the_tab_from(there_is, &server, folder, chosen, live, shown));
     the_way_to_projects_is_offered_on(&mut browser, projects.as_deref());
     // **The house, from the home already read on this connection** — nothing
     // is read here, so the answer drawn at once never waits on the machine.
@@ -2274,10 +2282,14 @@ pub async fn the_folder_is_read<R: Runtime>(
     let point = the_live_point_of(periods.as_deref(), &server);
     let order = the_order_held();
     let (WhatThereIs::TheServer(row, _), Some(point)) = (&there_is, point) else {
-        let mut browser = the_tab_from(there_is, &server, folder, chosen, false, shown);
+        let last_seen = matches!(there_is, WhatThereIs::TheServer(..))
+            .then(|| the_tab_as_last_seen(&server, folder.as_deref(), chosen.as_deref(), smoozy_is_reconnecting(periods.as_deref(), &server), shown))
+            .flatten();
+        let mut browser = last_seen.unwrap_or_else(|| the_tab_from(there_is, &server, folder, chosen, false, shown));
         // **`File Browser` N1b: the way back is drawn from what is held**, and
         // greys with every act while the line is down.
         the_way_to_projects_is_offered_on(&mut browser, the_projects_folder_held(&server).as_deref());
+        the_home_is_marked(&mut browser, the_home_last_seen(&server).as_deref());
         browser.headers = the_headers(order);
         browser.bar = the_bar_across_the_top(&app, &server, moved);
         return browser;
@@ -2314,6 +2326,9 @@ pub async fn the_folder_is_read<R: Runtime>(
     let job_disk = super::servers::the_job_disk_root(row, periods.as_deref())
         .and_then(|root| Some((point.a_job_disk_request()?, root.to_owned())));
     let found = a_folder_is_read(&point, &folder).await;
+    if let Some(periods) = periods.as_deref() {
+        the_folder_read_is_kept(&server, &folder, &found, false, SystemTime::now(), &point, || periods.the_sessions_of(&server));
+    }
     let job_disk = match job_disk {
         Some((request, root)) => match the_folder_space_that_was_read(&folder, &found) {
             Some((listed, free)) => {
@@ -2351,7 +2366,13 @@ pub async fn the_folder_is_read<R: Runtime>(
     let paste = the_row_of(&app, &server).as_ref().and_then(what_paste_carries_on);
     let a_row_carries_the_refusal = matches!(found, WhatTheReadingFound::ItsRowCarriesTheRefusal { .. });
     let refused_on_the_way = matches!(found, WhatTheReadingFound::NotListedForPermission(_));
-    let mut browser = the_tab_after_the_reading(order, &server, &folder, chosen.as_deref(), found, observed, shown);
+    // **`File Browser` L15: where the connection went under the reading, the
+    // list last read stays.**
+    let last_seen = (found == WhatTheReadingFound::NothingWasLent)
+        .then(|| the_tab_as_last_seen(&server, Some(&folder), chosen.as_deref(), smoozy_is_reconnecting(periods.as_deref(), &server), shown))
+        .flatten();
+    let mut browser = last_seen
+        .unwrap_or_else(|| the_tab_after_the_reading(order, &server, &folder, chosen.as_deref(), found, observed, shown));
     // **`File Browser` P5 at a folder the login could not read**: the
     // readings are taken now, and the row's refusal carries the offer and the
     // folder it would read.
@@ -2380,7 +2401,9 @@ pub async fn the_folder_is_read<R: Runtime>(
     }
     // **The house on the login's home folder** — `Design/File Browser § The
     // list`: the server's own answer, read once per connection.
-    the_home_is_marked(&mut browser, point.the_logins_home().await.as_deref());
+    let home = point.the_logins_home().await;
+    the_home_is_kept(&server, home.as_deref());
+    the_home_is_marked(&mut browser, home.or_else(|| the_home_last_seen(&server)).as_deref());
     the_way_to_projects_is_offered_on(&mut browser, projects.as_deref());
     paste_is_offered_on(&mut browser, paste);
     copy_is_offered_on(&mut browser, the_row_of(&app, &server).as_ref().and_then(the_package_area_to_copy_with).is_some());
@@ -2604,7 +2627,7 @@ pub async fn the_upload_is_confirmed<R: Runtime>(
     folder: Vec<u8>,
     chosen: Vec<Vec<u8>>,
 ) -> TheUploadGoes {
-    an_upload_starts(app, server, folder, chosen, false).await
+    an_upload_starts(app, server, folder, chosen, None).await
 }
 
 /// **An upload left over, continued from Transfers** — the same files picked
@@ -2612,25 +2635,30 @@ pub async fn the_upload_is_confirmed<R: Runtime>(
 /// already there, so the files already up are skipped and each partial file is
 /// carried on (`File Browser` U8's second bullet, a fresh user-started
 /// request). `Design/Transfers § What a past sitting left behind`, the
-/// paragraph of 2026-11-11 (the four questions, batch 2, fix 2).
+/// paragraph of 2026-11-11 (the four questions, batch 2, fix 2). **Each picked
+/// thing comes with the name it arrives under**, which *Keep both* may have
+/// changed (`File Browser` X9).
 pub(crate) async fn an_upload_is_continued<R: Runtime>(
     app: AppHandle<R>,
     server: String,
     folder: Vec<u8>,
-    chosen: Vec<Vec<u8>>,
+    picked: Vec<(Vec<u8>, Vec<u8>)>,
 ) -> TheUploadGoes {
-    an_upload_starts(app, server, folder, chosen, true).await
+    let (chosen, arriving_as) = picked.into_iter().unzip();
+    an_upload_starts(app, server, folder, chosen, Some(arriving_as)).await
 }
 
 /// [`the_upload_is_confirmed`] and [`an_upload_is_continued`]: the second
-/// answers the already-there question with *Skip existing* itself.
+/// answers the already-there question with *Skip existing* itself, and names
+/// what each picked thing arrives under.
 async fn an_upload_starts<R: Runtime>(
     app: AppHandle<R>,
     server: String,
     folder: Vec<u8>,
     chosen: Vec<Vec<u8>>,
-    continuing: bool,
+    continuing_as: Option<Vec<Vec<u8>>>,
 ) -> TheUploadGoes {
+    let continuing = continuing_as.is_some();
     let mut row = None;
     let mut run = None;
     if let Some(started) = app.try_state::<Mutex<Started>>() {
@@ -2671,7 +2699,7 @@ async fn an_upload_starts<R: Runtime>(
         run,
     };
     let door = TheApplicationsRecord { app: app.clone() };
-    let ready = match uploading::an_upload_is_prepared(&asked, &point, &door).await {
+    let ready = match uploading::an_upload_is_prepared_as(&asked, continuing_as.as_deref(), &point, &door).await {
         Ok(ready) => ready,
         Err(WhyTheUploadDidNotStart::SendingFilesUpIsClosed) => {
             return TheUploadGoes::SendingFilesUpIsClosed
@@ -5464,24 +5492,169 @@ fn the_rows_of(
 /// keyed by the path and the listing's own size and time.
 ///
 /// **Process memory and durable nowhere** — the type has no write route out —
-/// and **it ends with the period** ([`the_tags_period_ended`], called where
-/// every other period-held thing ends). A fresh period reads afresh.
+/// and **it goes with the lists it rides** ([`the_folders_last_seen_go`],
+/// `File Browser` L16). A fresh period reads afresh.
 fn the_tags_this_period() -> &'static Mutex<std::collections::BTreeMap<String, TagsThisPeriod>> {
     static HELD: std::sync::OnceLock<Mutex<std::collections::BTreeMap<String, TagsThisPeriod>>> =
         std::sync::OnceLock::new();
     HELD.get_or_init(|| Mutex::new(std::collections::BTreeMap::new()))
 }
 
-/// **`File Browser` L10 and L16: the tag is period-held and ends with the
-/// period** — called by `crate::servers::a_period::ThePeriodsThisRun::a_period_has_ended`.
-pub fn the_tags_period_ended(server: &str) {
+/// **The lists last read from this server, and their `.blend` tags, are let go
+/// of** — at the endings of `File Browser` L16 that take them, as the server is
+/// removed, and where its machine is not the one that was read
+/// (`crate::servers::a_period`).
+pub fn the_folders_last_seen_go(server: &str) {
+    if let Ok(mut held) = the_folders_last_seen().lock() {
+        held.remove(server);
+    }
     if let Ok(mut held) = the_tags_this_period().lock() {
         held.remove(server);
     }
-    // **`File Browser` M13: the pasteboard's life is the connected period's
-    // too**, and it ends at the same moment (step 10c's Files' owed acts piece
-    // 5) — the one place a period's end reaches this screen.
-    crate::managing_files::the_pasteboard_goes_with_the_period(server);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// The list last read — `File Browser` L14 to `File Browser` L17
+// ════════════════════════════════════════════════════════════════════════════
+
+/// One server's lists as last read, and the free space read with each.
+struct WhatWasLastSeen {
+    /// **The period they were read in**, by its one point.
+    read_on: ThisServersSessions,
+    tree: ListingTree,
+    free: std::collections::HashMap<String, Option<u64>>,
+    /// The login's home folder, so its house stays with the lists.
+    home: Option<Vec<u8>>,
+}
+
+/// **`File Browser` L14: per server, in process memory and nowhere else.**
+fn the_folders_last_seen() -> &'static Mutex<std::collections::HashMap<String, WhatWasLastSeen>> {
+    static HELD: std::sync::OnceLock<Mutex<std::collections::HashMap<String, WhatWasLastSeen>>> =
+        std::sync::OnceLock::new();
+    HELD.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+/// The name a folder's list is kept under: its path with no slash after it.
+fn the_name_it_is_kept_under(folder: &[u8]) -> Option<String> {
+    let trimmed = trim_trailing_slashes(folder);
+    String::from_utf8(if trimmed.is_empty() { b"/".to_vec() } else { trimmed.to_vec() }).ok()
+}
+
+/// **A folder read whole is kept**, and nothing else is (`File Browser` L3).
+/// `the_point_now` is asked under the lists' own lock, so a reading that comes
+/// back after its period ended is not kept. **The first folder read in a new
+/// period starts a fresh tree** (`File Browser` L17), so a list left standing
+/// stays on screen until it is read again.
+pub fn the_folder_read_is_kept(
+    server: &str,
+    folder: &[u8],
+    found: &WhatTheReadingFound,
+    read_elevated: bool,
+    at: SystemTime,
+    read_on: &ThisServersSessions,
+    the_point_now: impl FnOnce() -> Option<ThisServersSessions>,
+) {
+    let (folder, entries, free) = match found {
+        WhatTheReadingFound::TheFolder { entries, free } => (folder, entries, *free),
+        WhatTheReadingFound::ItsRowCarriesTheRefusal { parent, entries, free } => (parent.as_slice(), entries, *free),
+        _ => return,
+    };
+    let Some(path) = the_name_it_is_kept_under(folder) else { return };
+    let Ok(mut held) = the_folders_last_seen().lock() else { return };
+    if !the_point_now().is_some_and(|now| now.is_the_same_point_as(read_on)) {
+        return;
+    }
+    if held.get(server).is_some_and(|seen| !seen.read_on.is_the_same_point_as(read_on)) {
+        held.remove(server);
+        if let Ok(mut tags) = the_tags_this_period().lock() {
+            tags.remove(server);
+        }
+    }
+    let seen = held.entry(server.to_string()).or_insert_with(|| WhatWasLastSeen {
+        read_on: read_on.clone(),
+        tree: ListingTree::for_server_row(server),
+        free: std::collections::HashMap::new(),
+        home: None,
+    });
+    seen.tree.a_folder_was_listed(path.clone(), CompleteListing::of(entries.clone(), at, read_elevated));
+    seen.free.insert(path, free);
+}
+
+/// The login's home folder, kept with the lists read beside it.
+fn the_home_is_kept(server: &str, home: Option<&[u8]>) {
+    let Some(home) = home else { return };
+    if let Ok(mut held) = the_folders_last_seen().lock() {
+        if let Some(seen) = held.get_mut(server) {
+            seen.home = Some(home.to_vec());
+        }
+    }
+}
+
+fn the_home_last_seen(server: &str) -> Option<Vec<u8>> {
+    the_folders_last_seen().lock().ok()?.get(server)?.home.clone()
+}
+
+/// **Whether Smoozy is reconnecting to this server by itself** — a period
+/// stands, and the user's own Disconnect is not closing it.
+fn smoozy_is_reconnecting(periods: Option<&ThePeriodsThisRun>, server: &str) -> bool {
+    periods.is_some_and(|periods| {
+        periods.the_sessions_of(server).is_some() && periods.the_users_disconnect_is_closing(server) != Some(false)
+    })
+}
+
+/// **`File Browser` L15: the folder as it was last read**, while no connection
+/// is lending — its rows, the moment they were read, the free space seen then,
+/// and every act that needs the server unavailable. Nothing where this folder
+/// was not read under this connection.
+///
+/// **Composed as offline whatever `Servers` observes**: between *connected* and
+/// the hand-over nothing is lent yet, so no act could be carried out.
+pub fn the_tab_as_last_seen(
+    server: &str,
+    folder: Option<&[u8]>,
+    chosen: Option<&[u8]>,
+    smoozy_is_reconnecting: bool,
+    hidden_files_are_shown: bool,
+) -> Option<TheBrowser> {
+    let folder = folder?;
+    let path = the_name_it_is_kept_under(folder)?;
+    let (listing, free, folders) = {
+        let held = the_folders_last_seen().lock().ok()?;
+        let seen = held.get(server)?;
+        (
+            seen.tree.folder(&path)?.listing.clone(),
+            seen.free.get(&path).copied().flatten(),
+            seen.tree.the_folders_held().map(str::to_string).collect::<std::collections::HashSet<String>>(),
+        )
+    };
+    let still_opens = |path: &[u8]| the_name_it_is_kept_under(path).is_some_and(|path| folders.contains(&path));
+    let order = the_order_held();
+    let mut rows = the_rows_of(server, folder, listing.entries, None, order);
+    // **A tag not yet read waits for the connection**: nothing asks for it now.
+    for row in rows.iter_mut() {
+        row.the_tag_follows = false;
+    }
+    let mut still_open: Vec<Vec<u8>> =
+        rows.iter().filter(|row| row.opens && still_opens(&row.path.bytes)).map(|row| row.path.bytes.clone()).collect();
+    let listing = TheListing::Rows {
+        rows,
+        taken_at: Some(seconds_since_the_epoch(listing.taken_at)),
+        read_elevated: listing.read_elevated,
+    };
+    let bar = the_stale_bar(&listing, smoozy_is_reconnecting);
+    let mut browser =
+        the_tab(server, folder, chosen, listing, Some(ObservedValue::Reconnecting), None, hidden_files_are_shown);
+    browser.headers = the_headers(order);
+    browser.stale = Some(bar);
+    if let Some(bytes) = free {
+        browser.bottom.free_space = Some(Words::after(the_size_of(bytes), words::FREE_WHEN_LAST_CHECKED));
+    }
+    still_open.extend(browser.path.iter().map(|part| part.folder.bytes.clone()).filter(|path| still_opens(path)));
+    // **The folder above opens only where it was read too**, so the key that
+    // goes up does not trade a list for a sentence.
+    browser.the_folder_above = browser.the_folder_above.filter(|above| still_opens(&above.bytes));
+    browser.still_open = Some(still_open);
+    Some(browser)
 }
 
 /// The tag this period holds for a key, where it holds one.
@@ -5753,6 +5926,12 @@ pub fn what_the_picture_read_came_to(
 ) -> Result<Vec<u8>, ThePictureIsNotShown> {
     use smoozy_file_browser::picture::{ThePictureRead, WhyItWasNotRead};
     match read {
+        // **What it says it is drawn out to is looked at before the window's own
+        // engine opens it** (`File Browser` L29, 2026-12-23): a small file can
+        // state any width and height.
+        ThePictureRead::TheBytes { bytes, .. } if !crate::the_previews::it_can_be_drawn(&bytes) => {
+            Err(ThePictureIsNotShown::NotShown { said: Words::plain(words::TOO_LARGE_TO_SHOW) })
+        }
         ThePictureRead::TheBytes { bytes, .. } => Ok(bytes),
         ThePictureRead::TooLarge => Err(ThePictureIsNotShown::NotShown {
             said: Words::plain(words::TOO_LARGE_TO_SHOW),
@@ -5880,9 +6059,8 @@ pub fn the_tab_from(
             follows = true;
             a_folder_being_read(&folder)
         }
-        // **`File Browser` L14's last sentence**: no connection is live, so no
-        // entry was made in this run, and none is kept across a drop — see
-        // this file's head for why `File Browser` L15's stale listing is owed.
+        // **`File Browser` L14's last sentence**: this folder was not read
+        // under this connection. One that was is [`the_tab_as_last_seen`]'s.
         WhatThereIs::TheServer(_, _) => TheListing::NothingHasBeenListed {
             lead: Prose::new(words::NOTHING_LISTED_LEAD),
             rest: Prose::new(words::NOTHING_LISTED_REST),
@@ -5942,7 +6120,7 @@ pub fn the_tab(
         path: the_path(folder),
         bar,
         stale: (composing == HowTheBrowserComposes::FromTheCacheAndStale && there_is_a_listing)
-            .then(|| the_stale_bar(&listing)),
+            .then(|| the_stale_bar(&listing, true)),
         toolbar: the_toolbar(chosen_row),
         bottom: the_bottom_bar(folder, rows, there_is_a_listing, composing, hidden_files_are_shown),
         job_disk: None,
@@ -5951,6 +6129,7 @@ pub fn the_tab(
         unavailable: the_unavailable_acts(composing),
         listing,
         a_reading_follows: false,
+        still_open: None,
         calculating: Words::plain(words::CALCULATING),
         viewer: the_viewers_words(),
     }
@@ -6097,23 +6276,26 @@ pub fn the_home_is_marked(browser: &mut TheBrowser, home: Option<&[u8]>) {
     }
 }
 
-fn the_stale_bar(listing: &TheListing) -> TheStaleBar {
+/// **`File Browser` L15's bar** — *Offline — last updated 6 Aug 14:02.
+/// Reconnecting.* **The second sentence only where Smoozy is reconnecting**: a
+/// period that ended with the server's key not usable has no repair to wait
+/// for (`File Browser` L16).
+fn the_stale_bar(listing: &TheListing, smoozy_is_reconnecting: bool) -> TheStaleBar {
     let at = match listing {
         TheListing::Rows { taken_at, .. } => *taken_at,
         _ => None,
     };
     TheStaleBar {
         said: match at {
-            // **The moment is the machine's own clock** (`File Browser` L4,
-            // `State, identity and recovery` D5), rendered by
+            // **The moment is this computer's own clock** — when Smoozy looked
+            // (`smoozy_file_browser::listing::CompleteListing`) — rendered by
             // the page from the epoch value. It travels as a value.
             // The moment ends its sentence with a full stop, as the drawing
             // has it (the UI at every size, C-9).
-            Some(seconds) => Words::plain(words::NOT_LIVE_LEAD)
-                .and_a_moment(seconds)
-                .then(".")
-                .joined()
-                .then(words::NOT_LIVE_REST),
+            Some(seconds) => {
+                let said = Words::plain(words::NOT_LIVE_LEAD).and_a_moment(seconds).then(".").joined();
+                if smoozy_is_reconnecting { said.then(words::NOT_LIVE_REST) } else { said }
+            }
             None => Words::plain(words::NOT_LIVE_REST),
         },
     }
@@ -6891,12 +7073,17 @@ pub async fn an_act_is_retried_with_admin_access<R: Runtime>(
     if let Some(entries) = rows {
         let folder = retry.paths[0].clone();
         let listed = entries.iter().map(ListedEntry::from_a_protocol_entry).collect();
+        let found = WhatTheReadingFound::TheFolder { entries: listed, free: None };
+        // **Kept as any list is, marked as read elevated** (`File Browser` P8).
+        if let Some(periods) = app.try_state::<Arc<ThePeriodsThisRun>>() {
+            the_folder_read_is_kept(&server, &folder, &found, true, SystemTime::now(), &point, || periods.the_sessions_of(&server));
+        }
         let mut browser = the_tab_after_the_reading(
             the_order_held(),
             &server,
             &folder,
             None,
-            WhatTheReadingFound::TheFolder { entries: listed, free: None },
+            found,
             None,
             shown,
         );
@@ -10350,7 +10537,7 @@ mod tests {
             taken_at: Some(1_754_483_000),
             read_elevated: false,
         };
-        let bar = the_stale_bar(&listing);
+        let bar = the_stale_bar(&listing, true);
         let moments: Vec<&APieceOfIt> = bar.said.pieces.iter().filter(|one| one.moment).collect();
         assert_eq!(moments.len(), 1, "the one value in the bar is the moment");
         assert_eq!(moments[0].value.as_ref().expect("a value").as_str(), "1754483000");
@@ -17890,6 +18077,150 @@ console.log("pressed: " + (globalThis.shown || 0));
         });
         assert_eq!(got, wanted);
     }
+
+    /// **A drop leaves the list last read on screen** — `File Browser` Row 198,
+    /// `File Browser` L14 to `File Browser` L17, *Files, downloads and transfers*, row 1 (2026-12-23). Until
+    /// then the list went at the drop and read *Not listed yet.* **The page is
+    /// run over the application's own answers.**
+    #[test]
+    fn a_drop_leaves_the_list_last_read_marked_offline_with_nothing_offered() {
+        let server = "row-1-of-files";
+        let point = ThisServersSessions::for_one_server();
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_754_483_040);
+        let whole = |names: &[(&str, Kind)]| WhatTheReadingFound::TheFolder {
+            entries: names.iter().map(|(name, kind)| an_entry(name, *kind, 10)).collect(),
+            free: Some(61 << 30),
+        };
+        let kitchen: &[u8] = b"/home/artist/kitchen";
+        let read = whole(&[("textures", Kind::Folder), ("renders", Kind::Folder), ("a.blend", Kind::File)]);
+        let keep = |folder: &[u8], found: &WhatTheReadingFound, on: &ThisServersSessions, now: Option<ThisServersSessions>| {
+            the_folder_read_is_kept(server, folder, found, false, at, on, move || now)
+        };
+        let seen = |folder: &[u8], reconnecting: bool| the_tab_as_last_seen(server, Some(folder), None, reconnecting, false);
+        assert!(seen(kitchen, true).is_none(), "nothing was read yet");
+        // **A reading that comes back after its period ended is not kept.**
+        keep(kitchen, &read, &point, None);
+        assert!(seen(kitchen, true).is_none());
+        keep(kitchen, &read, &point, Some(point.clone()));
+        keep(b"/home/artist/kitchen/textures", &whole(&[("wood.png", Kind::File)]), &point, Some(point.clone()));
+        // **A reading that failed never replaces the last whole one** (`File Browser` L3).
+        keep(kitchen, &WhatTheReadingFound::NothingWasLent, &point, Some(point.clone()));
+
+        let offline = seen(kitchen, true).expect("the list stays");
+        let TheListing::Rows { rows, taken_at, .. } = &offline.listing else { panic!("the rows stay") };
+        assert_eq!(rows.iter().map(|row| row.name.shown.as_str()).collect::<Vec<_>>(), ["renders", "textures", "a.blend"]);
+        assert_eq!(*taken_at, Some(1_754_483_040));
+        assert_eq!(in_plain(&offline.stale.as_ref().expect("the bar").said), "Offline — last updated 1754483040 . Reconnecting.");
+        assert_eq!(in_plain(offline.bottom.free_space.as_ref().expect("the figure")), "61 GB free when last checked");
+        assert_eq!(offline.unavailable.len(), AnActThatNeedsTheMachine::ALL.len() + 1, "every act");
+        assert_eq!(offline.still_open, Some(vec![b"/home/artist/kitchen/textures".to_vec(), kitchen.to_vec()]));
+        assert_eq!(offline.the_folder_above, None, "the folder above was not read");
+        let inside = seen(b"/home/artist/kitchen/textures", true).expect("read before");
+        assert_eq!(inside.the_folder_above.as_ref().map(|above| above.bytes.as_slice()), Some(kitchen));
+        assert!(seen(b"/home/artist/kitchen/renders", true).is_none(), "never read");
+        // **No repair to wait for, and none said** (`File Browser` L16).
+        assert_eq!(in_plain(&seen(kitchen, false).unwrap().stale.unwrap().said), "Offline — last updated 1754483040 .");
+
+        the_home_is_kept(server, Some(b"/home/artist"));
+        assert_eq!(the_home_last_seen(server).as_deref(), Some(&b"/home/artist"[..]));
+
+        let live = the_tab_after_the_reading(TheOrder::default(), server, kitchen, None, read.clone(), Some(ObservedValue::Connected), false);
+        let mut reading = the_tab(server, kitchen, None, a_folder_being_read(kitchen), Some(ObservedValue::Connected), None, false);
+        reading.a_reading_follows = true;
+        let answers = serde_json::json!({ "reading": reading, "live": live, "offline": offline, "inside": inside });
+
+        // **The next period's first folder starts a fresh tree** (`File Browser` L17).
+        let next = ThisServersSessions::for_one_server();
+        assert!(seen(kitchen, true).is_some(), "it stands until it is read again");
+        keep(b"/home/artist", &whole(&[("kitchen", Kind::Folder)]), &next, Some(next.clone()));
+        assert!(seen(kitchen, true).is_none());
+        assert!(seen(b"/home/artist/", true).is_some(), "a slash after it names the same folder");
+        the_folders_last_seen_go(server);
+        assert!(seen(b"/home/artist", true).is_none());
+        assert_eq!(the_home_last_seen(server), None);
+
+        let Some(got) = the_files_page_runs("last-seen", &answers, THE_LAST_SEEN_HARNESS) else { return };
+        assert_eq!(got["live"], serde_json::json!({ "rows": 3, "offline": false, "disabled": 0, "held": [] }));
+        assert_eq!(got["offline"]["rows"], 3);
+        assert_eq!(got["offline"]["offline"], true);
+        assert_eq!(got["offline"]["held"], serde_json::json!(["textures"]));
+        assert_eq!(got["everyControl"], true, "every control of the toolbar is off");
+        assert_eq!(got["counted"], true, "a size already counted stays");
+        assert_eq!(got["asked"], serde_json::json!([]), "no key or press reached the server");
+        assert_eq!(got["opened"], serde_json::json!(["the_files_tab /home/artist/kitchen/textures"]));
+        assert_eq!(got["back"], serde_json::json!({ "rows": 3, "offline": false, "disabled": 0, "held": [] }));
+    }
+
+    /// **The scenario for [`a_drop_leaves_the_list_last_read_marked_offline_with_nothing_offered`]**.
+    const THE_LAST_SEEN_HARNESS: &str = r#"const answers = JSON.parse(readFileSync("answers.json", "utf8"));
+let asked = [];
+let tab = answers.reading;
+let rows = answers.live;
+const named = (args) => (args && args.folder ? " " + String.fromCharCode(...args.folder) : "");
+const quiet = ["the_saved_with_version_is_read", "the_transfers_on_this_server", "the_transfer_bars", "the_words_for_how_many_are_chosen"];
+globalThis.window = {
+  innerWidth: 1000, innerHeight: 800,
+  __TAURI__: {
+    core: {
+      invoke(command, args) {
+        if (quiet.includes(command)) return Promise.resolve(null);
+        asked.push(command + named(args));
+        if (command === "the_files_tab") return Promise.resolve(tab);
+        if (command === "the_folder_is_read") return Promise.resolve(rows);
+        return new Promise(() => {});
+      },
+    },
+  },
+};
+await import("./files.js");
+const host = anElement("div");
+host.className = "files";
+body.appendChild(host);
+globalThis.theTab.itIsDrawn(host);
+const settled = async () => { for (let at = 0; at < 6; at += 1) await new Promise((done) => setTimeout(done, 0)); };
+const nameOf = (row) => (row.querySelector(".fname-text") || {}).textContent;
+const theRows = () => host.querySelector("div.flist").children.filter((one) => one.classList.contains("frow") && nameOf(one));
+const controls = () => host.querySelector("div.ftools").querySelectorAll("button");
+const state = () => ({
+  rows: theRows().length,
+  offline: host.classList.contains("offline"),
+  disabled: controls().filter((one) => one.disabled).length,
+  held: theRows().filter((one) => one.classList.contains("held")).map(nameOf),
+});
+const key = async (which, more = {}) => {
+  for (const handler of keys) handler({ key: which, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more, preventDefault() {}, defaultPrevented: false, target: body });
+  await settled();
+};
+globalThis.theTab.itIsShowing("row");
+await settled();
+const out = { live: state() };
+answers.live.listing.rows[1].counted = { size: "3 GB", words: null };
+theRows()[2].press("click");
+await settled();
+tab = answers.offline;
+globalThis.theTab.itIsShowing("row");
+await settled();
+out.offline = state();
+out.everyControl = controls().length > 0 && controls().every((one) => one.disabled);
+out.counted = Boolean(answers.offline.listing.rows[1].counted);
+asked = [];
+for (const which of ["Enter", "Delete", "F2", "Backspace", "F5"]) await key(which);
+theRows()[2].press("dblclick");
+await settled();
+theRows()[0].press("dblclick");
+await settled();
+out.asked = asked.slice();
+asked = [];
+tab = answers.inside;
+theRows()[1].press("dblclick");
+await settled();
+out.opened = asked.slice();
+tab = answers.reading;
+globalThis.theTab.itIsShowing("row");
+await settled();
+out.back = state();
+console.log(JSON.stringify(out));
+"#;
 
     /// **The scenario for [`want_1_go_to_projects_shows_outside_keeps_its_room_and_greys_while_down`]**.
     const THE_GO_TO_PROJECTS_HARNESS: &str = r#"const answers = JSON.parse(readFileSync("answers.json", "utf8"));

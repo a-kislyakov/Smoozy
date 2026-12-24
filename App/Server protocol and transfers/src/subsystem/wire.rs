@@ -176,8 +176,9 @@ pub struct Attributes {
     /// **The file's owner and group, as the numbers the server sends**, where
     /// it sends them — kept on a reading only, and never sent: [`Composed::attributes`]
     /// writes neither, so no write, open or attribute change carries them.
-    /// The one reader is `File Browser` N1b, judging without writing whether
-    /// the login can write to `projects`. *Added 2026-11-29, want 1 of the
+    /// Two readers: `File Browser` N1b, judging without writing whether the
+    /// login can write to `projects`, and, from 2026-12-22, `Server Setup` B10,
+    /// judging whether another account could have put a Blender there. *Added 2026-11-29, want 1 of the
     /// product review (`Preparation/Architecture/Server protocol and
     /// transfers.md`, § Owner and group kept on a reading).*
     pub owner: Option<u32>,

@@ -103,7 +103,7 @@ This is the whole-app rule *do what can be done, and say what can't* — one of 
 
 ## What is put in place when a render starts
 
-Six things belong to the moment a render is set going, rather than to the moment it was submitted. *(Four until 2026-10-02, when the stepping of a simulation never baked was added; five until 2026-10-08, when the file's own scripts were.)*
+Seven things belong to the moment a render is set going, rather than to the moment it was submitted. The seventh is the camera the user chose, set out above. *(Six until 2026-12-23, when the camera, added 2026-12-01, was counted; four until 2026-10-02, when the stepping of a simulation never baked was added; five until 2026-10-08, when the file's own scripts were.)*
 
 ### The redirect
 
@@ -120,6 +120,8 @@ The job's **folder** is a separate thing and is settled earlier: [Queue & Histor
 ### The machine's GPUs
 
 **When a job is set to use the cards, Smoozy makes every card on the machine available to it.** A job set to use the processor does not use them. The promise that a rendering job gets all of a machine's GPUs is [Queue & History](Queue%20&%20History.md)'s; this module is what carries it. What it takes to keep is Architecture's, exactly as with the redirect above, and it is stated here because this is the module whose promise breaks without it.
+
+*Where this section says* all four versions*, it names the four the research ran: 4.5, 5.0, 5.1 and 5.2. Smoozy renders with six, 4.5 to 5.4. (Added 2026-12-23.)*
 
 **A machine's cards are not necessarily used just because a file asks for them.** Three settings have to line up: one card technology chosen for the whole of Blender, each card's own switch, and the scene's own choice between the processor and the cards. The scene's choice starts at the processor, and a rented Linux machine starts with no technology chosen at all. Label: **observed** (the same in all four versions) — see [Sources](Sources/Rendering.sources.md).
 
@@ -145,7 +147,9 @@ This was worth stating plainly because of what it costs when it fails: a machine
 
 **And Smoozy names a technology only for a Cycles job.** A file set to GPU under Cycles and then switched to EEVEE names none, and never fails for a library Cycles alone would use. Label: **the decision is Smoozy's**, the build runner's ruling of 2026-11-02.
 
-**Four kinds of machine are still untested**, and each is a machine Smoozy cannot yet say what it does with: cards joined by NVLink, cards of two different makes together, cards of unequal speed, and — for EEVEE — which one card is picked when there are several. See [The machine](../Blender%20Research/Comparison/The%20machine.md). A card that fails part-way through a render is untested too. None of them unsettles the instruction above; they are cases beside it.
+**A job set to use the cards fails on a machine with cards of two makes**, before it renders, and says so: *GPUs from more than one vendor (NVIDIA, AMD).* A render is given one card technology, and Smoozy does not choose between two. *(Added 2026-12-23: the app has always done this, and this document said nobody knew. No auditor has seen it. — Claude Opus 5.6.)*
+
+**Three kinds of machine are still untested**, and each is a machine Smoozy cannot yet say what it does with: cards joined by NVLink, cards of unequal speed, and — for EEVEE — which one card is picked when there are several. See [The machine](../Blender%20Research/Comparison/The%20machine.md). A card that fails part-way through a render is untested too. None of them unsettles the instruction above; they are cases beside it.
 
 **Where the file asks for the processor, nothing here overrides it.** That choice is the file's and the user's, carried on the settings page — see the [Render Settings spec](Render%20Settings.md). Smoozy makes the cards available; it does not decide what the render uses.
 
@@ -178,11 +182,11 @@ Beside the choice, before submitting, Smoozy states the frames it will play and 
 
 **Every render lets the file's own scripts run — its Python drivers and the scripts stored in it.** Label: **Creator-stated** (2026-10-08). The Creator: *"yes, Smoozy should definitely make every Blender on it enable this."* Left alone, Blender does not run them: it starts with them switched off in every version and skips them with a printed line, so a file built to use them renders without them. Label: **documented** and **observed** — the research behind the [Rendering architecture](../Architecture/Rendering.md) L9 (*The machine 7*). So every render Smoozy starts switches them on, and nothing turns that off. **Smoozy's readings of the file do the same** — *Read the file* and the dependency check's reading — so what Smoozy reads from a file is what it renders. Label: **Creator-stated** (2026-10-08). The Creator: *"Yes to running scripts when reading."* **Render Settings says so for a file that has them**, once, after it is read: such a script can do on the server whatever Smoozy's own login can. *Added 2026-11-14, the runner's ruling under the Creator's standing word, the leftovers of the Rough what-if answers, 222 and 227. No auditor has seen it.*
 
-**This is about the render.** Whether *Read the file* and the dependency check run the file's scripts too is not settled; it is parked in [Open Threads](../Groundwork/Open%20Threads.md).
+**This is about the render and Smoozy's readings alike.** *(Corrected 2026-12-23: this said the readings were not settled. The Creator settled them on 2026-10-08, above. No auditor has seen it.)*
 
 ### All six have to survive Smoozy not being there
 
-A machine re-runs an interrupted job by itself, with nobody connected and Smoozy possibly closed — [Queue & History](Queue%20&%20History.md) settles that. So none of the six above can be something Smoozy applies by hand each time a render begins. Whatever the machine was given at submission has to carry them. Otherwise a re-run writes to the wrong places, may not use the cards, may not find the file's dependencies, may not write what it wrote the first time, may render a simulation never baked standing still, and may run without the file's own scripts. What that takes is Architecture's; that it is required is stated here, because this is the module whose promises break without it.
+A machine re-runs an interrupted job by itself, with nobody connected and Smoozy possibly closed — [Queue & History](Queue%20&%20History.md) settles that. So none of the seven above can be something Smoozy applies by hand each time a render begins. Whatever the machine was given at submission has to carry them. Otherwise a re-run writes to the wrong places, may not use the cards, may not find the file's dependencies, may not write what it wrote the first time, may render a simulation never baked standing still, may run without the file's own scripts, and may render another camera. What that takes is Architecture's; that it is required is stated here, because this is the module whose promises break without it.
 
 ## Ending a render that is running
 
@@ -206,7 +210,7 @@ A machine re-runs an interrupted job by itself, with nobody connected and Smoozy
 
 **So Smoozy ends a render with the interrupt, and never with the kill.** Label: **the decision is Smoozy's**, taken on the strength of that finding. It matters beyond tidiness: a short file sitting at exactly the name the finished frame would carry is *present*, and presence is what the re-run's *already there* test reads (see [What a job writes](What%20a%20job%20writes.md)), so an abruptly killed job could leave a frame that is never rendered. The same choice decides what is left of a job whose output is one video file — an interrupt leaves the frames that were finished, and the other two leave a file with nothing in it at all.
 
-**Where the interrupt does not take, Smoozy says the render could not be stopped rather than escalating quietly.** Reaching for the kill would trade a stop the user asked for against a frame they may lose without being told, and the whole-app rule on failures already covers saying so plainly (see [Whole app](Whole%20app.md)). Label: **the decision is Smoozy's**.
+**Where the interrupt does not take, Smoozy says the stop was sent and the render has not ended, rather than escalating quietly.** *(Corrected 2026-12-23: this said* the render could not be stopped*, which Smoozy cannot know. No auditor has seen it.)* Reaching for the kill would trade a stop the user asked for against a frame they may lose without being told, and the whole-app rule on failures already covers saying so plainly (see [Whole app](Whole%20app.md)). Label: **the decision is Smoozy's**.
 
 **And then the user can end it with the kill, by choosing *Force stop*.** Creator-stated, 2026-11-14 (the Bad what-if answers, batch 3, question 287): *"add a Force stop that ends the render at once and says the frame being written is lost."* It is offered only once a stop has been sent and Smoozy has stopped waiting for it, and it asks first, saying what it costs: the frame being rendered is lost, and for a job whose output is a video file, the video. The rule above still holds for every stop Smoozy sends of its own accord — the kill is never reached for quietly, only by the user's own act. What the kill leaves is what the paragraphs above say it leaves: a short file at that frame's name, which the re-run's *already there* test counts, so the user is told the frame is lost rather than left to find it. Carrying on from where the job stopped starts at the last frame on the machine and renders it again, as it always does, so that frame is not kept. *(Added 2026-11-14, the Rough what-if answers, share 3. No auditor has seen it.)*
 
@@ -296,7 +300,7 @@ So the tap and the page are not the same act, and this module no longer claims t
 
 ## Carrying on from where a job stopped
 
-**A second action sits beside submitting again, on any history entry whose job ended short.** Stopped, failed or given up, the frames the job did write are on the machine and the rest of the range was never rendered. *Resume* opens the settings page filled in with that job's setup, exactly as submitting again does, with **one difference: the range starts at the frame after the last one Smoozy can vouch for as finished.** *Words changed 2026-10-28 (was *Carry on from where this stopped*): Creator-stated, the final words sweep. No auditor has seen it.* [Queue & History](Queue%20&%20History.md) keeps that figure on the entry and owns it. Label: **Creator-stated** (2026-08-12).
+**A second action sits beside submitting again, on any history entry whose job ended short.** Stopped, failed or given up, the frames the job did write are on the machine and the rest of the range was never rendered. *Resume* opens the settings page filled in with that job's setup, exactly as submitting again does, with **one difference: the range starts at the last frame Smoozy can vouch for, and renders it again.** *(Corrected 2026-12-23: this said the frame after it. That frame is the one that cannot be confirmed finished, as Design has had it since 2026-09-02. No auditor has seen it.)* *Words changed 2026-10-28 (was *Carry on from where this stopped*): Creator-stated, the final words sweep. No auditor has seen it.* [Queue & History](Queue%20&%20History.md) keeps that figure on the entry and owns it. Label: **Creator-stated** (2026-08-12).
 
 **It is a different action from submitting again, and that is what keeps the promise above intact.** Submitting again fills the page in with what the job actually ran with, and changing the range under it would break the one thing that feature promises. This does not touch it: it is asked for by name, it says plainly that it has moved the range, and submitting again is still there beside it doing exactly what it always did. The user who wants the whole range renders the whole range.
 
@@ -312,7 +316,9 @@ So the tap and the page are not the same act, and this module no longer claims t
 
 **It is not offered where there is nothing to start after.** A job that finished no frame at all, and an entry with no ending Smoozy ever learned, both leave nothing to carry on from — the first because carrying on would be the whole range, which is submitting again, and the second because Smoozy cannot say what was reached. In both, Smoozy says so rather than leaving a control that does nothing.
 
-**Everything else is the section above, unchanged.** It needs a connected machine and not the original one; where the `.blend` has to be found, the file browser opens on the machine and the user points at it; the Blender the old job used travels with the setup and which one renders is **Render Settings**'; and the setup waits on the page while the user goes and puts the file where it needs to be.
+**It goes with the server.** Once its server is removed from Smoozy, a job cannot be resumed; *Submit again*, with the frames typed by hand, does the same work. Resuming on another server is parked in [Open Threads](../Groundwork/Open%20Threads.md). *(Changed 2026-12-23: this said it needs a connected machine and not the original one. The build runner's ruling. No auditor has seen it.)*
+
+**Everything else is the section above, unchanged.** It needs its server connected; where the `.blend` has to be found, the file browser opens on the machine and the user points at it; the Blender the old job used travels with the setup and which one renders is **Render Settings**'; and the setup waits on the page while the user goes and puts the file where it needs to be.
 
 **What the page does with that setup** is the [Render Settings spec](Render%20Settings.md)'s, and it states it: the settings mean what they always mean, and the job's overrides simply sit where entered ones would.
 

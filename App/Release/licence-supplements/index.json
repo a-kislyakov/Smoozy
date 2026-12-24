@@ -581,25 +581,25 @@
       }
     ]
   },
-  "pageant-0.2.2": {
-    "revision": "a3766cca2223f851df786e88f823ea08dabfbdea",
+  "pageant-0.2.5": {
+    "revision": "183a22e8f8f490fa09b6eb7bd044ef99d8c4414f",
     "files": [
       {
-        "file": "a3766cca2223f851df786e88f823ea08dabfbdea/LICENSE.txt",
-        "url": "https://raw.githubusercontent.com/warp-tech/russh/a3766cca2223f851df786e88f823ea08dabfbdea/LICENSE.txt",
+        "file": "183a22e8f8f490fa09b6eb7bd044ef99d8c4414f/LICENSE.txt",
+        "url": "https://raw.githubusercontent.com/warp-tech/russh/183a22e8f8f490fa09b6eb7bd044ef99d8c4414f/LICENSE.txt",
         "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-        "read": "2026-10-27"
+        "read": "2026-12-22"
       }
     ]
   },
-  "russh-0.63.1": {
-    "revision": "d3ae702a43a163946f258297e398dc216339d5ce",
+  "russh-0.65.4": {
+    "revision": "4977b1afba8802137ac93f3e2c8bf916c35f437c",
     "files": [
       {
-        "file": "d3ae702a43a163946f258297e398dc216339d5ce/LICENSE.txt",
-        "url": "https://raw.githubusercontent.com/warp-tech/russh/d3ae702a43a163946f258297e398dc216339d5ce/LICENSE.txt",
+        "file": "4977b1afba8802137ac93f3e2c8bf916c35f437c/LICENSE.txt",
+        "url": "https://raw.githubusercontent.com/warp-tech/russh/4977b1afba8802137ac93f3e2c8bf916c35f437c/LICENSE.txt",
         "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-        "read": "2026-10-27"
+        "read": "2026-12-22"
       }
     ]
   },

@@ -88,6 +88,9 @@ impl TheStatement {
     }
 }
 
+/// **Withdrawn 2026-12-22 with W41a, W41b and W42: nothing shows it.** What
+/// follows is what they said.
+///
 /// **W41: how long the machine has been running is a health reading of
 /// `Rented-server runtime`'s, carried here and composed nowhere else.**
 ///

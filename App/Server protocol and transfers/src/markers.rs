@@ -44,7 +44,10 @@ mod tests {
     /// `asking_the_supervisor.rs`.
     /// **36 from 2026-11-09**, when the twenty-eighth notes' piece 1 added
     /// `release/two_routes.rs`, B10b's helper.
-    const THE_FILE_COUNT: usize = 36;
+    ///
+    /// **37 from 2026-12-22**, when `tests/a_download_survives_a_rekey.rs` was
+    /// added with the outside code's update.
+    const THE_FILE_COUNT: usize = 37;
 
     /// Whether a word has a clause marker's shape.
     ///

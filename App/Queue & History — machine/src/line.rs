@@ -551,6 +551,10 @@ pub struct TheRunningOne {
 /// leaving it behind would leave a job on a machine the user asked to have
 /// emptied, which is the one thing L14 says never happens. A record left
 /// *rendering* by an interruption is exactly that shape.
+///
+/// **And the running job is never covered, whatever its record says** (L14 as
+/// added 2026-12-22): one whose write of *rendering* was refused still says
+/// *waiting*, and its record and material were removed under the render.
 pub fn what_the_clear_covers<'a>(
     records: &'a [JobRecord],
     running: Option<&TheRunningOne>,
@@ -558,6 +562,7 @@ pub fn what_the_clear_covers<'a>(
 ) -> Vec<&'a JobRecord> {
     records
         .iter()
+        .filter(|record| !running.is_some_and(|running| running.job == record.job))
         .filter(|record| match &record.state {
             QueueState::Waiting | QueueState::Held { .. } => true,
             // **The exemption is by identity, not by state.** *Not covered*

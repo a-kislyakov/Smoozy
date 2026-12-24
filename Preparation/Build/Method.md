@@ -16,7 +16,7 @@ Then read the [Plan](Plan.md), and start where the board says.
 
 **Before you write any code at all, read three things once.** They are short, they are written for you, and every one of them exists because somebody would otherwise discover its contents the hard way.
 
-- `Preparation/Architecture/About this folder.md` — the front door to the plans. It says which of the forty-five files are plans and which are frozen evidence, and it has a table that turns *I have been told to build X* into *start at Y*. An evidence document is what somebody watched a real machine do. It is never a plan and must never be built from.
+- `Preparation/Architecture/About this folder.md` — the front door to the plans. It says which of the files are plans and which are frozen evidence, and it has a table that turns *I have been told to build X* into *start at Y*. An evidence document is what somebody watched a real machine do. It is never a plan and must never be built from.
 - `Preparation/Architecture/What Build inherits.md` — everything Architecture left open on purpose, with what breaks if it turns out badly.
 - `Audits/Blender Research/Cross-sweep/Mechanism sweep/Downstream after the repairs — Claude Opus 5.md` — **the one file under `Audits/` a builder may read.** The Blender comparisons were repaired after the check that had ruled every sentence resting on them sound, so about forty sentences in the plans no longer say what the research says. That file is the list. Nothing under `Preparation/` holds it. Read that one file and no other under `Audits/`, however useful its name looks.
 

@@ -262,6 +262,8 @@ Rule 1's plain-English rule is suspended here, per the Architecture stage's exce
 
 **M9. Attempt records are what makes Row 134 answerable at all** — the list has to survive an interruption, a reboot and Smoozy being closed, and it is durable on the machine before the render begins. **And they are what keeps Row 137's two arrangements separable**: where the file changed and the map moved, both maps are on the machine, each named by the attempt that used it.
 
+**What an earlier operation of the job left is set aside before a new one numbers its own. Added 2026-12-22, outside any round, out of the second read of the oldest code; no auditor has seen it.** A job let go by a *yes* starts a new operation whose attempts count from 1 again (`Rendering` S16). Its worker first moves every attempt record, recorded reading and list of placed copies that stands at its own number or past it into a folder `earlier-1`, `earlier-2` and so on, in the same job record directory. Nothing is rewritten and nothing is removed (M8, R13). C18's reckoning reads the records set aside before its own, so frames an earlier operation finished are still counted. Until that date the new attempt's reading was refused because the held one's stood at its number, and the job was counted against the old reading; and a job whose earlier attempt had rendered could not be started at all.
+
 ---
 
 ## 4. One reading of the file, and everything reads it
@@ -933,6 +935,8 @@ point_cache.name           = <this cache's own file stem>
 - **The writes-nothing and colliding-pair conditions hold the job only where the map was computed on the machine**, because where the file was read before submitting the user was already shown those two and answered by submitting. The spec's own wording is *"Where that read finds…"*, and *that read* is the one at job start.
 
 **H6. The user is not asked the same question twice**, which is the whole reason H5 is written as two triggers rather than one.
+
+**The same holds after an answer: a *yes* stands for the file it was given about and for the conditions it named. Added 2026-12-22, outside any round, out of the second read of the oldest code; no auditor has seen it.** `Rendering` S16 owns the rule and says when the server asks again.
 
 **H7. What the answer does is release or stop, and neither writes anything this document owns beyond the attempt record.** `Rendering` and `Rented-server runtime` own the release; `Queue & History` owns the entry.
 

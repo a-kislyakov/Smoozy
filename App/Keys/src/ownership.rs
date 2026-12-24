@@ -87,7 +87,6 @@ mod tests {
                 read_from: ReadFrom::PrivateFile,
             }),
             None,
-            false,
         )
         .expect("a row")
     }

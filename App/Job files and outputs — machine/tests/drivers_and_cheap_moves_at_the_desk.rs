@@ -9,11 +9,11 @@
 //! ```
 //!
 //! **What it proves**: every `.blend` under the folders named in
-//! `SMOOZY_DESK_DRIVER_FILES` (separated by `:`; by default the Creator's
-//! `~/Smoozy driver test files`) and the cases this file makes itself is read
-//! twice in each of the five Blenders, 4.5 to 5.3 — by today's walk, which is
-//! the reading script's body as it stood at [`TODAYS_COMMIT`], and by the
-//! reading as built — in both modes: *Read the file* (the pre-load reading)
+//! `SMOOZY_DESK_DRIVER_FILES` (separated by `:`; by default the
+//! project's `Local archive/Smoozy driver test files`) and the cases this file makes itself is read
+//! twice in each of the five Blenders, 4.5 to 5.3 — by the whole walk, which
+//! is the reading as built with its shortcuts turned off (every scene moved at
+//! every frame, all its objects in place), and by the reading as built — in both modes: *Read the file* (the pre-load reading)
 //! and a render's start (the file's own scene named, its first, middle and
 //! last frame). **The two printed readings must be byte-identical.** Each run
 //! is timed whole, from start to Blender quitting, and its moves are counted.
@@ -34,9 +34,6 @@ use std::time::{Duration, Instant};
 use smoozy_job_files_machine::reading::{ArtistsText, RecordedLocation, TheInvocation, TheVersionInHand};
 use smoozy_job_files_machine::reading_script::{the_pre_load_reading_script, the_reading_script};
 
-/// The commit whose reading-script body is *today's walk*.
-const TODAYS_COMMIT: &str = "38e3da887";
-
 /// **No run of Blender here is waited on past this.** A heavy production
 /// file walked at every frame can take minutes.
 const ONE_RUN_AT_MOST: Duration = Duration::from_secs(1800);
@@ -47,7 +44,7 @@ fn the_five() -> Vec<(u16, u16, PathBuf)> {
         (5, 0, "SMOOZY_DESK_BLENDER_50", "/Applications/Blender 5.0.1.app/Contents/MacOS/Blender"),
         (5, 1, "SMOOZY_DESK_BLENDER_51", "/Applications/Blender 5.1.2.app/Contents/MacOS/Blender"),
         (5, 2, "SMOOZY_DESK_BLENDER_52", "/Applications/Blender 5.2.4.app/Contents/MacOS/Blender"),
-        (5, 3, "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.app/Contents/MacOS/Blender"),
+        (5, 3, "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"),
     ]
     .into_iter()
     .map(|(major, minor, named, usual)| {
@@ -56,33 +53,21 @@ fn the_five() -> Vec<(u16, u16, PathBuf)> {
     .collect()
 }
 
-/// The reading script's body at [`TODAYS_COMMIT`], read out of the history.
-fn todays_body() -> String {
-    let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let shown = Command::new("git")
-        .arg("-C")
-        .arg(crate_folder)
-        .arg("show")
-        .arg(format!("{TODAYS_COMMIT}:./src/reading_script.rs"))
-        .output()
-        .expect("git runs");
-    assert!(shown.status.success(), "{}", String::from_utf8_lossy(&shown.stderr));
-    let text = String::from_utf8(shown.stdout).expect("text");
-    the_body_in(&text).to_string()
-}
-
-fn the_body_in(source: &str) -> &str {
-    let opens = source.find("const THE_BODY: &str = r#\"").expect("the body opens");
-    let starts = opens + "const THE_BODY: &str = r#\"".len();
-    let ends = starts + source[starts..].find("\"#;").expect("the body closes");
-    &source[starts..ends]
-}
-
-/// The composed script with today's body in place of the body as built.
-fn as_today(script: &str, today: &str) -> String {
-    let built = the_body_in(include_str!("../src/reading_script.rs"));
-    assert!(script.ends_with(built), "the composed script ends with the body as built");
-    format!("{}{}", &script[..script.len() - built.len()], today)
+/// **The composed script with its shortcuts turned off**: every scene is moved
+/// at every one of its frames, with all its objects in place.
+fn by_the_whole_walk(script: &str) -> String {
+    let the_walk_begins = "\nEFFECTS_ON_AT_SOME_FRAME = {}\n";
+    assert_eq!(script.matches(the_walk_begins).count(), 1, "the walk begins where the test looks for it");
+    for shortcut in ["the_walk_must_step(scene):", "the_frames_the_scene_stands_at(scene, span):", "smoozy_the_objects_left_out_of_the_moves(scene):"] {
+        assert_eq!(script.matches(&format!("\ndef {shortcut}\n")).count(), 1, "the reading still has {shortcut}");
+    }
+    script.replacen(
+        the_walk_begins,
+        &format!(
+            "\ndef the_walk_must_step(scene):\n    return True\n\n\ndef the_frames_the_scene_stands_at(scene, span):\n    return None\n\n\ndef smoozy_the_objects_left_out_of_the_moves(scene):\n    return []\n\n{the_walk_begins}"
+        ),
+        1,
+    )
 }
 
 /// The script with its one step wrapped, so each move prints the scene's name.
@@ -234,9 +219,8 @@ const THE_CASES_THE_SET_LACKS: &str = include_str!("drivers_and_cheap_moves_case
 
 #[test]
 #[ignore = "run by hand at the desk with the five Blenders"]
-fn every_file_reads_the_same_by_todays_walk_and_the_read_as_built_in_all_five() {
+fn every_file_reads_the_same_by_the_whole_walk_and_the_read_as_built_in_all_five() {
     let work = the_work_folder();
-    let today = todays_body();
     let maker = work.join("scripts").join("make-cases.py");
     std::fs::write(&maker, THE_CASES_THE_SET_LACKS).expect("written");
     let mut files = Vec::new();
@@ -254,9 +238,10 @@ fn every_file_reads_the_same_by_todays_walk_and_the_read_as_built_in_all_five() 
         the_blend_files_under(&into, &mut files);
     }
     let named = std::env::var("SMOOZY_DESK_DRIVER_FILES").unwrap_or_else(|_| {
-        format!("{}/Smoozy driver test files", std::env::var("HOME").expect("a home"))
+        format!("{}/../../Local archive/Smoozy driver test files", env!("CARGO_MANIFEST_DIR"))
     });
     for folder in named.split(':').filter(|one| !one.is_empty()) {
+        assert!(Path::new(folder).is_dir(), "there is no folder of files at {folder}");
         the_blend_files_under(Path::new(folder), &mut files);
     }
     if let Ok(only) = std::env::var("SMOOZY_DESK_ONLY") {
@@ -271,7 +256,7 @@ fn every_file_reads_the_same_by_todays_walk_and_the_read_as_built_in_all_five() 
     let newest = five.last().expect("5.3").clone();
     let mut differing = Vec::new();
     for file in &files {
-        // What the file is, read by today's walk in the newest Blender.
+        // What the file is, read by the whole walk in the newest Blender.
         let invocation = |major: u16, minor: u16, blender: &Path, frames: Vec<i64>| TheInvocation {
             the_blender_build_path: blender.display().to_string(),
             the_blend_path_on_the_machine: RecordedLocation::of(file.to_str().unwrap().as_bytes().to_vec()),
@@ -281,20 +266,20 @@ fn every_file_reads_the_same_by_todays_walk_and_the_read_as_built_in_all_five() 
             the_check_is_marked: false,
         };
         let first = the_pre_load_reading_script(&invocation(newest.0, newest.1, &newest.2, Vec::new())).expect("composed");
-        let (_, document, _, _) = read(&newest.2, &work, file, &as_today(&first, &today), "probe.py");
+        let (_, document, _, _) = read(&newest.2, &work, file, &by_the_whole_walk(&first), "probe.py");
         let Some(document) = document else {
             println!("{}: 5.3 gave no document; read in every Blender all the same", file.display());
             for (major, minor, blender) in &five {
                 let script = the_pre_load_reading_script(&invocation(*major, *minor, blender, Vec::new())).expect("composed");
-                let (today_status, today_document, _, today_took) = read(blender, &work, file, &counting_each_move(&as_today(&script, &today)), "today.py");
+                let (whole_status, whole_document, _, whole_took) = read(blender, &work, file, &counting_each_move(&by_the_whole_walk(&script)), "whole.py");
                 let (new_status, new_document, _, new_took) = read(blender, &work, file, &counting_each_move(&script), "new.py");
-                let same = today_document == new_document;
+                let same = whole_document == new_document;
                 if !same {
                     differing.push(format!("{} {major}.{minor} pre-load", file.display()));
                 }
                 let line = serde_json::json!({"file": file, "blender": format!("{major}.{minor}"), "mode": "pre-load",
-                    "identical": same, "today_status": today_status, "new_status": new_status,
-                    "today_seconds": today_took.as_secs_f64(), "new_seconds": new_took.as_secs_f64(), "no_document": true});
+                    "identical": same, "whole_status": whole_status, "new_status": new_status,
+                    "whole_seconds": whole_took.as_secs_f64(), "new_seconds": new_took.as_secs_f64(), "no_document": true});
                 writeln!(results, "{line}").expect("written");
             }
             continue;
@@ -319,28 +304,28 @@ fn every_file_reads_the_same_by_todays_walk_and_the_read_as_built_in_all_five() 
                 readings.push(("render-start", render_start));
             }
             for (mode, script) in readings {
-                let (today_status, today_document, today_moves, today_took) =
-                    read(blender, &work, file, &counting_each_move(&as_today(&script, &today)), "today.py");
+                let (whole_status, whole_document, whole_moves, whole_took) =
+                    read(blender, &work, file, &counting_each_move(&by_the_whole_walk(&script)), "whole.py");
                 let (new_status, new_document, new_moves, new_took) =
                     read(blender, &work, file, &counting_each_move(&script), "new.py");
-                let same = today_document == new_document && today_status == new_status;
+                let same = whole_document == new_document && whole_status == new_status;
                 if !same {
                     differing.push(format!("{} {major}.{minor} {mode}", file.display()));
                     let stem = format!("differs-{}-{major}{minor}-{mode}", differing.len());
-                    std::fs::write(work.join(format!("{stem}-today.json")), today_document.clone().unwrap_or_default()).expect("kept");
+                    std::fs::write(work.join(format!("{stem}-whole.json")), whole_document.clone().unwrap_or_default()).expect("kept");
                     std::fs::write(work.join(format!("{stem}-new.json")), new_document.clone().unwrap_or_default()).expect("kept");
                 }
                 let line = serde_json::json!({"file": file, "blender": format!("{major}.{minor}"), "mode": mode,
-                    "identical": same, "today_status": today_status, "new_status": new_status,
-                    "today_document": today_document.is_some(), "new_document": new_document.is_some(),
-                    "today_moves": today_moves, "new_moves": new_moves,
-                    "today_seconds": today_took.as_secs_f64(), "new_seconds": new_took.as_secs_f64()});
+                    "identical": same, "whole_status": whole_status, "new_status": new_status,
+                    "whole_document": whole_document.is_some(), "new_document": new_document.is_some(),
+                    "whole_moves": whole_moves, "new_moves": new_moves,
+                    "whole_seconds": whole_took.as_secs_f64(), "new_seconds": new_took.as_secs_f64()});
                 writeln!(results, "{line}").expect("written");
                 results.flush().expect("flushed");
                 println!(
-                    "{} {major}.{minor} {mode}: identical {same}; today {:.2} s, {today_moves} moves; new {:.2} s, {new_moves} moves",
+                    "{} {major}.{minor} {mode}: identical {same}; whole walk {:.2} s, {whole_moves} moves; new {:.2} s, {new_moves} moves",
                     file.file_name().unwrap().to_string_lossy(),
-                    today_took.as_secs_f64(),
+                    whole_took.as_secs_f64(),
                     new_took.as_secs_f64()
                 );
             }

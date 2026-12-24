@@ -313,6 +313,23 @@ mod tests {
         area
     }
 
+    /// **A record that will not read is not one that is not there, and one that
+    /// will not go is not gone.** Taking a refusal for an absence would have a
+    /// server forget what it holds. Found 2026-12-23 by putting the fault in on
+    /// purpose. A path under a plain file is refused to an administrator too.
+    #[test]
+    fn a_refusal_is_never_an_absence() {
+        let area = an_area();
+        fs::create_dir_all(&area).unwrap();
+        fs::write(area.join("a file"), b"x").unwrap();
+        let (absent, refused) = (area.join("not there"), area.join("a file/under it"));
+        assert!(matches!(read(&absent), Ok(None)));
+        assert!(read(&refused).is_err());
+        assert!(remove_durably(&absent).is_ok());
+        assert!(remove_durably(&refused).is_err());
+        fs::remove_dir_all(&area).ok();
+    }
+
     #[test]
     fn a_publication_lands_at_the_final_name_and_leaves_no_staging_file() {
         let area = an_area();

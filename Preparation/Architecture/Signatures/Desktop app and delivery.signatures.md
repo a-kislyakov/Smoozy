@@ -249,3 +249,14 @@
 2026-12-20 — GPT-6 (Codex) — Separated the visible title-bar menu from shortcut registration.
 2026-12-21 — GPT-6 (Codex) — Version 70 keeps key rows by saved server fingerprint and records outstanding passphrase erasures before dropping unused rows.
 2026-12-21 — GPT-6 (Codex) — Separated the immediate check from the delayed indication in Z30.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — sources file: a dated note that the lock names `webpki-roots` 1.0.10, same licence.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: after C4, `.` and `..` are not representable on any system. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after F6, the one free-space reading taken after a refusal. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after Z33, the staged bundle checked again at the press. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — E10a: the no-answer sentence shortened.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — Section 10, the application-identity adapter, withdrawn with its two readers. No auditor has seen it.

@@ -307,6 +307,21 @@ mod tests {
         assert_eq!(covered.len(), 3);
     }
 
+    /// **L14 as added 2026-12-22: the running job is never covered, whatever
+    /// its record says.**
+    #[test]
+    fn the_running_job_is_never_covered_whatever_its_record_says() {
+        let records = a_line_of(2);
+        let running = TheRunningOne {
+            operation: an_operation(),
+            job: records[0].job.clone(),
+        };
+        assert_eq!(records[0].state, QueueState::Waiting);
+        let covered = what_the_clear_covers(&records, Some(&running), None);
+        assert_eq!(covered.len(), 1);
+        assert_eq!(covered[0].job, records[1].job);
+    }
+
     #[test]
     fn a_group_clear_covers_the_members_alone_and_stops_only_a_member() {
         let group = a_group();

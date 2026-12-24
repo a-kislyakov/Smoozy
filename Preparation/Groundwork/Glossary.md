@@ -64,7 +64,7 @@ A server's connection identity.
 Browsing a server's files and sending files up to it.
 
 ### Server Setup
-Getting a bare machine ready to render — installing Blender, supplying the add-ons a job needs, and whatever else the machine needs.
+Getting a bare machine ready to render — installing Blender and whatever else the machine needs.
 
 ### Render Settings
 The render settings for a chosen `.blend`, and the routine that reads the file.

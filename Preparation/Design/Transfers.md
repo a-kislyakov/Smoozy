@@ -25,6 +25,10 @@
 
 **It is the same box with one sentence changed, not a screen of its own.** The question is the same question and the four answers are the same four — replace, keep both, skip existing, stop — so a second box would be a second copy of one decision. What the direction changes is the sentence naming what is already there: *40 of these 300 files are already in ~/Renders/kitchen*, the user's own folder rather than the server's.
 
+**So it names the folder the files land in, lists the names under *Matched by name; contents not compared.*, and says how many more**, as the upload's box does. *(Built 2026-12-23: until then it said* 40 files already there *and nothing else. No auditor has seen it. — Claude Opus 5.6.)*
+
+**What it says beside the question is true before anything has been downloaded**: *12 files may be incomplete.* The longer sentence, *downloaded frames may be incomplete — the job stopped while writing them*, is a finished auto-download's alone. **Only the frames that did not finish are counted**, by the [architecture](../Architecture/Download.md)'s J9b. *(Added 2026-12-23. No auditor has seen it. — Claude Opus 5.6.)*
+
 **Two things that belong to an upload are absent rather than greyed.** The live-job warning, which is about the machine's own work and cannot apply to files arriving on the user's own computer; and the line saying an upload was interrupted, which is what puts *Skip existing* forward — a download has no such record, so nothing is put forward and the four answers sit level. **That makes the download reading the plainest of the three**, which is right: with nothing to say about the collision beyond the count, Smoozy says the count and stops. Label: **settled at Design** (2026-08-25).
 
 **Where nothing is already there, the box says nothing about it.** A download that stops only for a file that may be incomplete, or for something on the server it could not read, has no count and no *Replace*, *Keep both* or *Skip existing*: it says what it has to say, with *Download* and *Stop*. A download where nothing at all could be read does not start, and says so. *Added 2026-10-01, from step 10c's Vast pass, where one file Smoozy could not read put up* 0 files are already there *with all four answers. Design conforming to Architecture under Rule 10: `Download` M6 stops only for a collision, and J10 makes the rest the user's go-ahead. No auditor has seen it. — Claude Opus 5.5.*
@@ -75,7 +79,7 @@ The [Download spec](../Specs/Download.md) draws that line hard: a download the u
 
 **The whole** — how many of how many, a bar, and where they are going.
 
-**The bar is the blue the whole-job bar uses**, not the yellow of a frame in hand. A transfer is one reading of overall progress against a known total, which is the same question the whole-job bar answers — so it takes the same colour. Label: **Creator-stated** (2026-08-13).
+**An upload's bar is blue and a download's is green**, never the yellow of a frame in hand. *(Changed by the Creator, 2026-11-25; corrected here 2026-12-23. It read* the bar is the blue the whole-job bar uses*, for every transfer, Creator-stated 2026-08-13.)*
 
 **The files** — a few at a time, each with its own small bar. A file waiting its turn says so, because only a set number run at once per server and the user does not set that number.
 
@@ -105,7 +109,7 @@ Nor does an upload stopped at the already-there question, or one that ended befo
 
 **Stop sits on the request.** Both specs give the user one in either direction and both make it act on the whole request — the files already finished stay where they landed, the ones still waiting are never sent, and the one in flight is stopped. So it sits in the request's header beside the count, where an auto-download carries *Turn off* instead. Label: **Creator-stated** (2026-08-13).
 
-**Each request carries a way back to the file or job it concerns.** A finished download reads ~~*Files on your computer*~~ ***Show in Finder*** on a Mac, ***Show in Explorer*** on Windows and ***Show in folder*** on Linux *(changed 2026-11-11, the four questions, batch 2, scout 3.39: the old words read as a heading on a button; Claude Opus 5.5; no auditor has seen it; below, *Files on your computer* names this control)*, a dependency upload reads *Open dependency check*, and an auto-download whose job has ended reads *Open the job*. **An upload reads *Show in Files* while it runs and after it finishes**, which opens Files on that server at the folder it went to *(added 2026-11-11, the four questions, scout 2.8: a finished upload had no way back; no auditor has seen it)*. Show in Files is available on an upload while Stop is offered. After it finishes, Show in Files remains. The other return controls replace Stop.
+**Each request carries a way back to the file or job it concerns.** A finished download reads ~~*Files on your computer*~~ ***Show in Finder*** on a Mac, ***Show in Explorer*** on Windows and ***Show in folder*** on Linux *(changed 2026-11-11, the four questions, batch 2, scout 3.39: the old words read as a heading on a button; Claude Opus 5.5; no auditor has seen it; below, *Files on your computer* names this control)*, a dependency upload reads *Open dependency check*, and an auto-download whose job has ended reads *Open the job*. **A finished upload reads *Show in Files***, which opens Files on that server at the folder it went to *(added 2026-11-11, the four questions, scout 2.8: a finished upload had no way back; no auditor has seen it)*. Every way back replaces *Stop* once there is nothing left to stop. *(Put back 2026-12-23: a word sweep of 2026-11-12 had a running upload show it too, which the app never did. No auditor has seen it. — Claude Opus 5.6.)*
 
 **A transfer associated with a Blender file links the file name to Files when its exact server path is known. A job name links to its entry in Queue or History.** Select the target as it exists when the link is pressed. If it is gone, say so in Transfers. *Added 2026-11-25, Creator-stated, note 9 on 0.4.1.*
 
@@ -126,6 +130,8 @@ Nor does an upload stopped at the already-there question, or one that ended befo
 **It asks, and the box names what is already across.** Stopping a request of three hundred files is not one act with one outcome: the files that landed stay landed, the ones still waiting are never sent, and the files in flight are thrown away part-sent — files, because this screen sends a few at a time, up to four on an upload and two on a download. So the box says those three things in that order, with the counts, and names each file that is moving at that moment: *104 files already there: kept. 206 will not be uploaded: not started. textures/wood_oak.png and textures/bark_rough.png: uploading now — partial upload discarded.* However many are in flight is how many it names — never one by assumption.
 
 **The last of the three is the one worth the box.** The other two are what a user would guess; that the files being uploaded lose what has already been sent is the part they would not, and on a 2 GB cache it is the part that costs.
+
+***Stop* here is red, so Return does not press it**, as a job's *Stop* is. *(The build runner's ruling, 2026-12-22. No auditor has seen it. — Claude Opus 5.6.)*
 
 **It stays on a row waiting for a repaired connection**, which the [spec](../Specs/File%20Browser.md) requires. The request is still Smoozy's to stop even while nothing is crossing — and the box there says one thing differently: nothing is in flight, so nothing is thrown away.
 
@@ -199,7 +205,7 @@ Nor does an upload stopped at the already-there question, or one that ended befo
 
 ### When the job ended badly
 
-**The bar reads *ended*, never *complete*, and that is the [architecture](../Architecture/Download.md) E1's own word.** An arrangement finishes its bookkeeping and stops; it never judges the render. So the reading is arrivals against the whole — short where short — and the word is *ended* whether the job finished, failed, was stopped or was abandoned.
+**The bar reads *ended*, never *complete*, and that is the [architecture](../Architecture/Download.md) E1's own word.** An arrangement finishes its bookkeeping and stops; it never judges the render. So the reading is arrivals against the whole — short where short — and the word is *ended* whether the job finished, failed, was stopped or was interrupted. *(The last word changed 2026-12-23, to the screen's own.)*
 
 **It says the count and lets the count say the rest.** *Ended — 412 of 720 files.* A bar that read *complete* at 412 of 720 would be the arrangement claiming something about the render, which is exactly what it must not do. *(Since 2026-10-19, under Rule 10: once a job has ended short of a clean finish, the whole is the files the ending found on the server, not the asked range's — the [architecture](../Architecture/Download.md) N6. A job stopped with 156 files on the server reads* Ended — 156 of 156 files *once they are all down, and a count short of that is files that did not arrive. Out of the live pass on Vast, where a job stopped at 52 frames read* ended 100 / 450*. No auditor has seen it.)*
 
@@ -312,7 +318,7 @@ Ruled by the build runner, 2026-11-16: after the brief retry described in Archit
 
 Upload and download speeds each have room for a full reading. The speed beside a changing reading stays in place. The file-count column has a shared width across active requests and narrows with the row when space is tight, giving the request name room. Every Stop button sits immediately before that column, including on requests that can show or hide their file list. Finished requests use only the room their count or ending needs, up to the same limit.
 
-A retry line keeps *Show in Finder* at its right edge while the countdown changes. Long request and file names show an ellipsis and read in full on hover. The live auto-download state *downloading as it renders* has its own line, where it can wrap. The local start time uses the same month, day and minutes as the rest of the app.
+~~A retry line keeps *Show in Finder* at its right edge while the countdown changes.~~ *(Struck 2026-12-23: a retry line has no control; *Show in Finder* is a finished download's.)* Long request and file names show an ellipsis and read in full on hover. The live auto-download state *downloading as it renders* has its own line, where it can wrap. The local start time uses the same month, day and minutes as the rest of the app.
 
 *Creator-stated, 2026-12-16, from the UI audit.*
 

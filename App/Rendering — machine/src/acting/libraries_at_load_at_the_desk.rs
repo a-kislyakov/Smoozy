@@ -384,11 +384,95 @@ fn a_files_start_scripts_see_its_libraries() {
         if came.the_renders_output.contains("Cannot find lib") {
             one_fault("the first load still could not find a library".to_string());
         }
-        if !came.the_renders_output.contains(r#""applied": true, "data_blocks": 1, "assignment_alone": "Established", "reloaded": false"#) {
+        if !came.the_renders_output.contains(r#""applied": true, "missing": false, "data_blocks": 1, "assignment_alone": "Established", "reloaded": false"#) {
             one_fault("the library pair did not report applied with no reload".to_string());
         }
         if !came.the_line.contains("opening-1/top.blend") {
             one_fault(format!("the line opened {}", came.the_line));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// **A top file linking the middle library and the one below it**, both recorded
+/// relative, and a start script that names every library as a render begins.
+const THE_FILE_LINKING_BOTH: &str = r#"
+import bpy, os, sys
+args = sys.argv[sys.argv.index("--") + 1:]
+out = args[0]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+for name, collection in (("middle", "Stage"), ("below", "Below")):
+    with bpy.data.libraries.load(os.path.join(os.path.dirname(out), "lib", name + ".blend"), link=True, relative=False) as (data_from, data_to):
+        data_to.collections = [collection]
+    scene.collection.children.link(data_to.collections[0])
+for library in bpy.data.libraries:
+    library.filepath = "//lib/" + os.path.basename(library.filepath)
+script = bpy.data.texts.new("tells.py")
+script.from_string(
+    "import bpy\n"
+    "def smoozy_desk_tells(*_):\n"
+    "    print('SMOOZY-DESK-LIBRARIES', sorted(one.name for one in bpy.data.libraries), len(bpy.data.objects), flush=True)\n"
+    "bpy.app.handlers.render_pre.append(smoozy_desk_tells)\n"
+)
+script.use_module = True
+camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+scene.collection.objects.link(camera)
+scene.camera = camera
+scene.name = "Scene"
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 1
+scene.cycles.use_denoising = False
+scene.render.resolution_x = scene.render.resolution_y = 16
+scene.render.resolution_percentage = 100
+scene.render.filepath = "//render/f_"
+scene.frame_start = scene.frame_end = 1
+print("SMOOZY-DESK-MADE", bpy.app.version_string, flush=True)
+bpy.ops.wm.save_as_mainfile(filepath=out, relative_remap=False)
+"#;
+
+/// **`Dependency Upload & Remap` M14c: a library the file links and another library
+/// links too is loaded once**, as it is on the artist's computer. **And with the
+/// copies as they were made before**, naming each other by whole locations, it is
+/// loaded twice, which is what shows this test can see it.
+#[test]
+#[ignore = "run by hand at the desk with the six Blenders, one at a time"]
+fn a_library_linked_from_two_places_loads_once() {
+    let out = the_folder().join("loaded-once");
+    let mut faults = Vec::new();
+    for (named, blender) in the_blenders(&["4.5", "5.0", "5.1", "5.2", "5.3", "5.4"]) {
+        println!("{named}:");
+        let here = out.join(named);
+        let film = here.join("film");
+        let (below, middle, top) = (film.join("lib/below.blend"), film.join("lib/middle.blend"), film.join("top.blend"));
+        a_made_file(&blender, &here.join("m1"), THE_FILES, &["below", below.to_str().unwrap()]);
+        a_made_file(&blender, &here.join("m2"), THE_FILES, &["middle", middle.to_str().unwrap(), below.to_str().unwrap()]);
+        a_made_file(&blender, &here.join("m3"), THE_FILE_LINKING_BOTH, &[top.to_str().unwrap()]);
+        for (way, segment, relative) in [("now", "fixed-2", true), ("before", "fixed", false)] {
+            let copies = here.join(way).join(segment).join("film/lib");
+            let (below_fixed, middle_fixed) = (copies.join("below.blend"), copies.join("middle.blend"));
+            // **Saved to a staging place and moved up**, as the desktop publishes one.
+            let made = |from: &Path, to: &Path, pairs: &[Pair]| {
+                let staged = copies.join(".staging").join(to.file_name().unwrap());
+                fixed(&blender, from, &staged, pairs, &here);
+                std::fs::rename(&staged, to).expect("published");
+            };
+            made(&below, &below_fixed, &[]);
+            made(&middle, &middle_fixed, &[a_library_pair("//below.blend", &below_fixed)]);
+            let came = one_job_with_pairs(
+                &blender,
+                &top,
+                &here.join(way).join("job-of-it"),
+                &an_untouched_payload(),
+                vec![1],
+                vec![a_library_pair("//lib/middle.blend", &middle_fixed), a_library_pair("//lib/below.blend", &below_fixed)],
+            );
+            let told = came.the_renders_output.lines().find(|line| line.starts_with("SMOOZY-DESK-LIBRARIES")).unwrap_or("nothing told");
+            println!("    {way}: ended at {:?}; {told}", came.the_renders_status);
+            let how_many = told.matches(".blend").count();
+            if how_many != if relative { 2 } else { 3 } || came.the_renders_output.contains("Cannot find lib") {
+                faults.push(format!("{named} {way}: {told}"));
+            }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

@@ -3599,4 +3599,64 @@ mod tests {
             WhatSmoozyDid::CannotLand
         );
     }
+
+    /// **What a transfer's size is read from**: the ending walk's plain files,
+    /// never its links, and nothing for a file no walk read. Added 2026-12-23.
+    #[test]
+    fn a_size_comes_from_the_ending_walks_plain_file() {
+        let plain = |name: &str, size| ADirectoryEntry {
+            kind: super::super::walking::TheEntrysKind::APlainFile,
+            ..file(name, size, 1)
+        };
+        let mut machine = AMachine::default();
+        machine.holding(b"/jobs/abc", vec![plain("0001.exr", 41), plain("0002.exr", 42), file("0003.exr", 43, 1)]);
+        let mut running = TheArrangementsRun::fresh();
+        assert!(!running.the_ending_is_in_hand() && !running.the_ending_walk_has_completed());
+        running.the_ending_arrived(Ending::Finished);
+        assert!(running.the_ending_is_in_hand() && !running.the_ending_walk_has_completed());
+        let narrowed = entries();
+        let order = an_order();
+        run(running.one_turn(
+            &mut machine,
+            &EverythingIsWritable,
+            &mut AList::default(),
+            &mut TheFetchQueue::at_a_server(),
+            &mut an_arrangement(),
+            in_hand(&narrowed, &order),
+        ))
+        .expect("the store took it");
+        assert!(running.the_ending_walk_has_completed());
+        let size = |key: &[u8]| running.what_a_walk_read_of(key).map(|entry| entry.size);
+        assert_eq!(size(b"0002.exr"), Some(42));
+        assert_eq!(size(b"0003.exr"), None, "a link's own size is not its file's");
+        assert_eq!(size(b"0004.exr"), None);
+    }
+
+    /// **A connection's first walk is a baseline again** (J6): what the last
+    /// connection saw is not activity on this one. Added 2026-12-23.
+    #[test]
+    fn a_new_connection_judges_nothing_on_its_first_walk() {
+        let mut machine = AMachine::default();
+        machine.holding(b"/jobs/abc", vec![file("0001.exr", 40, 1)]);
+        let mut running = TheArrangementsRun::fresh();
+        let (mut keeper, mut queue, mut arrangement) = (AList::default(), TheFetchQueue::at_a_server(), an_arrangement());
+        let narrowed = entries();
+        let order = an_order();
+        let mut a_turn = |running: &mut TheArrangementsRun, machine: &mut AMachine| {
+            match run(running.one_turn(machine, &EverythingIsWritable, &mut keeper, &mut queue, &mut arrangement, in_hand(&narrowed, &order)))
+                .expect("the store took it")
+            {
+                WhatTheTurnDid::ItWalked { became_fetchable, .. } => became_fetchable,
+                other => panic!("expected a walk, got {other:?}"),
+            }
+        };
+        assert!(a_turn(&mut running, &mut machine).is_empty());
+        assert_eq!(running.the_last_complete_walk().len(), 1);
+        running.a_connection_began();
+        assert!(running.the_last_complete_walk().is_empty());
+        machine.holding(b"/jobs/abc", vec![file("0001.exr", 40, 1), file("0002.exr", 5, 2)]);
+        assert!(a_turn(&mut running, &mut machine).is_empty(), "a file already there when it connected is not activity");
+        machine.holding(b"/jobs/abc", vec![file("0001.exr", 40, 1), file("0002.exr", 9, 3)]);
+        assert_eq!(a_turn(&mut running, &mut machine), [b"0001.exr".to_vec()]);
+    }
 }

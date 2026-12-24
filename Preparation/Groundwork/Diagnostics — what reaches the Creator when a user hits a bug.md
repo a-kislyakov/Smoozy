@@ -2,7 +2,7 @@
 
 *A parked want under [Rule 7](Rules.md), with the investigation behind it. Written 2026-08-24 from a conversation with the Creator, checked against the project's documents, then audited six times — five rounds by Claude Opus 5 and one by Gemini 3.7 Flash High — and corrected after each. Every claim about what the project says is quoted with a file and line; line numbers were exact when written and the repository has moved since. Everything under "What I would do" is the runner's opinion and is marked as such, except where the Creator has ruled.*
 
-**Status.** **It entered Specs on 2026-08-25, on the Creator's word.** The document that now binds is [Reporting a problem](../Specs/Reporting%20a%20problem.md), with four changes to the [Whole app spec](../Specs/Whole%20app.md) beside it. **This note is the investigation behind that spec and is not maintained against it** — where the two ever differ, the spec is right. Three further questions were settled on 2026-08-25 and are recorded under *What the Creator settled*. Nothing is built, and what Design and Architecture now owe is in [Open Threads](Open%20Threads.md).
+**Status.** **It entered Specs on 2026-08-25, on the Creator's word.** The document that now binds is [Reporting a problem](../Specs/Reporting%20a%20problem.md), with four changes to the [Whole app spec](../Specs/Whole%20app.md) beside it. **This note is the investigation behind that spec and is not maintained against it** — where the two ever differ, the spec is right. Three further questions were settled on 2026-08-25 and are recorded under *What the Creator settled*. Built since.
 
 **What this document is.** The answer to one question the Creator asked. It is not a spec, not a design, and not a document any stage owns yet.
 

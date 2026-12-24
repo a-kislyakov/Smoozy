@@ -570,13 +570,28 @@ mod tests {
         let root = a_root("own");
         let its_own = root.join("cmd.json");
         let where_they_sit = lay_out(&root).excepting_the_erases_own_command_record(&its_own);
-        assert!(!where_they_sit
-            .the_operation_and_command_records
-            .contains(&its_own));
+        let mut without_it = lay_out(&root);
+        without_it.the_operation_and_command_records.retain(|at| at != &its_own);
+        assert_eq!(where_they_sit, without_it, "that one record is left out, and nothing else");
         let mut keeper = RecordsInHand::default();
         let mut record = open_the_record(&mut keeper).expect("opened");
         run_the_erase(&mut record, &where_they_sit, remove_whatever_is_there).expect("run");
         assert!(its_own.exists(), "the record of the act survives the act");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// **A removal the server refuses is never called done.** Only a path that is
+    /// not there is. A path under a plain file is refused on Linux and macOS, to
+    /// an administrator too; Windows says it is not there. Found 2026-12-23 by putting the fault in on purpose:
+    /// every test passed with each refusal taken for done.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_removal_is_not_done() {
+        let root = a_root("refused-is-not-done");
+        std::fs::write(root.join("a file"), b"x").unwrap();
+        assert_eq!(remove_whatever_is_there(&root.join("not there")), Ok(()));
+        let why = remove_whatever_is_there(&root.join("a file/under it")).expect_err("it was refused");
+        assert!(why.contains("a file/under it"), "it names what was not removed: {why}");
         std::fs::remove_dir_all(&root).ok();
     }
 

@@ -64,7 +64,7 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn from_error(error: &io::Error, at: Where) -> Self {
+    pub(crate) fn from_error(error: &io::Error, at: Where) -> Self {
         Failure {
             refusal: classify(error, at),
             reported: error.to_string(),
@@ -621,6 +621,32 @@ pub fn ensure_directory_at_mode(path: &Path, mode: u32) -> Result<(), Failure> {
     Ok(())
 }
 
+/// **Smoozy's own data folder, closed to everyone else** — `Security and
+/// licence` D3's paragraph of 2026-12-22. Made with mode 0700, and one that
+/// already stands is brought to it. **Nothing inside is touched.** A mode that
+/// will not change does not fail the call: the folder is there.
+pub fn ensure_the_data_folder(path: &Path) -> Result<(), Failure> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        // Only the folder itself takes the mode; what is above it is not
+        // Smoozy's. A failure here is the plain call's below to report.
+        if let Some(above) = path.parent() {
+            ensure_directory(above)?;
+        }
+        let _ = std::fs::DirBuilder::new().mode(0o700).create(path);
+        ensure_directory(path)?;
+        if let Ok(stands) = std::fs::metadata(path) {
+            if stands.permissions().mode() & 0o077 != 0 {
+                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
+            }
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    ensure_directory(path)
+}
+
 /// The canonical form of a path — symbolic links followed, `.` and `..`
 /// collapsed — as `Keys` L3 records it.
 ///
@@ -962,6 +988,40 @@ mod tests {
         path.push(format!("smoozy-adapter-test-{name}-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&path);
         path
+    }
+
+    /// **`Security and licence` D3's paragraph of 2026-12-22**: the data folder
+    /// is made closed to others, one that stands open is closed, and nothing
+    /// inside it is touched. **Every place that makes it goes through this.**
+    #[cfg(unix)]
+    #[test]
+    fn the_data_folder_is_closed_to_others_and_what_is_in_it_is_left_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| std::fs::metadata(path).expect("it is there").permissions().mode() & 0o777;
+        let area = scratch("data-folder");
+        let made = area.join("Smoozy");
+        ensure_the_data_folder(&made).expect("it is made");
+        assert_eq!(mode(&made), 0o700);
+
+        let stands = area.join("stands");
+        std::fs::create_dir_all(stands.join("diary")).expect("a folder in it");
+        std::fs::write(stands.join("local-record.sqlite3"), b"a record").expect("a file in it");
+        for (path, open) in [(stands.join("diary"), 0o755), (stands.join("local-record.sqlite3"), 0o644), (stands.clone(), 0o755)] {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(open)).expect("its mode");
+        }
+        ensure_the_data_folder(&stands).expect("it stands");
+        assert_eq!(mode(&stands), 0o700);
+        assert_eq!(mode(&stands.join("diary")), 0o755);
+        assert_eq!(mode(&stands.join("local-record.sqlite3")), 0o644);
+        assert_eq!(std::fs::read(stands.join("local-record.sqlite3")).expect("it reads"), b"a record");
+        let _ = std::fs::remove_dir_all(&area);
+
+        for (file, made_in) in [
+            (include_str!("../the_one_instance.rs"), 2),
+            (include_str!("../record/mod.rs"), 1),
+        ] {
+            assert_eq!(file.matches("files::ensure_the_data_folder(&").count(), made_in);
+        }
     }
 
     /// F1 and F2 together: both halves must hold before a write is reported as

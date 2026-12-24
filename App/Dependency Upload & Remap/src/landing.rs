@@ -38,7 +38,7 @@ use crate::readings::Readings;
 /// `smoozy-dependencies-machine`, because the remap material is kept under
 /// `remaps` and the rented machine's own program reads it there. Split at step
 /// 10c piece 3.
-pub use smoozy_dependencies_machine::landing::{the_asset_area, FILES, FIXED, REMAPS};
+pub use smoozy_dependencies_machine::landing::{the_asset_area, FILES, FIXED, FIXED_BEFORE, REMAPS};
 
 /// **A5's two byte checks, by Smoozy's own arithmetic before any byte is
 /// sent** — every single segment against 255 and the whole path against
@@ -365,8 +365,9 @@ pub const A_HANDED_UNIT_IS_NOT_A_ROW_AND_WRITES_NO_STANDING: bool = true;
 /// copy is only ever produced by M14 — so the two never coincide, and an
 /// occupied fixed copy is replaced by step 3's rename.
 pub fn no_transfer_of_this_modules_publishes_to(layout: &TheLayout, at: &MachineLocation) -> bool {
-    let fixed = format!("{}/{FIXED}/", the_asset_area(layout)).into_bytes();
-    at.as_bytes().starts_with(&fixed)
+    [FIXED, FIXED_BEFORE]
+        .iter()
+        .any(|segment| at.as_bytes().starts_with(format!("{}/{segment}/", the_asset_area(layout)).as_bytes()))
 }
 
 /// **A9a: what one row sends, as the reading of what is already on its way
@@ -687,7 +688,7 @@ pub mod tests {
         let fixed = fixed_copy_address(&layout, &mirror).expect("fits");
         assert_eq!(
             fixed.as_bytes(),
-            b"/ephemeral/smoozy/assets/fixed/assets/files/Users/a/lib/chairs.blend"
+            b"/ephemeral/smoozy/assets/fixed-2/assets/files/Users/a/lib/chairs.blend"
         );
         // A `.blend` on the machine by another route gets an address off its
         // own machine path.
@@ -697,7 +698,7 @@ pub mod tests {
             fixed_copy_address(&layout, &by_hand)
                 .expect("fits")
                 .as_bytes(),
-            b"/ephemeral/smoozy/assets/fixed/jobs/hand/chairs.blend"
+            b"/ephemeral/smoozy/assets/fixed-2/jobs/hand/chairs.blend"
         );
         assert_eq!(
             fixed_copy_address(

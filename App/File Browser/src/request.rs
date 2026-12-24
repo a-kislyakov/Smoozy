@@ -36,6 +36,7 @@ use smoozy_state::outcomes::{Refused, UnitOutcome};
 
 use crate::already_exists::{paths_are_equal, AComparison, CollisionAnswer, Comparison};
 use crate::diary::{HowARequestEnded, TheFourCounts};
+use crate::keep_both::{TheNewNames, WhereItLands};
 use crate::uploading::TheNameCannotBeCarried;
 
 /// **U1's enumeration entry — one per file, and every field is U1's own.**
@@ -509,9 +510,12 @@ pub fn arrange_a_transfer(
 /// **The answer's effect is applied to the enumeration once** — dispositions per
 /// file, Keep-both renames computed — **so a resume re-derives nothing.**
 ///
-/// The Keep-both names are supplied by the caller in the enumeration's own
-/// order, because composing one is [`crate::keep_both`]'s and wants the
-/// destination listing this function does not hold.
+/// The Keep-both names are supplied by the caller, because composing one is
+/// [`crate::keep_both`]'s and wants the destination listing this function does
+/// not hold. **Every entry beneath a renamed top-level thing is renamed with
+/// it, colliding or not, and its landing path becomes the new one** (X9's
+/// paragraph of 2026-12-22), so whatever reads where the file went reads it
+/// there.
 ///
 /// **The answers are keyed to the entry by landing path and never paired by
 /// position.** The walk's list is one comparison per **arriving thing** and X3's
@@ -527,7 +531,7 @@ pub fn apply_the_collision_answer(
     request: &mut UploadRequest,
     comparisons: &[AComparison],
     answer: CollisionAnswer,
-    keep_both_names: &mut dyn Iterator<Item = Vec<u8>>,
+    keep_both_names: &TheNewNames,
     keeper: &mut dyn KeepsTheRequest,
     at: SystemTime,
 ) -> Result<WhatTheAnswerDid, Refused> {
@@ -562,14 +566,14 @@ pub fn apply_the_collision_answer(
         request.collision_answer = Some(answer);
         let mut these_files_failed = Vec::new();
         for (entry, comparison) in request.entries.iter_mut().zip(matched) {
-            let made = what_the_answer_makes_of_it(comparison, answer, keep_both_names);
-            // **U13: a handed entry takes no disposition from the answer.** Its
-            // name is still taken from the list, so every entry after it keeps
-            // the name composed for it (X9's names run in the enumeration's
-            // order). Added 2026-10-04, the 38's piece 7, when the hand-over
-            // was first wired: until then nothing handed a unit over.
+            // **U13: a handed entry takes no disposition from the answer.**
             if matches!(entry.disposition, Some(Disposition::HandedOver { .. })) {
                 continue;
+            }
+            let lands = keep_both_names.where_it_lands(&entry.landing_path);
+            let made = what_the_answer_makes_of_it(comparison, answer, lands);
+            if let Disposition::RenamedUnderKeepBoth(fresh) = &made.disposition {
+                entry.landing_path = fresh.clone();
             }
             entry.disposition = Some(made.disposition);
             if made.the_name_could_not_be_composed {
@@ -664,20 +668,23 @@ struct WhatTheAnswerMakesOfIt {
 fn what_the_answer_makes_of_it(
     comparison: Comparison,
     answer: CollisionAnswer,
-    keep_both_names: &mut dyn Iterator<Item = Vec<u8>>,
+    lands: WhereItLands,
 ) -> WhatTheAnswerMakesOfIt {
     let plainly = |disposition| WhatTheAnswerMakesOfIt {
         disposition,
         the_name_could_not_be_composed: false,
     };
-    if !comparison.is_a_collision() {
+    // **Keep both is asked of the top-level thing, not of the file** (X9), so a
+    // file that collides with nothing still moves with its folder.
+    let it_moves = answer == CollisionAnswer::KeepBoth && lands != WhereItLands::WhereItWas;
+    if !comparison.is_a_collision() && !it_moves {
         return plainly(Disposition::ToSend);
     }
     match answer {
         CollisionAnswer::Replace => plainly(Disposition::ToSend),
         CollisionAnswer::SkipExisting => plainly(Disposition::SkipExisting),
-        CollisionAnswer::KeepBoth => match keep_both_names.next() {
-            Some(fresh) => plainly(Disposition::RenamedUnderKeepBoth(fresh)),
+        CollisionAnswer::KeepBoth => match lands {
+            WhereItLands::Under(fresh) => plainly(Disposition::RenamedUnderKeepBoth(fresh)),
             // **A generated name that could not be composed is never a silent
             // send under the colliding name, and it is never recorded as *skip
             // existing* either.** [`crate::keep_both::compose`] answers nothing
@@ -695,7 +702,7 @@ fn what_the_answer_makes_of_it(
             // stands as *to send*, which is the shape N4's over-long name
             // already takes, and [`arrange_a_transfer`] arranges nothing for a
             // unit that has already ended, so **it is never sent.**
-            None => WhatTheAnswerMakesOfIt {
+            WhereItLands::WhereItWas | WhereItLands::NoNameFits => WhatTheAnswerMakesOfIt {
                 disposition: Disposition::ToSend,
                 the_name_could_not_be_composed: true,
             },
@@ -1386,6 +1393,10 @@ mod tests {
         )
     }
 
+    fn a_name(bytes: &[u8]) -> crate::listing::EntryName {
+        crate::listing::EntryName::from_the_machine(bytes.to_vec())
+    }
+
     fn an_entry(source: &[u8], landing: &[u8], size: u64) -> EnumerationEntry {
         EnumerationEntry::enumerated(source.to_vec(), landing.to_vec(), size)
     }
@@ -1453,7 +1464,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::Replace,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1466,7 +1477,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::SkipExisting,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         );
@@ -1483,7 +1494,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::Replace,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1504,7 +1515,7 @@ mod tests {
             an_entry(b"/home/b.png", b"/jobs/b.png", 20),
         ]);
         let mut keeper = in_a_list::AList::default();
-        let mut names = vec![b"/jobs/a (2).png".to_vec()].into_iter();
+        let names = TheNewNames::of(b"/jobs", [(a_name(b"a.png"), Some(a_name(b"a (2).png")))]);
         let comparisons = answers_for(
             &request,
             &[Comparison::CollidesWithAFile, Comparison::LandsFresh],
@@ -1513,7 +1524,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::KeepBoth,
-            &mut names,
+            &names,
             &mut keeper,
             a_moment(),
         )
@@ -1527,9 +1538,40 @@ mod tests {
         assert_eq!(request.entries[1].disposition, Some(Disposition::ToSend));
     }
 
+    /// **X9: a file that collides with nothing moves with the folder it
+    /// arrives in**, and where the record says it lands is the new path. The
+    /// loose file beside it stays. 2026-12-22.
+    #[test]
+    fn keep_both_moves_every_file_of_the_folder_and_the_record_holds_the_new_path() {
+        let mut request = a_request(vec![
+            an_entry(b"/home/tree/a.png", b"/jobs/tree/a.png", 10),
+            an_entry(b"/home/tree/b.png", b"/jobs/tree/b.png", 20),
+            an_entry(b"/home/c.png", b"/jobs/c.png", 30),
+        ]);
+        let mut keeper = in_a_list::AList::default();
+        let comparisons = answers_for(
+            &request,
+            &[Comparison::CollidesWithAFile, Comparison::LandsFresh, Comparison::LandsFresh],
+        );
+        apply_the_collision_answer(
+            &mut request,
+            &comparisons,
+            CollisionAnswer::KeepBoth,
+            &TheNewNames::of(b"/jobs", [(a_name(b"tree"), Some(a_name(b"tree (2)")))]),
+            &mut keeper,
+            a_moment(),
+        )
+        .expect("written");
+        for (entry, at) in request.entries.iter().zip([&b"/jobs/tree (2)/a.png"[..], b"/jobs/tree (2)/b.png"]) {
+            assert_eq!(entry.landing_path, at);
+            assert_eq!(entry.disposition, Some(Disposition::RenamedUnderKeepBoth(at.to_vec())));
+        }
+        assert_eq!(request.entries[2].landing_path, b"/jobs/c.png");
+        assert_eq!(request.entries[2].disposition, Some(Disposition::ToSend));
+    }
+
     /// **U13: the answer governs the units the request keeps and never a
-    /// handed one** — and the keep-both names still run in the enumeration's
-    /// order, so the entry after a handed one keeps the name composed for it.
+    /// handed one**, and the entry after it keeps the name composed for it.
     /// The 38's piece 7, when the hand-over was first wired.
     #[test]
     fn the_answer_leaves_a_handed_unit_handed_and_every_other_name_in_its_place() {
@@ -1545,12 +1587,12 @@ mod tests {
             &request,
             &[Comparison::CollidesWithAFile, Comparison::CollidesWithAFile],
         );
-        let mut names = vec![b"/jobs/a (2).png".to_vec(), b"/jobs/b (2).png".to_vec()].into_iter();
+        let names = TheNewNames::of(b"/jobs", [(a_name(b"a.png"), Some(a_name(b"a (2).png"))), (a_name(b"b.png"), Some(a_name(b"b (2).png")))]);
         apply_the_collision_answer(
             &mut request,
             &comparisons,
             CollisionAnswer::KeepBoth,
-            &mut names,
+            &names,
             &mut keeper,
             a_moment(),
         )
@@ -1580,7 +1622,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::SkipExisting,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1627,7 +1669,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::Replace,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1708,7 +1750,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::Replace,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1757,7 +1799,7 @@ mod tests {
         ]);
         let mut keeper = in_a_list::AList::default();
         // Two files collide; only one name could be composed.
-        let mut names = vec![b"/jobs/a (2).png".to_vec()].into_iter();
+        let names = TheNewNames::of(b"/jobs", [(a_name(b"a.png"), Some(a_name(b"a (2).png")))]);
         let comparisons = answers_for(
             &request,
             &[
@@ -1770,7 +1812,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::KeepBoth,
-            &mut names,
+            &names,
             &mut keeper,
             a_moment(),
         )
@@ -1859,7 +1901,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::SkipExisting,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )
@@ -1891,7 +1933,7 @@ mod tests {
                 &mut request,
                 &comparisons,
                 CollisionAnswer::Replace,
-                &mut std::iter::empty(),
+                &TheNewNames::default(),
                 &mut keeper,
                 a_moment(),
             ),
@@ -1909,13 +1951,13 @@ mod tests {
     fn a_keep_both_transfer_is_arranged_at_the_fresh_name() {
         let mut request = a_request(vec![an_entry(b"/home/a.png", b"/jobs/a.png", 10)]);
         let mut keeper = in_a_list::AList::default();
-        let mut names = vec![b"/jobs/a (2).png".to_vec()].into_iter();
+        let names = TheNewNames::of(b"/jobs", [(a_name(b"a.png"), Some(a_name(b"a (2).png")))]);
         let comparisons = answers_for(&request, &[Comparison::CollidesWithAFile]);
         apply_the_collision_answer(
             &mut request,
             &comparisons,
             CollisionAnswer::KeepBoth,
-            &mut names,
+            &names,
             &mut keeper,
             a_moment(),
         )
@@ -2421,7 +2463,7 @@ mod tests {
             &mut request,
             &comparisons,
             CollisionAnswer::Stop,
-            &mut std::iter::empty(),
+            &TheNewNames::default(),
             &mut keeper,
             a_moment(),
         )

@@ -2076,13 +2076,13 @@ mod pane_and_rail_browser {
             "the-value-drawn.js",
             "export function theValueIsDrawnInto(n,v) { n.textContent=v; } export function theValueDrawn(v) { const n=document.createElement('span'); n.textContent=v; return n; }",
         ),
-        ("keys.js", "export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {} });
+        ("keys.js", "export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {}, theServersChanged() {} });
 export function cancelSshKeyPicker() {}
 export function aServerDialogMakesAKey() {}
 export function aServerDialogPicksAKey() {}"),
         (
             "the-underway-shape.js",
-            "export function theCountdown() { return document.createElement('span'); } export function theMarkOnAControl(n) { n.classList.add('wk'); n.setAttribute('aria-disabled','true'); } export function theMarkComesOffAControl(n) { n.classList.remove('wk'); n.removeAttribute('aria-disabled'); }",
+            "export function theCountdown() { return document.createElement('span'); } export function theWaitSoFar() { return document.createElement('span'); } export function theMarkOnAControl(n) { n.classList.add('wk'); n.setAttribute('aria-disabled','true'); } export function theMarkComesOffAControl(n) { n.classList.remove('wk'); n.removeAttribute('aria-disabled'); }",
         ),
         (
             "the-machines-own-words.js",
@@ -2130,7 +2130,7 @@ try {
   ['Connect','connect',false,true,false,'disconnected','wk'],
   ['Reconnecting…','disconnect',false,false,true,'connected','trying'],
   ['Connect','connect',true,false,false,'needs-a-new-key','dead'],
-  ['Restarting','disconnect',true,false,true,'connected','dead'],
+  ['Restarting','disconnect',true,false,true,'connected','trying'],
   ['Connected','disconnect',false,false,false,'connected','live'],
   ['Connected','disconnect',false,false,false,'connected-key-gone','live']
  ];

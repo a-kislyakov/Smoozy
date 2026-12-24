@@ -329,8 +329,8 @@ const THE_FILE_ICONS = {
   file: () =>
     anIcon(
       [
-        { d: "M3.6 1.8h5.6L13 5.5v8.7a.9.9 0 0 1-.9.9H3.6a.9.9 0 0 1-.9-.9V2.7a.9.9 0 0 1 .9-.9z" },
-        { d: "M9.1 2v3.4h3.4" },
+        { d: "M9.2 1.9H4.1a1 1 0 0 0-1 1v10.2a1 1 0 0 0 1 1h7.8a1 1 0 0 0 1-1V5.6z" },
+        { d: "M9.2 1.9v2.7a1 1 0 0 0 1 1h2.7" },
       ],
       { outlined: true, weight: 1.2, caps: false },
     ),
@@ -363,28 +363,28 @@ const THE_FILE_ICONS = {
   archive: () =>
     anIcon([
       {
-        d: "M3.6 1.8h5.6L13 5.5v8.7a.9.9 0 0 1-.9.9H3.6a.9.9 0 0 1-.9-.9V2.7a.9.9 0 0 1 .9-.9z",
+        d: "M9.2 1.9H4.1a1 1 0 0 0-1 1v10.2a1 1 0 0 0 1 1h7.8a1 1 0 0 0 1-1V5.6z",
         fill: "none",
         stroke: "currentColor",
         "stroke-width": "1.2",
         "stroke-linejoin": "round",
       },
       {
-        d: "M9.1 2v3.4h3.4",
+        d: "M9.2 1.9v2.7a1 1 0 0 0 1 1h2.7",
         fill: "none",
         stroke: "currentColor",
         "stroke-width": "1.2",
         "stroke-linejoin": "round",
       },
-      { shape: "rect", x: "5.9", y: "7.6", width: "2.6", height: "4.6", rx: ".5" },
+      { shape: "rect", x: "5.6", y: "8.2", width: "2.6", height: "3.9", rx: ".6" },
       // **The mockup writes these four squares as one compound path.** They are
       // four here, byte for byte the same shape, because a `d` holding four
       // sub-paths reads to the page-wide prose sweep as two words a person
       // would read — and the sweep is right to be that blunt.
-      { d: "M5.9 2.2h1.3v1.3H5.9z" },
-      { d: "M7.2 3.5h1.3v1.3H7.2z" },
-      { d: "M5.9 4.8h1.3v1.3H5.9z" },
-      { d: "M7.2 6.1h1.3v1.3H7.2z" },
+      { d: "M5.6 2.6h1.3v1.3H5.6z" },
+      { d: "M6.9 3.9h1.3v1.3H6.9z" },
+      { d: "M5.6 5.2h1.3v1.3H5.6z" },
+      { d: "M6.9 6.5h1.3v1.3H6.9z" },
     ]),
   // **The login's home folder: a solid house in place of the folder**, as
   // Finder and Explorer mark home (`Design/File Browser § The list`, the
@@ -448,8 +448,8 @@ const THE_TOOL_ICONS = {
   rename: () =>
     anIcon(
       [
-        { d: "M2.4 11.1 10.6 2.9a1.4 1.4 0 0 1 2 2l-8.2 8.2-2.6.6z" },
-        { d: "M9.2 4.3 11.7 6.8" },
+        { d: "M2.5 13.5l.7-2.8 7.6-7.6a1.48 1.48 0 0 1 2.1 2.1l-7.6 7.6z" },
+        { d: "M9.4 4.5l2.1 2.1" },
       ],
       { outlined: true },
     ),
@@ -466,8 +466,8 @@ const THE_TOOL_ICONS = {
   copy: () =>
     anIcon(
       [
-        { shape: "rect", x: "5.5", y: "5.5", width: "8.2", height: "8.2", rx: "1.1" },
-        { d: "M10.5 2.3H3.4a1.1 1.1 0 0 0-1.1 1.1v7.1" },
+        { shape: "rect", x: "5.6", y: "5.6", width: "8.1", height: "8.1", rx: "1.4" },
+        { d: "M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9" },
       ],
       { outlined: true, caps: false },
     ),
@@ -485,8 +485,8 @@ const THE_TOOL_ICONS = {
   refresh: () =>
     anIcon(
       [
-        { d: "M13.4 8a5.4 5.4 0 1 1-1.6-3.8" },
-        { d: "M13.6 2.9v3h-3" },
+        { d: "M13.1 9.8a5.4 5.4 0 1 1-1.3-5.6l1.8 1.7" },
+        { d: "M13.6 2.6v3.3h-3.3" },
       ],
       { outlined: true, weight: 1.4 },
     ),
@@ -972,6 +972,7 @@ function theReadingIsAsked(where, number, remembered = false) {
         return;
       }
       theNewestDrawn = number;
+      theCountsStayOn(answer);
       said = answer;
       theAnswersFolderIsTaken(asked, answer);
       // **A placeholder is no folder for the line to belong to.**
@@ -1006,6 +1007,7 @@ function theRowsAreAskedFor(asked, number) {
     .then((answer) => {
       if (asked.server === server && said && change === theListingChange && itIsStillWanted(number)) {
         theNewestDrawn = number;
+        theCountsStayOn(answer);
         said = answer;
         theAnswersFolderIsTaken(asked, answer);
         if (!theFolderIsOnlyTheDefault) theLineGoesWithItsFolder(folder);
@@ -1218,6 +1220,12 @@ function theCrumbsAreDrawn(answer) {
     if (part.said) step.textContent = part.said;
     else theValueIsDrawnInto(step, part.shown);
     if (part.home) step.prepend(theHouseOn(step, part.home));
+    // **Over the list last read, a folder read before still opens**, and no
+    // other does (`File Browser` L15).
+    if (theListIsTheLastRead(answer)) {
+      if (theFolderStillOpens(part.folder.bytes, answer)) step.classList.add("held");
+      else step.disabled = true;
+    }
     step.addEventListener("click", () => theBrowserIsAskedFor(part.folder.bytes));
     crumbs.appendChild(step);
   });
@@ -1612,6 +1620,8 @@ function theToolbarIsDrawn(answer) {
   // `.files.offline` dims the list and the bar and takes the controls, and it
   // comes off on the next answer that marks nothing unavailable (must-do 21).
   host.classList.toggle("offline", answer.unavailable.length > 0);
+  // **And no control is reached by a key either**, over the list last read.
+  if (theListIsTheLastRead(answer)) for (const control of tools.querySelectorAll("button")) control.disabled = true;
 }
 
 // ── The list ────────────────────────────────────────────────────────────────
@@ -1987,6 +1997,7 @@ function aRow(row) {
   element.addEventListener("focus", () => theTabStopIsOn(element));
   if (isChosen(row)) element.setAttribute("aria-current", "true");
 
+  if (row.opens && theFolderStillOpens(row.path.bytes)) element.classList.add("held");
   theRowsDrawn.set(element, row);
   const icon = (THE_FILE_ICONS[row.icon] || THE_FILE_ICONS.file)();
   icon.setAttribute("class", "fic");
@@ -2615,6 +2626,7 @@ function theChosenPaths() {
 /// here. The row is found by its bytes in the answer already drawn, so the path
 /// and the version are the application's and nothing is composed on the page.
 function theSettingsAreOpenedForTheChosen() {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   const row = theChosenRow();
   if (!row || !row.is_a_blend) return;
@@ -2626,6 +2638,7 @@ function theSettingsAreOpenedForTheChosen() {
 /// as the settings above. A check is of a file, and a panel opened with a
 /// server and no file can only say it does not know which file to check.
 function theCheckIsOpenedForTheChosen() {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   const row = theChosenRow();
   if (!row || !row.is_a_blend) return;
@@ -2976,6 +2989,19 @@ function theFoldersAreCounted(folders) {
   if (said) theBrowserIsDrawn(said);
 }
 
+/// **A size already shown stays with the list last read** (`File Browser`
+/// L27): the rows come again from what was kept, which holds no count.
+function theCountsStayOn(answer) {
+  if (!theListIsTheLastRead(answer) || !said || said.server !== answer.server || said.listing.is !== "rows") return;
+  const counted = new Map(said.listing.rows.filter((row) => row.counted && !row.counted.calculating).map((row) => [theNameKey(row.path.bytes), row.counted]));
+  for (const row of answer.listing.rows || []) {
+    const count = counted.get(theNameKey(row.path.bytes));
+    if (!count) continue;
+    row.counted = count;
+    if (count.sorts_by != null && row.sorts_by) row.sorts_by.size = count.sorts_by;
+  }
+}
+
 function theCountLands(which, path, answer) {
   if (which !== server || !said || !said.listing || said.listing.is !== "rows") return;
   const key = theNameKey(path);
@@ -3070,6 +3096,7 @@ function theHoverLineIsHidden() {
 // which are values rather than declarations (H33).
 
 function theRightClickMenuIsShown(row, opener, press) {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   theRightClickMenuIsShut();
   if (!said) return;
@@ -3327,6 +3354,11 @@ function theShellsOwnDropIsLive() {
     .onDragDropEvent((arrived) => {
       const what = arrived.payload || {};
       if (!host || host.hidden || !folder) return;
+      // **Nothing is taken over the list last read** (`File Browser` L15).
+      if (theListIsTheLastRead()) {
+        theDropZoneIsHidden();
+        return;
+      }
       if (what.type === "over" || what.type === "enter") {
         if (aBoxIsOpen()) return;
         if (Array.isArray(what.paths) && what.paths.length > 0) {
@@ -3457,6 +3489,7 @@ function theRowOfAnswers(answers) {
 
 /// **The delete box, carrying two warnings of different weight.**
 function theDeleteIsAskedAbout(fromTheControl) {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   if (!server) return;
   // **Nothing chosen, nothing asked** — the delete key with no row chosen does
@@ -3724,6 +3757,7 @@ function theBytesOf(text) {
 /// *New folder*: a row at the top of the list, named *New folder*, selected so
 /// typing replaces it.
 function theNewFolderIsStarted() {
+  if (theListIsTheLastRead()) return;
   if (folder && aFolderIsBusy(folder)) return;
   if (!server || !folder || !said || said.listing.is !== "rows") return;
   editing = {
@@ -3740,6 +3774,7 @@ function theNewFolderIsStarted() {
 /// *Rename*: the chosen row becomes a field holding its name. **Nothing
 /// chosen says so in one line.**
 function theRenameIsStarted() {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   if (!server || !said) return;
   // **Rename is greyed while several are chosen** (the thirteenth notes,
@@ -4062,6 +4097,7 @@ function theAdminRetryIsAnswered(which, retry, answer, number, expectedEdit = nu
 /// (the thirteenth notes, note 6), and the folder is read again so Paste shows
 /// its count. **Nothing chosen says so in one line.**
 function theCutOrCopyIsTaken(act) {
+  if (theListIsTheLastRead()) return;
   if (theChosenPaths().some(path => aPathIsBusy(path))) return;
   if (!server || !said || (act === "copy" && said.toolbar.copy_greyed)) return;
   const paths = theChosenPaths();
@@ -4082,6 +4118,7 @@ function theCutOrCopyIsTaken(act) {
 /// names a job, then the paste; where something collides, the question, and
 /// the paste again with the answer.
 function thePasteIsAsked(into) {
+  if (theListIsTheLastRead()) return;
   if (into && aFolderIsBusy(into)) return;
   if (!server || !into) return;
   const askedOn = server;
@@ -4515,6 +4552,7 @@ function theUploadSpaceBox(question, request, which) {
 /// mix, in any number"* — and since the thirteenth notes, note 6, it carries
 /// every row chosen, in the list's drawn order.
 function aTransferIsStarted(act) {
+  if (theListIsTheLastRead()) return;
   if (!server) return;
   aTransferIsAskedFor(act, server, theChosenPaths());
 }
@@ -4943,6 +4981,7 @@ function theRowIsOpened(row) {
     if (!theLineIsDown()) theViewerOpensOn(row);
     return;
   }
+  if (theListIsTheLastRead() && !(row.opens && theFolderStillOpens(row.path.bytes))) return;
   if (row.opens) {
     theBrowserIsAskedFor(row.path.bytes);
     return;
@@ -4971,6 +5010,18 @@ let theViewersAsk = 0;
 /// act needing the server is unavailable (`File Browser` L15).
 function theLineIsDown() {
   return Boolean(said && (said.stale || (said.unavailable || []).length > 0));
+}
+
+/// **Whether the list is the one last read**, kept while the connection is
+/// down — `File Browser` L15. No act that needs the server starts from it, by
+/// any key or press.
+function theListIsTheLastRead(answer = said) {
+  return Boolean(answer && answer.still_open);
+}
+
+/// **Whether this folder still opens from what was last read.**
+function theFolderStillOpens(bytes, answer = said) {
+  return Boolean(answer && answer.still_open && answer.still_open.some((one) => theNameKey(one) === theNameKey(bytes)));
 }
 
 /// **The folder's pictures, in the list's order** — the rows a click can

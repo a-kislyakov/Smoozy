@@ -209,3 +209,7 @@
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
 2026-12-20 — GPT-6 (Codex) — Recorded the seven-entry title-bar menu and preserved keyboard routes.
 2026-12-21 — GPT-6 (Codex) — Gave manual update checks their own dialog, with delayed progress, results and retry.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Frame counts in notifications, a restarting server's amber control, Linux's update words, the no-answer sentence, and old text about Keys and transfer colours.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — A notification's frame total only where the range starts at frame 1. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — The setup wrench is solid; one transfer arrow stands in the middle. No auditor has seen it.

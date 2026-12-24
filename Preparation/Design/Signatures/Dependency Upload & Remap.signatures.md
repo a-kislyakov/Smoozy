@@ -104,3 +104,5 @@
 2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *Two files of one name, 2026-12-17* (UI review, batch C).
 
 2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — The message for a file this Blender could not open also names uploading its whole folder. No auditor has seen it.

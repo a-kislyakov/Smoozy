@@ -58,6 +58,9 @@
 //! **Markers used in this file that belong to another document, each with the
 //! document it belongs to.** `Job files and outputs` D18, R18. `Rendering` L8b.
 
+use crate::bytes::{folder_of, relative_to_the_folder, MachineLocation};
+use crate::check::Kind;
+use crate::landing::FIXED;
 use crate::remap::Pair;
 
 /// **The fixing's own first line**, written before anything else the script
@@ -71,6 +74,37 @@ pub fn the_fixing_started_in(stream: &[u8]) -> bool {
     stream.windows(mark.len()).any(|window| window == mark)
 }
 
+/// **M14c: the pairs as the copy is to hold them** — another fixed copy by its
+/// place relative to where this one is published, everything else as it is.
+/// Blender knows a library by its path's text, so a copy named by a whole location
+/// here and by a relative one in the job's own file loads twice.
+///
+/// **Decided here, on the machine, and not on the desktop**: a relative copy reads
+/// right only through the opening folder this same program lays out
+/// ([`crate::opening`]), and a server can still run an older one after the desktop
+/// is updated. An older one goes on writing whole locations.
+///
+/// The staging place is a folder below the published one. **Only inside the one tree
+/// both stand in**: a copy under the old segment keeps its whole location, since a
+/// step out of the tree would leave the folder a render opens from.
+fn as_the_copy_holds_them(pairs: &[Pair], staging: &[u8]) -> Vec<Pair> {
+    let folder = folder_of(&folder_of(staging));
+    let mark = format!("/{FIXED}/").into_bytes();
+    let within = [folder.as_slice(), b"/"].concat();
+    let the_tree = within.windows(mark.len()).position(|window| window == mark).map(|at| &within[..at + mark.len()]);
+    pairs
+        .iter()
+        .cloned()
+        .map(|mut pair| {
+            let at = pair.new_location.as_bytes();
+            if pair.kind == Kind::Library && the_tree.is_some_and(|tree| at.starts_with(tree)) {
+                pair.new_location = MachineLocation::composed(relative_to_the_folder(&folder, at));
+            }
+            pair
+        })
+        .collect()
+}
+
 /// **M14's script for one fixed copy**: the pairs it writes, and the staging
 /// path it saves to.
 ///
@@ -80,7 +114,7 @@ pub fn the_fixing_started_in(stream: &[u8]) -> bool {
 /// assigns is. A path that is not text crosses whole.
 pub fn the_fixing_python(pairs: &[Pair], staging: &[u8]) -> String {
     let pairs =
-        serde_json::to_string(pairs).expect("the pairs are composed of values that always render");
+        serde_json::to_string(&as_the_copy_holds_them(pairs, staging)).expect("the pairs are composed of values that always render");
     let staging = serde_json::to_string(staging).expect("bytes always render");
     // JSON's only string delimiter is the double quote, so three single quotes
     // cannot appear in either document.
@@ -179,8 +213,7 @@ bpy.ops.wm.save_as_mainfile(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bytes::{MachineLocation, RecordedLocation};
-    use crate::check::Kind;
+    use crate::bytes::RecordedLocation;
     use crate::remap::{compose_pair, NewLocation};
 
     fn a_pair() -> Pair {
@@ -193,6 +226,32 @@ mod tests {
             )),
         )
         .expect("the pair composes")
+    }
+
+    /// **M14c: another fixed copy is written relative to where this one is
+    /// published**, never to its staging place; one under the old segment and
+    /// everything else stay whole.
+    #[test]
+    fn another_fixed_copy_is_written_relative_to_where_this_one_is_published() {
+        let library = |at: &str| {
+            compose_pair(
+                Kind::Library,
+                "filepath",
+                &RecordedLocation::as_the_reading_carried_it(b"/Users/a/film/props/cone.blend"),
+                NewLocation::AFixedCopy(MachineLocation::composed(at.as_bytes().to_vec())),
+            )
+            .expect("the pair composes")
+        };
+        let now = library("/s/assets/fixed-2/assets/files/Users/a/film/props/cone.blend");
+        let before = library("/s/assets/fixed/assets/files/Users/a/film/props/cone.blend");
+        let staging = b"/s/assets/fixed-2/assets/files/Users/a/film/lib/.staging/trees.blend.fixing";
+        let held = as_the_copy_holds_them(&[now.clone(), a_pair(), before.clone()], staging);
+        assert_eq!(held[0].new_location.as_bytes(), b"//../props/cone.blend");
+        assert_eq!(held[0].match_text, now.match_text);
+        assert_eq!(held[1..], [a_pair(), before.clone()]);
+        // A copy made under the old segment, as an older desktop asks for one.
+        let old = b"/s/assets/fixed/assets/files/Users/a/film/lib/.staging/trees.blend.fixing";
+        assert_eq!(as_the_copy_holds_them(&[now.clone(), before.clone()], old), [now, before]);
     }
 
     fn the_code_of(script: &str) -> String {

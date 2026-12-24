@@ -13,7 +13,12 @@ use smoozy_job_files_machine::layout::{Area, TheLayout};
 /// own first segment ever colliding with a name this document needs for
 /// itself.
 pub const FILES: &str = "files";
-pub const FIXED: &str = "fixed";
+/// **`fixed-2` from 2026-12-23**: a copy made before then names the other fixed
+/// copies by whole locations, which loads one file twice (M14c). A new segment
+/// has each made again once, and leaves the old ones to the jobs that name them.
+pub const FIXED: &str = "fixed-2";
+/// The segment fixed copies stood under until 2026-12-23.
+pub const FIXED_BEFORE: &str = "fixed";
 pub const REMAPS: &str = "remaps";
 
 /// The asset area's own directory, from `Job files and outputs`' layout.

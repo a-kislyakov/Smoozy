@@ -320,7 +320,7 @@ const WHAT_A_REPLACEMENT_COSTS: &str =
 
 const NEW_KEY_HEADING: &str = "New key";
 const THE_NAME_FIELD: &str = "Name";
-const NAME_IT_AFTER_THE_PROVIDER: &str = "Use your provider's name.";
+const NAME_IT_AFTER_THE_PROVIDER: &str = "Your provider's name";
 const THE_PASSPHRASE_FIELD: &str = "Passphrase";
 const OPTIONAL: &str = "optional";
 const ADVANCED_KEY_TYPE: &str = "Advanced — key type";
@@ -916,10 +916,7 @@ fn the_row_keeps_what_the_check_read<R: Runtime>(app: &AppHandle<R>, row: &KeyRo
             fresh,
         ));
     }
-    if checked.name_now.is_some() {
-        kept.name = checked.name_now.clone();
-    }
-    let has_changes = kept.fingerprint != row.fingerprint || kept.name != row.name;
+    let has_changes = kept.fingerprint != row.fingerprint;
     // A read that raced a replacement, move or forgotten passphrase cannot
     // write its old snapshot over the resulting row.
     if has_changes && key_rows::all(connection).is_ok_and(|current| current.contains(row)) {
@@ -932,19 +929,58 @@ fn the_row_keeps_what_the_check_read<R: Runtime>(app: &AppHandle<R>, row: &KeyRo
 ///
 /// **The dialog draws first and the type control fills in behind it** — three
 /// generations, each its own process, are exactly what P5 keeps off the drawing
-/// thread — so this spawns and answers on the queue.
+/// thread. **So the dialog's own words are posted before anything is probed**
+/// (the Creator, 2026-12-23: the box opened blank for about a second), and the
+/// types follow when the probe answers. On a later opening the reading is in
+/// hand and goes at once.
 #[tauri::command]
 pub fn the_types_the_dialog_may_offer<R: Runtime>(app: AppHandle<R>, request: Option<String>) {
+    // **Never a wait here**: this runs on the drawing thread, and a probe under
+    // way holds the lock until it ends.
+    let in_hand = THE_OFFERED_SET.try_lock().ok().and_then(|held| held.clone());
+    if let Some(offered) = in_hand {
+        the_request_is_answered(&app, TheAnswer::TheTypesTheDialogMayOffer(offered), request.as_deref(), None);
+        return;
+    }
+    the_request_is_answered(
+        &app,
+        TheAnswer::TheTypesTheDialogMayOffer(OfferedSet::StillReading),
+        request.as_deref(),
+        None,
+    );
     let taking = app.clone();
     std::thread::spawn(move || {
         // **The probe writes throwaway keys into the area**, so where the area
-        // cannot be named nothing is probed — see [`the_temporary_area`].
-        let Some(area) = the_temporary_area() else {
-            return;
+        // cannot be named nothing is probed — see [`the_temporary_area`]. **No
+        // type is then offered**, and a press on *Create* is refused in words
+        // rather than left waiting.
+        let offered = match the_temporary_area() {
+            Some(area) => the_reading_for_this_run(&THE_OFFERED_SET, || making::probe_the_offered_set(&area)),
+            None => OfferedSet::Read(Vec::new()),
         };
-        let offered = making::probe_the_offered_set(&area);
         the_request_is_answered(&taking, TheAnswer::TheTypesTheDialogMayOffer(offered), request.as_deref(), None);
     });
+}
+
+/// `Keys` T2. The one reading of the installed tool this run has taken.
+static THE_OFFERED_SET: Mutex<Option<OfferedSet>> = Mutex::new(None);
+
+/// **`Keys` T2: once per application run**, and two openings at once share one
+/// probe. **A reading that found no type at all is not kept**, so a computer
+/// that gains the tools is asked again at the next opening.
+fn the_reading_for_this_run(
+    held: &Mutex<Option<OfferedSet>>,
+    probe: impl FnOnce() -> OfferedSet,
+) -> OfferedSet {
+    let mut held = held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(offered) = held.as_ref() {
+        return offered.clone();
+    }
+    let offered = probe();
+    if !offered.offerable().is_empty() {
+        *held = Some(offered.clone());
+    }
+    offered
 }
 
 /// **`Keys` G1: generation is one act carrying four things**, asked for.
@@ -1031,9 +1067,8 @@ fn the_key_is_made<R: Runtime>(
     let ask = making::TheAsk {
         key_location: smoozy_keys::locations::usual_key_location(&home),
         key_type,
-        comment: name,
+        typed_name: name,
         passphrase: typed.as_ref(),
-        the_default_name_now: the_default_name_now(),
         the_route: route,
     };
     // **`Security and licence` S26's first use**, where the user asked for
@@ -1180,7 +1215,6 @@ fn the_point_is_taken<R: Runtime>(
         started: started.inner(),
     };
     let store = the_store_for_this_system();
-    let default_now = the_default_name_now();
     let Some(temporary_area) = the_temporary_area() else {
         return;
     };
@@ -1196,7 +1230,7 @@ fn the_point_is_taken<R: Runtime>(
     let mut pointed_row = None;
     let answer = match offered {
         Offered::AFirstPoint => {
-            match acts::point_at_a_key(&path, &default_now, &record, &temporary_area) {
+            match acts::point_at_a_key(&path, &record, &temporary_area) {
                 Ok(row) => {
                     pointed_row = Some(("pointedRow", row.identifier.as_text()));
                     the_duplicate_name_statement(&row, &before)
@@ -1208,7 +1242,6 @@ fn the_point_is_taken<R: Runtime>(
             match acts::point_a_row_at(
                 &path,
                 &mending,
-                &default_now,
                 &record,
                 the_store(&store),
                 THE_STORE_DEADLINE,
@@ -1290,7 +1323,6 @@ fn the_duplicate_name_statement(entering: &KeyRow, before: &[KeyRow]) -> TheAnsw
     let fires = before.iter().find(|listed| {
         naming::the_duplicate_name_warning_fires(
             Some(name),
-            entering.was_default_at_entry,
             entering.fingerprint.as_ref().map(|held| &held.value),
             listed,
         )
@@ -2523,16 +2555,6 @@ fn the_saved_servers(
         .collect()
 }
 
-/// **`Keys` G11: the default name, read through the application-identity
-/// adapter at the moment it is needed and nowhere else.**
-fn the_default_name_now() -> String {
-    let names = crate::platform::key_names::the_two_names();
-    naming::default_name(
-        names.login_account_name.as_deref().unwrap_or_default(),
-        names.computer_name.as_deref().unwrap_or_default(),
-    )
-}
-
 /// **L3a's temporary area**, which is where the askpass channel is opened and
 /// where the one reading that needs a scratch file writes. It is never a
 /// directory any module scans for keys and it is swept at application start.
@@ -2697,7 +2719,6 @@ mod tests {
                 read_from: ReadFrom::PrivateFile,
             }),
             name.and_then(Name::what_the_user_typed),
-            false,
         )
         .expect("a row")
     }
@@ -2914,7 +2935,7 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&ran.stdout).trim(),
             format!(
-                r#"{{"asksAfterTheFirstPress":1,"theRefusalSaid":"{THIS_NAME_IS_TOO_LONG}","asksAfterTheSecondPress":2}}"#
+                r#"{{"theBoxReadsAtOnce":"New key","asksBeforeTheTypes":0,"theEarlyPressSent":"hyperstack/typed early/ed25519","thePassphraseStays":true,"asksAfterTheFirstPress":1,"theRefusalSaid":"{THIS_NAME_IS_TOO_LONG}","asksAfterTheSecondPress":2}}"#
             )
         );
     }
@@ -3022,11 +3043,12 @@ globalThis.document = {
 globalThis.window = { innerWidth: 1000, innerHeight: 800 };
 let asks = 0;
 let request;
+let sent = {};
 window.__TAURI__ = {
   core: {
     invoke(command, args) {
       if (command === "the_types_the_dialog_may_offer" || command === "a_key_is_made") request = args.request;
-      if (command === "a_key_is_made") asks += 1;
+      if (command === "a_key_is_made") { asks += 1; sent = args; }
       return Promise.resolve(null);
     },
   },
@@ -3046,18 +3068,34 @@ await settle();
 const make = findAll(document.body, (one) => one.tag === "button")[0];
 make.click();
 await settle();
-// The type probe answers, so a type is chosen and the press is an ordinary one.
-tell("keys:an-answer", {
+// The words arrive first, with no type read yet, and the user goes ahead.
+const theWords = {
   request, answer: "the-key-types", newKeyHeading: "New key", theNameField: "Name",
   thePassphraseField: "Passphrase", advancedKeyType: "Advanced", keyType: "Key type",
   cancel: "Cancel", makeItAndCopy: "Create and copy public key",
-  typeCount: "1", type0: "ed25519", type0IsTheDefault: "yes", theDefaultMark: "Default",
+};
+tell("keys:an-answer", { ...theWords, stillReading: "yes" });
+await settle();
+const theBox = findAll(host, (one) => one.classList.contains("modal"))[0];
+const theBoxReadsAtOnce = findAll(theBox, (one) => one.tag === "h3")[0].textContent;
+const [theName, thePassphrase] = findAll(theBox, (one) => one.tag === "input");
+theName.value = "hyperstack";
+thePassphrase.value = "typed early";
+findAll(theBox, (one) => one.classList.contains("mact"))[0].children[1].click();
+await settle();
+const asksBeforeTheTypes = asks;
+// The types answer, and the waiting press goes with what was typed.
+tell("keys:an-answer", {
+  ...theWords, typeCount: "1", type0: "ed25519", type0IsTheDefault: "yes", theDefaultMark: "Default",
 });
 await settle();
 
 const dialog = findAll(host, (one) => one.classList.contains("modal"))[0];
 const acts = findAll(dialog, (one) => one.classList.contains("mact"))[0];
 const go = acts.children[1];
+const theEarlyPressSent = `${sent.name}/${sent.passphrase}/${sent.keyType}`;
+const thePassphraseStays = thePassphrase.value === "typed early";
+// A second press while the first is under way is not taken.
 go.click();
 await settle();
 const asksAfterTheFirstPress = asks;
@@ -3071,6 +3109,7 @@ const theRefusalSaid = drawn.length ? drawn[0].textContent : "";
 go.click();
 await settle();
 console.log(JSON.stringify({
+  theBoxReadsAtOnce, asksBeforeTheTypes, theEarlyPressSent, thePassphraseStays,
   asksAfterTheFirstPress, theRefusalSaid, asksAfterTheSecondPress: asks,
 }));"#,
         ),
@@ -3849,6 +3888,43 @@ shown("Done").click();
 assert.equal(box(), undefined);
 console.log("ok");
 "#;
+
+    /// **`Keys` T2: one probe for the whole run**, and an answer with no type
+    /// in it is asked again.
+    #[test]
+    fn the_types_are_probed_once_a_run_and_an_empty_answer_is_asked_again() {
+        let held = Mutex::new(None);
+        let probes = std::cell::Cell::new(0);
+        let ask = |answer: OfferedSet| {
+            the_reading_for_this_run(&held, || {
+                probes.set(probes.get() + 1);
+                answer
+            })
+        };
+        assert_eq!(ask(OfferedSet::NoGenerator), OfferedSet::NoGenerator);
+        assert_eq!(ask(OfferedSet::Read(Vec::new())), OfferedSet::Read(Vec::new()));
+        let read = OfferedSet::Read(vec![KeyType::Ed25519]);
+        assert_eq!(ask(read.clone()), read);
+        assert_eq!(ask(OfferedSet::NoGenerator), read);
+        assert_eq!(probes.get(), 3);
+    }
+
+    /// **The box's words never wait for the probe** (the Creator, 2026-12-23).
+    #[test]
+    fn the_new_key_words_are_posted_before_the_types_are_probed() {
+        let file = this_file();
+        let at = file.find("pub fn the_types_the_dialog_may_offer<").expect("the command");
+        let body = &file[at..at + file[at..].find("\n}\n").expect("it closes")];
+        let words = body.find("OfferedSet::StillReading").expect("the words go first");
+        assert!(words < body.find("thread::spawn").expect("the probe is off this thread"));
+        let said = format!(
+            "{:?}",
+            the_types_say(Event::about(About::TheRun, "keys:test"), &OfferedSet::StillReading)
+        );
+        for name in ["newKeyHeading", "theNameField", "makeItAndCopy", "cancel", "stillReading"] {
+            assert!(said.contains(name), "{name} waits for the probe");
+        }
+    }
 
     /// **Fix-here item 31: a field name is made once and kept.**
     #[test]

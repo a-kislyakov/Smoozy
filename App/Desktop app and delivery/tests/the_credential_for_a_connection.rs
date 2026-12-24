@@ -315,9 +315,8 @@ fn a_protected_key(area: &Path) -> PathBuf {
         &smoozy_desktop::keys::making::TheAsk {
             key_location: area.join(".ssh"),
             key_type: smoozy_keys::types::KeyType::Ed25519,
-            comment: "smoozy-credential".to_string(),
+            typed_name: "smoozy-credential".to_string(),
             passphrase: Some(&typed),
-            the_default_name_now: "somebody@somewhere".to_string(),
             the_route: the_route(area),
         },
         &smoozy_desktop::keys::TheRecordItself::over(record.connection()),
@@ -349,7 +348,6 @@ fn a_row_holding(at: &Path, subject: &Subject) -> KeyRow {
         at.to_path_buf(),
         None,
         None,
-        false,
     )
     .expect("a row");
     row.passphrase = Some(PassphraseReference {

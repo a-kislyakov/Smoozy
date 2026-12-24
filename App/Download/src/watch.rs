@@ -582,4 +582,20 @@ mod tests {
         assert_eq!(active.len(), 1);
         assert_eq!(active[0].path, b"mist/frame_0001.exr");
     }
+
+    /// **W2's bound**: one half with one download, below it with more, and
+    /// nothing where a walk takes no time.
+    #[test]
+    fn all_the_walks_together_take_half_the_channel_at_most() {
+        use std::time::Duration;
+        let slow = THE_PAUSE * 3;
+        assert_eq!(the_share_of_the_channel_all_the_walks_take(slow, 1), (slow.as_nanos(), slow.as_nanos() * 2));
+        assert_eq!(the_share_of_the_channel_all_the_walks_take(slow, 3), (slow.as_nanos() * 3, slow.as_nanos() * 6));
+        for walk in [Duration::ZERO, THE_PAUSE / 5, THE_PAUSE, slow] {
+            for downloads in 0..5 {
+                let (working, cycle) = the_share_of_the_channel_all_the_walks_take(walk, downloads);
+                assert!(cycle > 0 && working * 2 <= cycle, "{walk:?} {downloads}: {working}/{cycle}");
+            }
+        }
+    }
 }

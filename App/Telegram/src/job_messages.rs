@@ -350,6 +350,9 @@ pub const THE_UPDATED_LINES_FORMAT: &str = "r";
 pub const A_FINISHED_ENDING: &str = "Finished.";
 /// **`Telegram` C1e: a successful first-frame check's compact ending.**
 pub const FIRST_FRAME_READY: &str = "First frame ready for review.";
+/// **The word a job's start is cut to when a question takes its place**
+/// (`Telegram` A3 as added 2026-12-23).
+pub const A_START_ITS_QUESTION_REPLACED: &str = "Started.";
 pub const A_FAILED_ENDING: &str = "🔴 Failed.";
 pub const A_STOPPED_ENDING: &str = "Stopped.";
 /// *Interrupted.* since 2026-11-11 (the four questions, scout 3.24): it read
@@ -657,10 +660,12 @@ pub struct AFailedJob {
     /// The subject generation the buttons are valid in (R1).
     pub generation: String,
     pub attempt: u32,
-    /// The frame the render was on, and the job's frame count, where known.
+    /// The frame the render was on, and the job's frame count, **which is
+    /// handed in only where the range starts at frame 1** (E1, 2026-12-23:
+    /// *at frame 1061 of 240* says nothing).
     /// **The frame is signed** — `Specs/Render Settings`: a range may start
     /// below zero (the four questions, batch 4's S2 leftover).
-    pub at_frame: Option<(i64, u64)>,
+    pub at_frame: Option<(i64, Option<u64>)>,
     /// The exit status verbatim; nothing where none was reaped (`Rented-server
     /// runtime` M21).
     pub exit_status: Option<i32>,
@@ -858,7 +863,8 @@ pub fn the_failure_message(failed: &AFailedJob) -> AComposedMessage {
         }
     } else {
         let at = match failed.at_frame {
-            Some((frame, of)) => format!(" at frame {frame} of {of}"),
+            Some((frame, Some(of))) => format!(" at frame {frame} of {of}"),
+            Some((frame, None)) => format!(" at frame {frame}"),
             None => String::new(),
         };
         let status = match failed.exit_status {
@@ -1235,9 +1241,12 @@ impl TheIdleMessage {
 /// Added 2026-10-12, held-job piece B.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WhatTheHoldWaitsFor {
-    /// **A person's answer** — the first-frame check's second job, and a job
-    /// held at the start of its render.
+    /// **A person's answer** to the first-frame check's question.
     TheUsersAnswer,
+    /// **A person's answer about a job held at the start of its render**
+    /// (`Queue & History`'s second kind; `Telegram` A3 as added 2026-12-23),
+    /// asked and answered in the app's own words.
+    TheUsersAnswerAtItsStart,
     /// **The desktop's release after the driver update** — a hold whose reason
     /// is *the driver* (`Rendering` S18a; `Server Setup` R1c). Nothing waits
     /// on the user.
@@ -1252,7 +1261,7 @@ impl WhatTheHoldWaitsFor {
     /// and its ending as any job's. **The one home of this rule.**
     pub fn the_phone_is_told(self) -> bool {
         match self {
-            WhatTheHoldWaitsFor::TheUsersAnswer => true,
+            WhatTheHoldWaitsFor::TheUsersAnswer | WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart => true,
             WhatTheHoldWaitsFor::TheDriverUpdate => false,
         }
     }
@@ -1308,10 +1317,13 @@ pub enum TheAnswer {
 }
 
 impl TheAnswer {
-    fn in_words(self, frames_held: u64) -> String {
-        match self {
-            TheAnswer::GoOn => format!("Render all \u{2014} {} {}", with_thousands(frames_held), frames_word(frames_held)),
-            TheAnswer::Dont => "Cancel job".to_string(),
+    /// The button's own words, under the question it answers.
+    fn in_words(self, asked: WhatTheHoldWaitsFor, frames_held: u64) -> String {
+        match (self, asked) {
+            (TheAnswer::GoOn, WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart) => "Continue anyway".to_string(),
+            (TheAnswer::Dont, WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart) => "Stop this job".to_string(),
+            (TheAnswer::GoOn, _) => format!("Render all \u{2014} {} {}", with_thousands(frames_held), frames_word(frames_held)),
+            (TheAnswer::Dont, _) => "Cancel job".to_string(),
         }
     }
 }
@@ -1367,7 +1379,7 @@ pub fn the_questions_two_answers(
     [TheAnswer::GoOn, TheAnswer::Dont]
         .into_iter()
         .map(|answer| AButtonToOffer {
-            label: answer.in_words(frames_held),
+            label: answer.in_words(WhatTheHoldWaitsFor::TheUsersAnswer, frames_held),
             action: match answer {
                 TheAnswer::GoOn => ANSWER_A_WAITING_JOB,
                 TheAnswer::Dont => ASK_TO_CANCEL_THE_JOB,
@@ -1380,6 +1392,68 @@ pub fn the_questions_two_answers(
             }),
         })
         .collect()
+}
+
+/// **Why a job was stopped as its render started**, handed in by the worker
+/// off the hold record's reason (`Job files and outputs` H1's three).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhyAJobIsHeldAtItsStart {
+    ItWritesNoFiles,
+    TwoOutputsWriteToOneFile,
+    PartOfItIsWrittenOutsideItsFolder,
+}
+
+impl WhyAJobIsHeldAtItsStart {
+    /// The app's own sentences (`Design/Queue & History § What the job
+    /// writes`).
+    fn in_words(self) -> &'static str {
+        match self {
+            WhyAJobIsHeldAtItsStart::ItWritesNoFiles => {
+                "This job writes no files. Rendering it costs server time and saves nothing."
+            }
+            WhyAJobIsHeldAtItsStart::TwoOutputsWriteToOneFile => {
+                "Two of this job's outputs write to the same file. One will overwrite the other."
+            }
+            WhyAJobIsHeldAtItsStart::PartOfItIsWrittenOutsideItsFolder => {
+                "Part of this job's output is written outside its folder. Those files are not downloaded."
+            }
+        }
+    }
+}
+
+/// **On an answer's record: the question was about a job held at its start**,
+/// so what was answered is still told in these words once the hold record has
+/// gone.
+pub const ASKED_AT_ITS_START: &str = "asked_at_its_start";
+
+/// **`Telegram` A3 as added 2026-12-23 — a job held at the start of its
+/// render, asked about**: *Needs your answer.*, each condition in the app's
+/// words, and the app's two answers in its order. Each press sends its answer
+/// at once, as the app's does. **The payload names no range**: with one, the
+/// job's message would take the job for a range let go by *Render all*.
+pub fn the_question_at_its_start(
+    server: &(impl TheServersName + ?Sized),
+    label: &str,
+    why: &[WhyAJobIsHeldAtItsStart],
+) -> AComposedMessage {
+    let mut body = "Needs your answer.".to_string();
+    for one in why {
+        body.push('\n');
+        body.push_str(one.in_words());
+    }
+    let buttons = [TheAnswer::Dont, TheAnswer::GoOn]
+        .into_iter()
+        .map(|answer| AButtonToOffer {
+            label: answer.in_words(WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart, 0),
+            action: ANSWER_A_WAITING_JOB,
+            payload: json!({
+                "labels": { "server": server, "label": label },
+                "answer": answer,
+                ASKED_AT_ITS_START: true,
+            }),
+        })
+        .collect();
+    AComposedMessage { text: a_user_message(server, label, "", &body), buttons }
 }
 
 /// **`Telegram` A2: *Cancel job* asked in place, on the question itself** —
@@ -1425,13 +1499,13 @@ pub fn the_question_asks_to_cancel(
 /// **`Telegram` A3 and `Rented-server runtime` U14 — the answer that lost is
 /// told which answer was applied, and when**, as a recorded outcome and never
 /// as a failure. The moment is the machine's, written as C2a writes one.
-pub fn the_answer_already_applied(server: &(impl TheServersName + ?Sized), label: &str, applied: TheAnswer, frames_held: u64, at: SystemTime) -> AMarkedText {
-    a_user_message(server, label, "", &format!("Already answered \u{201c}{}\u{201d} at {}.", applied.in_words(frames_held), the_moment_in_utc(at)))
+pub fn the_answer_already_applied(server: &(impl TheServersName + ?Sized), label: &str, asked: WhatTheHoldWaitsFor, applied: TheAnswer, frames_held: u64, at: SystemTime) -> AMarkedText {
+    a_user_message(server, label, "", &format!("Already answered \u{201c}{}\u{201d} at {}.", applied.in_words(asked, frames_held), the_moment_in_utc(at)))
 }
 
 /// `Telegram` A3/R7a: the recorded answer under the job's head.
-pub fn the_answer_was_applied(server: &(impl TheServersName + ?Sized), label: &str, applied: TheAnswer, frames_held: u64) -> AMarkedText {
-    a_user_message(server, label, "", &format!("Answered \u{201c}{}\u{201d}.", applied.in_words(frames_held)))
+pub fn the_answer_was_applied(server: &(impl TheServersName + ?Sized), label: &str, asked: WhatTheHoldWaitsFor, applied: TheAnswer, frames_held: u64) -> AMarkedText {
+    a_user_message(server, label, "", &format!("Answered \u{201c}{}\u{201d}.", applied.in_words(asked, frames_held)))
 }
 
 /// **What the dependency's recorded ending was** (`Rented-server runtime`
@@ -1951,8 +2025,8 @@ mod tests {
             the_finishing_message(&AFinishedJob { server: server.clone(), label: job.into(), frames: 3, started: at(0), ended: at(60), group: None, files: None }).unwrap(),
             what_the_group_says(&server, job, &[member(Some(AMembersEnding::Finished { frames: 3, files: None }), 0, 60)]).unwrap(),
             the_waiting_message(&waiting).unwrap().text,
-            the_answer_was_applied(&server, job, TheAnswer::GoOn, 3),
-            the_answer_already_applied(&server, job, TheAnswer::Dont, 3, at(0)),
+            the_answer_was_applied(&server, job, WhatTheHoldWaitsFor::TheUsersAnswer, TheAnswer::GoOn, 3),
+            the_answer_already_applied(&server, job, WhatTheHoldWaitsFor::TheUsersAnswer, TheAnswer::Dont, 3, at(0)),
             the_drop_message(&server, job, 3, 1, TheDependencyEnded::Failed),
             the_drop_for_a_removed_blender(&server, job, "4.5"), the_stop_was_sent(&server, job),
             the_stops_outcome(&server, job, &AStopsOutcome::Stopped { frames_on_the_server: 1, frames_not_rendered: 2 }),
@@ -1984,7 +2058,7 @@ mod tests {
             label: "Kitchen \u{2014} final".into(),
             generation: "1".into(),
             attempt: 1,
-            at_frame: Some((148, 240)),
+            at_frame: Some((148, Some(240))),
             exit_status: Some(1),
             frames_on_the_server: 147,
             ordinary_output: ordinary,
@@ -2029,9 +2103,12 @@ mod tests {
     fn four_questions_s2_a_failure_below_zero_says_its_frame() {
         use ACollectionOutcome::*;
         let mut failed = kitchen(TheCause::TheMachinesOwn, Collected, CollectedAndTheStreamWasEmpty);
-        failed.at_frame = Some((-3, 10));
+        failed.at_frame = Some((-3, None));
         let lines: Vec<String> = the_failure_message(&failed).text.lines().map(str::to_string).collect();
-        assert_eq!(lines[2], "🔴 Failed at frame -3 of 10. Blender exited with an error.");
+        assert_eq!(lines[2], "🔴 Failed at frame -3. Blender exited with an error.");
+        // **2026-12-23**: *at frame 1061 of 240* was said of frames 1001–1240.
+        failed.at_frame = Some((1061, None));
+        assert!(the_failure_message(&failed).text.contains("\n🔴 Failed at frame 1061. Blender"));
     }
 
     /// **The phone says how Blender ended in words, never a bare exit code**,
@@ -2123,10 +2200,44 @@ mod tests {
     #[test]
     fn the_winning_answer_is_told_which_was_applied() {
         assert_eq!(
-            the_answer_was_applied("RunPod 4090", "Kitchen \u{2014} final", TheAnswer::GoOn, 240),
+            the_answer_was_applied("RunPod 4090", "Kitchen \u{2014} final", WhatTheHoldWaitsFor::TheUsersAnswer, TheAnswer::GoOn, 240),
             "RunPod 4090\nKitchen — final\nAnswered “Render all — 240 frames”."
         );
-        assert_eq!(the_answer_was_applied("RunPod 4090", "Kitchen", TheAnswer::Dont, 3), "RunPod 4090\nKitchen\nAnswered “Cancel job”.");
+        assert_eq!(the_answer_was_applied("RunPod 4090", "Kitchen", WhatTheHoldWaitsFor::TheUsersAnswer, TheAnswer::Dont, 3), "RunPod 4090\nKitchen\nAnswered “Cancel job”.");
+    }
+
+    /// **`Telegram` A3 as added 2026-12-23 — a job held at the start of its
+    /// render is asked about in the app's words**, each condition named, and
+    /// its answers and what was answered are never the first-frame question's.
+    #[test]
+    fn a_job_held_at_its_start_is_asked_about_in_the_apps_words() {
+        use WhyAJobIsHeldAtItsStart::*;
+        for (why, said) in [
+            (ItWritesNoFiles, "This job writes no files. Rendering it costs server time and saves nothing."),
+            (TwoOutputsWriteToOneFile, "Two of this job's outputs write to the same file. One will overwrite the other."),
+            (
+                PartOfItIsWrittenOutsideItsFolder,
+                "Part of this job's output is written outside its folder. Those files are not downloaded.",
+            ),
+        ] {
+            let question = the_question_at_its_start("RunPod 4090", "Kitchen", &[why]);
+            assert_eq!(question.text, format!("RunPod 4090\nKitchen\nNeeds your answer.\n{said}"));
+            assert_eq!(labels(&question), ["Stop this job", "Continue anyway"]);
+            assert!(question.buttons.iter().all(|button| button.action == ANSWER_A_WAITING_JOB
+                && button.payload.get("the_frames").is_none()));
+            assert_eq!(question.buttons[0].payload["answer"], json!(TheAnswer::Dont));
+            assert_eq!(question.buttons[1].payload["answer"], json!(TheAnswer::GoOn));
+        }
+        let two = the_question_at_its_start("RunPod 4090", "Kitchen", &[ItWritesNoFiles, PartOfItIsWrittenOutsideItsFolder]);
+        assert_eq!(two.text.matches("Needs your answer.").count(), 1);
+        assert_eq!(two.text.lines().count(), 5);
+        let asked = WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart;
+        assert_eq!(
+            the_answer_was_applied("RunPod 4090", "Kitchen", asked, TheAnswer::GoOn, 240),
+            "RunPod 4090\nKitchen\nAnswered \u{201c}Continue anyway\u{201d}."
+        );
+        assert!(the_answer_already_applied("RunPod 4090", "Kitchen", asked, TheAnswer::Dont, 240, at(0))
+            .contains("Already answered \u{201c}Stop this job\u{201d} at "));
     }
 
     /// **The twenty-eighth notes, note 16 — the phone's words.** `/stop` on a
@@ -2684,7 +2795,7 @@ mod tests {
             [ANSWER_A_WAITING_JOB, ASK_TO_CANCEL_THE_JOB]
         );
         assert_eq!(
-            the_answer_already_applied("RunPod 4090", "Kitchen \u{2014} final", TheAnswer::GoOn, 240, at(0)),
+            the_answer_already_applied("RunPod 4090", "Kitchen \u{2014} final", WhatTheHoldWaitsFor::TheUsersAnswer, TheAnswer::GoOn, 240, at(0)),
             "RunPod 4090\nKitchen — final\nAlready answered “Render all — 240 frames” at 1 Jan 1970, 00:00:00 UTC."
         );
         // **The drop names the held count without *the other***: the held job

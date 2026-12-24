@@ -912,7 +912,7 @@ fn the_four_and_five_three() -> Vec<(u16, u16, PathBuf)> {
         3,
         PathBuf::from(
             std::env::var("SMOOZY_DESK_BLENDER_53")
-                .unwrap_or_else(|_| "/Applications/Blender 5.3.app/Contents/MacOS/Blender".to_string()),
+                .unwrap_or_else(|_| "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender".to_string()),
         ),
     ));
     all

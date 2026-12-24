@@ -280,6 +280,8 @@ const RENDERING_WORD: &str = "rendering";
 const WAITING_WORD: &str = "waiting";
 /// **A waiting row's status word** — scout 3.29, 2026-11-11: it had none.
 const WAITING_STATUS: &str = "Waiting";
+/// The grey dot of an entry that only waits (`web/the-queue.css`).
+const IT_ONLY_WAITS: &str = "waits";
 const LAST_SEEN: &str = "last seen";
 /// The separator a folded heading's parts carry between them — the drawing's
 /// own middle dot, sent as a word so the page writes none.
@@ -654,6 +656,13 @@ const DID_NOT_RENDER_ON_THIS_FRAME: &str = "did not render on this frame.";
 const LATEST: &str = "latest";
 const NOT_COLOUR_ACCURATE: &str = "Not colour-accurate.";
 const NO_FRAME_FINISHED: &str = "No frames finished.";
+
+/// ***Preview cleared after 30 days.***, the number read from the one constant
+/// that holds it (`State, identity and recovery` R16).
+fn the_preview_was_cleared() -> Prose {
+    let days = smoozy_state::lifetimes::PREVIEW_AGE_PERIOD.as_secs() / (24 * 60 * 60);
+    Prose::new(format!("Preview cleared after {}.", crate::typography::a_figure_with_its_unit(days, "days")))
+}
 /// **`Design/Queue & History § The entry's controls`: the group's heading**,
 /// and the grey line on a server whose Smoozy is older. The twenty-first
 /// notes, note 7.
@@ -1733,6 +1742,9 @@ pub struct ThePreview {
     /// Where no frame finished there is no picture and one line sits where it
     /// was (Design).
     pub nothing_to_show: bool,
+    /// **There was a picture, and it was cleared by age**: the same line says
+    /// so instead (`Specs/Queue & History § A job's frame preview`).
+    pub it_was_cleared: bool,
     /// **No copy is held yet and one is on its way** — `Design/Queue & History
     /// § A preview on its way`: the page draws a box at the picture's place
     /// and the rows under it unseen. No frame, no picture and no word go with
@@ -2940,6 +2952,12 @@ pub fn what_is_held(
         }
         entry.status = status;
         entry.status_is = status_is;
+        // **A job that only waits says so, with the grey dot** (`Design/Queue
+        // & History § A rendering entry`), the word its row has.
+        if matches!(state, QueueState::Waiting) && !*stale && entry.status.is_empty() {
+            entry.status = vec![APart::words(WAITING_STATUS)];
+            entry.status_is = IT_ONLY_WAITS;
+        }
         entry.stop_or_cancel = stop_or_cancel;
         // **While the reading is not updating no act reaches the machine**, so
         // *Files on the server* and its link go with *Stop* and *Cancel*.
@@ -4657,7 +4675,8 @@ fn the_decline_is_applied(held: &mut TheQueueOnScreen, declined: &mut Option<ADe
             if let (Some((server, how_many)), Some(entry)) =
                 (&held.the_entry_waits_behind_untracked_work, held.entry.as_mut())
             {
-                if server == was && entry.status.is_empty() {
+                if server == was && entry.status_is == IT_ONLY_WAITS {
+                    entry.status_is = "";
                     entry.status = vec![APart::said(
                         THE_SERVER_IS_BUSY_WITH,
                         how_many.to_string(),
@@ -7237,7 +7256,8 @@ fn the_preview_is_said(mut event: Event, preview: &ThePreview, prefix: &str) -> 
         .saying(key("frameHeading"), Said::Prose(Prose::new(FRAME_PREVIEW)))
         .saying(key("notColourAccurate"), Said::Prose(Prose::new(NOT_COLOUR_ACCURATE)));
     if preview.nothing_to_show {
-        return event.saying(key("previewNothing"), Said::Prose(Prose::new(NO_FRAME_FINISHED)));
+        let said = if preview.it_was_cleared { the_preview_was_cleared() } else { Prose::new(NO_FRAME_FINISHED) };
+        return event.saying(key("previewNothing"), Said::Prose(said));
     }
     // **A preview on its way says so, and no frame**: the rows the page keeps
     // unseen under the box take their words below, so they hold the room the
@@ -7568,7 +7588,8 @@ pub fn the_dismiss_box(the_only_record_of: &str) -> TheBoxThatAsks {
         )]],
         keep: KEEP_THE_NOTICE,
         go_ahead: vec![APart::words(DISMISS)],
-        grave: false,
+        // It removes the only record of that job.
+        grave: true,
         go_ahead_act: TheActOnAJob::DismissTheNotice,
         per_server: Vec::new(),
     }
@@ -8050,6 +8071,11 @@ pub(crate) mod tests {
 
             let plain = what_is_held(&holds, Some(&record), None);
             assert_eq!(plain.lines[0].rows[0].state, Some(WAITING_STATUS), "an ordinary waiting job says *Waiting* (the four questions, scout 3.29)");
+            // **And so does its page, with the grey dot** — the reading of
+            // 2026-12-22, row 3: it drew an amber dot and no words.
+            let entry = plain.entry.as_ref().expect("the entry");
+            assert_eq!((entry.status.clone(), entry.status_is), (vec![APart::words("Waiting")], "waits"));
+            assert!(include_str!("../../web/the-queue.css").contains(".sdot.waits { background: var(--idle); }"));
 
             holds.the_reading_says_the_line_waits_for_room_at(&server.as_text(), connection, Some(made.job.clone()));
             let screen = what_is_held(&holds, Some(&record), None);
@@ -9051,8 +9077,8 @@ console.log(JSON.stringify(drawn));
         };
         assert_eq!(
             status_after(behind_a_render(), None),
-            (true, Vec::new()),
-            "before Ignore, the banner says it and the entry says nothing"
+            (true, vec![APart::words(WAITING_STATUS)]),
+            "before Ignore, the banner says it and the entry only waits"
         );
         assert_eq!(
             status_after(behind_a_render(), Some(server.as_text())),
@@ -9068,11 +9094,11 @@ console.log(JSON.stringify(drawn));
         // **Nothing untracked is rendering and mine starts next**: the
         // untracked work is not why it waits, so nothing is said.
         let mine_next = held_with(vec![job(&one, QueueState::Waiting), job(&mine.job, QueueState::Waiting)], Some(&mine.job));
-        assert_eq!(status_after(mine_next, Some(server.as_text())), (false, Vec::new()));
+        assert_eq!(status_after(mine_next, Some(server.as_text())), (false, vec![APart::words(WAITING_STATUS)]));
         // **Another server's decline says nothing here.**
         assert_eq!(
             status_after(behind_a_render(), Some("another server".to_string())),
-            (true, Vec::new())
+            (true, vec![APart::words(WAITING_STATUS)])
         );
         let _ = std::fs::remove_dir_all(&path);
     }
@@ -10474,6 +10500,7 @@ console.log(JSON.stringify(drawn));
         };
         let asked = the_queue_as_asked(with_two.clone(), Some(TheQueueAsk::Dismiss), Some("job-attic"));
         assert_eq!(asked.asking, Some(the_dismiss_box("Attic")));
+        assert!(the_dismiss_box("Attic").grave, "it removes the job's only record, so it is red");
         assert_eq!(asked.asking.as_ref().unwrap().go_ahead_act, TheActOnAJob::DismissTheNotice);
         assert_eq!(asked.the_dropped_job_asked_about.as_deref(), Some("job-attic"));
         let text = said(&the_queue_says(&asked));

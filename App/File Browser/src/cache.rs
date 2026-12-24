@@ -103,6 +103,11 @@ impl ListingTree {
         self.folders.iter().find(|entry| entry.path == path)
     }
 
+    /// The folders held, which are the ones that open while the line is down.
+    pub fn the_folders_held(&self) -> impl Iterator<Item = &str> {
+        self.folders.iter().map(|entry| entry.path.as_str())
+    }
+
     pub fn folders_held(&self) -> usize {
         self.folders.len()
     }

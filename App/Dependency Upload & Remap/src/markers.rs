@@ -703,13 +703,14 @@ mod tests {
     /// control waits for a running sitting (round 5, notes 3 and 4).
     /// 201 from 2026-11-30: A9j, the *may not fit* warning once the upload's
     /// total is known, and the full-server-disk refusal wording (wants 7 and 8).
+    /// 202 from 2026-12-23: M14c, each fixed copy has one path in a render.
     #[test]
-    fn the_plan_defines_two_hundred_and_one_distinct_clauses() {
+    fn the_plan_defines_two_hundred_and_two_distinct_clauses() {
         let plan =
             fs::read_to_string(the_architecture_folder().join(format!("{THIS_PLANS_NAME}.md")))
                 .expect("the plan is readable");
         let defined: HashSet<String> = the_clauses_defined_by(&plan).into_iter().collect();
-        assert_eq!(defined.len(), 201, "{:?}", {
+        assert_eq!(defined.len(), 202, "{:?}", {
             let mut sorted: Vec<&String> = defined.iter().collect();
             sorted.sort();
             sorted

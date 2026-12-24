@@ -1387,6 +1387,134 @@ mod on_a_desk_with_a_socket_pair {
         }
     }
 
+    /// **`File Browser` X9: *Resume* of an upload *Keep both* set aside goes on
+    /// into the new folder**: what landed there is skipped, the rest lands
+    /// beside it, and the folder it was set aside from is left alone.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_kept_both_folder_left_over_goes_on_into_its_new_folder() {
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("keep-both-resume");
+        let kitchen = scratch.folder("here").join("kitchen");
+        let there = scratch.folder("machine");
+        std::fs::create_dir_all(&kitchen).expect("made");
+        std::fs::write(kitchen.join("a.png"), b"this week").expect("written");
+        std::fs::write(kitchen.join("new.png"), b"new").expect("written");
+        std::fs::create_dir_all(there.join("kitchen")).expect("made");
+        std::fs::write(there.join("kitchen").join("a.png"), b"last week").expect("written");
+        let record: Arc<dyn TheRecordAnUploadWrites> = Arc::new(ARecordHere(Mutex::new(
+            LocalRecord::open_at(&a_record_file_in(&scratch)).expect("opens"),
+        )));
+        let machine = a_machine(program, &scratch.at, 1);
+        let point = APointLending::over(&machine).await;
+        let the_run = TheRunsTransfers::for_this_run();
+        let mut asked = an_upload_of(vec![kitchen], &there);
+        let mut ready = an_upload_is_prepared(&asked, &point.sessions, record.as_ref()).await.expect("prepared");
+        assert_eq!(
+            the_answer_is_applied(&mut ready, Some(CollisionAnswer::KeepBoth), &point.sessions, record.as_ref()).await,
+            WhatTheAnswerLeft::ItGoes
+        );
+        // **It was cut off after one file.**
+        let request = ready.request.record.as_text();
+        drop(ready);
+        std::fs::create_dir_all(there.join("kitchen (2)")).expect("made");
+        std::fs::write(there.join("kitchen (2)").join("a.png"), b"this week").expect("written");
+
+        let mut again = None;
+        record.with_the_record(&mut |connection| {
+            again = smoozy_desktop::surface::transfers::what_continue_uploads_again(connection, &asked.server_row, &request);
+        });
+        let (destination, picked) = again.expect("the request says what it sends");
+        assert_eq!(destination, asked.destination);
+        let (chosen, arriving_as): (Vec<Vec<u8>>, Vec<Vec<u8>>) = picked.into_iter().unzip();
+        assert_eq!(arriving_as, [b"kitchen (2)".to_vec()]);
+        asked.chosen = chosen.iter().map(|one| PathBuf::from(String::from_utf8(one.clone()).expect("text"))).collect();
+        let mut ready = smoozy_desktop::uploading::an_upload_is_prepared_as(&asked, Some(&arriving_as), &point.sessions, record.as_ref())
+            .await
+            .expect("prepared");
+        assert_eq!(
+            the_answer_is_applied(&mut ready, Some(CollisionAnswer::SkipExisting), &point.sessions, record.as_ref()).await,
+            WhatTheAnswerLeft::ItGoes
+        );
+        let came_to = the_upload_runs(ready, &point.sessions, &the_run, Arc::clone(&record), &WhatWasPublished::default()).await;
+        assert_eq!((came_to.uploaded, came_to.skipped), (1, 1), "{came_to:?}");
+        assert_eq!(what_stands_under(&there.join("kitchen")), ["a.png"]);
+        assert_eq!(std::fs::read(there.join("kitchen (2)").join("new.png")).expect("landed"), b"new");
+    }
+
+    /// **`File Browser` X9: *Keep both* sets a whole arriving folder aside**
+    /// under one new name, every folder and file beneath it landing there, and
+    /// the folder on the server is left as it was. A folder with no clash
+    /// inside still merges. **Until 2026-12-22 each clashing file was renamed
+    /// and the rest went into the old folder**, so a new scene read last
+    /// week's textures. **The record holds where each file went**, so the
+    /// Transfers row names the new folder.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn keep_both_on_a_folder_sets_the_whole_folder_aside() {
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("keep-both-folder");
+        let here = scratch.folder("here");
+        let there = scratch.folder("machine");
+        let kitchen = here.join("kitchen");
+        std::fs::create_dir_all(kitchen.join("maps")).expect("made");
+        std::fs::create_dir_all(kitchen.join("empty")).expect("made");
+        std::fs::write(kitchen.join("a.png"), b"this week").expect("written");
+        std::fs::write(kitchen.join("new.png"), b"new").expect("written");
+        std::fs::write(kitchen.join("maps").join("wood.png"), b"wood").expect("written");
+        let props = here.join("props");
+        std::fs::create_dir_all(&props).expect("made");
+        std::fs::write(props.join("cup.png"), b"cup").expect("written");
+        std::fs::create_dir_all(there.join("kitchen").join("maps")).expect("made");
+        std::fs::write(there.join("kitchen").join("a.png"), b"last week").expect("written");
+        std::fs::create_dir_all(there.join("props")).expect("made");
+        std::fs::write(there.join("props").join("jug.png"), b"jug").expect("written");
+
+        let record: Arc<dyn TheRecordAnUploadWrites> = Arc::new(ARecordHere(Mutex::new(
+            LocalRecord::open_at(&a_record_file_in(&scratch)).expect("opens"),
+        )));
+        let machine = a_machine(program, &scratch.at, 1);
+        let point = APointLending::over(&machine).await;
+        let the_run = TheRunsTransfers::for_this_run();
+        let published = WhatWasPublished::default();
+        let asked = an_upload_of(vec![kitchen, props], &there);
+        let mut ready = an_upload_is_prepared(&asked, &point.sessions, record.as_ref()).await.expect("prepared");
+        assert_eq!(ready.the_walk.colliding, 1);
+        assert_eq!(
+            the_answer_is_applied(&mut ready, Some(CollisionAnswer::KeepBoth), &point.sessions, record.as_ref()).await,
+            WhatTheAnswerLeft::ItGoes
+        );
+        let came_to = the_upload_runs(ready, &point.sessions, &the_run, Arc::clone(&record), &published).await;
+        assert_eq!((came_to.uploaded, came_to.failed.len()), (4, 0), "{came_to:?}");
+        let mut standing = what_stands_under(&there);
+        standing.retain(|one| !one.contains(".smoozy-staging"));
+        assert_eq!(
+            standing,
+            [
+                "kitchen",
+                "kitchen (2)",
+                "kitchen (2)/a.png",
+                "kitchen (2)/empty",
+                "kitchen (2)/maps",
+                "kitchen (2)/maps/wood.png",
+                "kitchen (2)/new.png",
+                "kitchen/a.png",
+                "kitchen/maps",
+                "props",
+                "props/cup.png",
+                "props/jug.png",
+            ]
+        );
+        assert_eq!(std::fs::read(there.join("kitchen").join("a.png")).expect("kept"), b"last week");
+        assert_eq!(std::fs::read(there.join("kitchen (2)").join("a.png")).expect("beside"), b"this week");
+
+        let mut counted = Vec::new();
+        record.with_the_record(&mut |connection| {
+            counted = UploadRequests::over(connection).every_request_counted_for(&asked.server_row).expect("counted");
+        });
+        assert_eq!(counted[0].picked.as_ref().expect("something was picked").first, b"kitchen (2)");
+    }
+
     /// **A job waiting on the stand-in machine**, as a submission writes its
     /// provisional record, naming its `.blend` there. Step 10c's Files' owed
     /// acts piece 2.
@@ -2456,10 +2584,12 @@ mod on_a_desk_with_a_socket_pair {
     }
 
     /// **`File Browser` M7, `File Browser` M8 and `File Browser` X9 against OpenSSH's own `sftp-server`,
-    /// through the server's own point**: a folder copied into a folder holding
-    /// one of the same names merges, the clash is asked about, and *Keep both*
-    /// lands the copy beside it as `a (2).png` with the original untouched;
-    /// the source is untouched too, and no staging is left. **A file pasted
+    /// through the server's own point**: a folder copied onto a same-named
+    /// folder that holds one of its names asks about the clash, and *Keep both*
+    /// sets the whole arriving folder aside as `textures (2)`, its files under
+    /// their own names, with the folder there untouched; the source is
+    /// untouched too, and no staging is left. **Until 2026-12-22 the two were
+    /// merged and this test held that.** **A file pasted
     /// into its own folder asks the same question, and Keep both is the
     /// duplicate.** Step 10c's Files' owed acts piece 6.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2503,9 +2633,11 @@ mod on_a_desk_with_a_socket_pair {
         )
         .await;
         assert!(matches!(came_to, WhatTheCopyCameTo::Ran { done: 3, refused: 0, not_done: 0, never_learned: 0, .. }), "{came_to:?}");
-        let onto = there.join("textures");
-        assert_eq!(std::fs::read(onto.join("a.png")).expect("kept"), b"the original");
-        assert_eq!(std::fs::read(onto.join("a (2).png")).expect("beside"), a_file_of(70_000, 3));
+        assert_eq!(what_stands_under(&there.join("textures")), ["a.png"], "the folder there was changed");
+        assert_eq!(std::fs::read(there.join("textures").join("a.png")).expect("kept"), b"the original");
+        let onto = there.join("textures (2)");
+        assert_eq!(what_stands_under(&onto), ["a.png", "link.png", "sub", "sub/b.png"]);
+        assert_eq!(std::fs::read(onto.join("a.png")).expect("copied"), a_file_of(70_000, 3));
         assert_eq!(std::fs::read(onto.join("sub").join("b.png")).expect("copied"), b"bee");
         assert_eq!(std::fs::read_link(onto.join("link.png")).expect("a link"), std::path::PathBuf::from("a.png"));
         assert!(!onto.join(".smoozy-staging").exists() && !onto.join("sub").join(".smoozy-staging").exists(), "staging was left");
@@ -2534,6 +2666,73 @@ mod on_a_desk_with_a_socket_pair {
         .await;
         assert!(matches!(came_to, WhatTheCopyCameTo::Ran { done: 1, .. }), "{came_to:?}");
         assert_eq!(std::fs::read(from.join("sub").join("b (2).png")).expect("the duplicate"), b"bee");
+    }
+
+    /// **Everything standing under a folder**, by its path inside it, sorted.
+    fn what_stands_under(folder: &Path) -> Vec<String> {
+        fn walk(at: &Path, under: &str, out: &mut Vec<String>) {
+            for one in std::fs::read_dir(at).expect("listed").flatten() {
+                let name = format!("{under}{}", one.file_name().to_string_lossy());
+                if one.file_type().expect("its kind").is_dir() {
+                    walk(&one.path(), &format!("{name}/"), out);
+                }
+                out.push(name);
+            }
+        }
+        let mut out = Vec::new();
+        walk(folder, "", &mut out);
+        out.sort();
+        out
+    }
+
+    /// **`File Browser` X9: a name *Keep both* gives a copy is taken by nothing
+    /// else arriving**, and a folder with no clash inside still merges. Two
+    /// copies pasted beside one of their names had both come to `a (2).exr`,
+    /// and one was refused (2026-12-22).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn keep_both_on_a_paste_never_gives_two_files_one_name() {
+        use smoozy_desktop::managing_files::{a_copy_is_made, WhatTheCopyCameTo};
+        use smoozy_file_browser::already_exists::CollisionAnswer;
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("copy-two-names");
+        let here = scratch.folder("here");
+        let there = scratch.folder("there");
+        std::fs::write(here.join("a.exr"), b"one").expect("written");
+        std::fs::write(here.join("a (2).exr"), b"two").expect("written");
+        std::fs::create_dir_all(here.join("maps")).expect("made");
+        std::fs::write(here.join("maps").join("new.png"), b"new").expect("written");
+        std::fs::write(there.join("a.exr"), b"the original").expect("written");
+        std::fs::create_dir_all(there.join("maps")).expect("made");
+        std::fs::write(there.join("maps").join("old.png"), b"old").expect("written");
+        let record = ARecordHere(Mutex::new(LocalRecord::open_at(&a_record_file_in(&scratch)).expect("opens")));
+        let machine = a_machine(program, &scratch.at, 2);
+        let point = APointLending::over(&machine).await;
+        let came_to = a_copy_is_made(
+            &point.sessions,
+            &record,
+            &smoozy_desktop::managing_files::NothingIsMarked,
+            &a_copy_of(vec![
+                the_bytes_of(&here.join("a.exr")),
+                the_bytes_of(&here.join("a (2).exr")),
+                the_bytes_of(&here.join("maps")),
+            ]),
+            &the_bytes_of(&there),
+            Some(CollisionAnswer::KeepBoth),
+            &[],
+            &Identity::issue(IdentityKind::Run).expect("randomness"),
+            None,
+            &|_, _| {},
+        )
+        .await;
+        assert!(matches!(came_to, WhatTheCopyCameTo::Ran { done: 3, refused: 0, not_done: 0, never_learned: 0, .. }), "{came_to:?}");
+        assert_eq!(
+            what_stands_under(&there),
+            ["a (2).exr", "a (3).exr", "a.exr", "maps", "maps/new.png", "maps/old.png"]
+        );
+        assert_eq!(std::fs::read(there.join("a.exr")).expect("kept"), b"the original");
+        assert_eq!(std::fs::read(there.join("a (2).exr")).expect("its own name"), b"two");
+        assert_eq!(std::fs::read(there.join("a (3).exr")).expect("the new name"), b"one");
     }
 
     /// **`File Browser` M7: a copy never writes at a final name**, so a copy
@@ -3197,7 +3396,7 @@ mod on_a_desk_with_a_socket_pair {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_blends_saved_with_version_is_read_through_the_servers_own_point_and_matched() {
         use smoozy_desktop::surface::files::{
-            the_saved_with_version_of, the_tab_after_the_reading, the_tags_period_ended, ARow,
+            the_saved_with_version_of, the_tab_after_the_reading, the_folders_last_seen_go, ARow,
             TheListing,
         };
         use smoozy_desktop::surface::render_settings::{
@@ -3291,7 +3490,7 @@ mod on_a_desk_with_a_socket_pair {
         assert_eq!(the_saved_with_version_to_hold(Some(&point.sessions), &server, &lion, "4.5").await, "4.5");
 
         // The period's end drops the tags; a fresh period reads afresh.
-        the_tags_period_ended(&server);
+        the_folders_last_seen_go(&server);
         let rows = rows_of(a_folder_is_read(&point.sessions, &the_bytes_of(&browsed)).await);
         assert!(named(&rows, "lion.blend").the_tag_follows && named(&rows, "lion.blend").saved_with.is_none());
     }

@@ -59,3 +59,5 @@
 
 2026-11-23 — Claude Opus 5.5 (Claude Code subagent), builder of round 5, Telegram's first try — §4 R1a: the bot token read at a setup's press and held for that run. No auditor has seen it.
 2026-12-21 — GPT-6 (Codex) — File deletion is retired. Registered SSH passphrase erasures for removed rows are retried after commit.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: after D3, the data folder is closed to others on macOS and Linux, one that already stands included. No auditor has seen it.

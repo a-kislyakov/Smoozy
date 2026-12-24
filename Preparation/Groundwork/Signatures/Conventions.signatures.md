@@ -28,3 +28,5 @@
 - 2026-11-29 — GPT-6.2 Sol at medium (Codex) — recorded where the website's plans and pages live.
 
 2026-12-04 — GPT-6 (Codex) — Recorded the location of the local release archive and test fixtures.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — four project folders throughout.

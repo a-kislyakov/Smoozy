@@ -128,6 +128,11 @@ pub const THE_MOUNT_POINT_SURVIVED_DETACH_IS_NOT_DETECTED_AND_IS_NOT_CLAIMED: bo
 /// no threshold exists here** (`Desktop app and delivery` F5's rule taken
 /// whole), and **only a write attempt establishes that a refusal is over**
 /// (`Desktop app and delivery` F6).
+///
+/// **Whether the next owed file fits is another question, and it is asked**
+/// (D3's paragraph of 2026-12-22): a file that filled the volume has its part
+/// removed, which makes room for one byte and not for the file. **The write is
+/// still needed**; the room is needed with it.
 pub const NO_AMOUNT_DECIDES_ANYTHING_AND_ONLY_A_WRITE_ESTABLISHES_RECOVERY: bool = true;
 
 /// **D4: one condition, keyed on the refusal's kind and the destination
@@ -365,11 +370,15 @@ pub enum WhatTheProbeSaid {
 }
 
 /// **D7 and D8, as one reading over the probe's own outcome.**
+///
+/// `the_next_file_fits` is true too where the room or the file's size could
+/// not be read: the write alone then decides (D7).
 pub fn what_the_probe_said(
     the_directory_was_made_or_already_stood: bool,
     the_real_write_succeeded: bool,
+    the_next_file_fits: bool,
 ) -> WhatTheProbeSaid {
-    if the_directory_was_made_or_already_stood && the_real_write_succeeded {
+    if the_directory_was_made_or_already_stood && the_real_write_succeeded && the_next_file_fits {
         WhatTheProbeSaid::ItSucceededSoTheConditionIsWithdrawn
     } else {
         WhatTheProbeSaid::StillUnwritable
@@ -485,16 +494,21 @@ mod tests {
         // the directory cannot be made, and a probe that only wrote would fail
         // for a reason unrelated to the condition.
         assert_eq!(
-            what_the_probe_said(false, false),
+            what_the_probe_said(false, false, true),
             WhatTheProbeSaid::StillUnwritable
         );
         assert_eq!(
-            what_the_probe_said(true, false),
+            what_the_probe_said(true, false, true),
             WhatTheProbeSaid::StillUnwritable
         );
         assert_eq!(
-            what_the_probe_said(true, true),
+            what_the_probe_said(true, true, true),
             WhatTheProbeSaid::ItSucceededSoTheConditionIsWithdrawn
+        );
+        // The byte fits and the next owed file does not.
+        assert_eq!(
+            what_the_probe_said(true, true, false),
+            WhatTheProbeSaid::StillUnwritable
         );
     }
 

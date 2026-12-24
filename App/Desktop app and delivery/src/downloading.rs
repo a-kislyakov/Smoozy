@@ -95,7 +95,8 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use smoozy_download::acting::enumerating::{
-    enumerate, make_the_landing_folders, MakesTheLandingFolder, ReadsTheLocalJobRecords,
+    enumerate, enumerate_arriving_as, make_the_landing_folders, MakesTheLandingFolder,
+    ReadsTheLocalJobRecords,
 };
 use smoozy_download::acting::fetching::{
     arrange_one_fetch, carry_out_one_fetch, the_intent, AUnitOwed, TheFetchQueue, TheFourValues,
@@ -2179,6 +2180,9 @@ pub struct WhatTheDownloadCameTo {
     pub the_name_was_taken: bool,
     /// `Desktop app and delivery` F16: a Windows sharing refusal after retries.
     pub file_in_use: bool,
+    /// **The class of the first refusal**, beside [`Self::what_it_met`]'s
+    /// words — nothing where this computer refused nothing.
+    pub the_write_was_refused: Option<crate::platform::files::Refusal>,
 }
 
 /// Why no download ran at all. **None of these is a transfer that failed.**
@@ -2420,8 +2424,11 @@ where
 {
     // **`Download`'s blocked-landing-folder rule: the folder is made before a
     // byte is asked for**, so a file standing where it goes ends this one
-    // failed, naming the cause, with nothing fetched.
-    if the_folder_a_file_lands_in(landing).is_err() {
+    // failed, naming the cause, with nothing fetched. **The same ending where
+    // the path to publish at is not inside the destination** (`Download` P4's
+    // paragraph of 2026-12-22), read off the record the publication itself
+    // reads.
+    if !the_record_lands_inside_its_destination(record) || the_folder_a_file_lands_in(landing).is_err() {
         record.ending = Some(Ending::Failed);
         record.cleanup_is_owed = true;
         keeper.write_it_down(record).map_err(|_| WhyNothingCameDown::TheNameCannotBeCarried)?;
@@ -2439,6 +2446,7 @@ where
             what_it_met: Some(said.into()),
             the_name_was_taken: false,
             file_in_use: false,
+            the_write_was_refused: None,
         });
     }
     // **The admission, and it is asked for this one file.** The class this
@@ -2530,6 +2538,7 @@ where
         what_it_met: local.met,
         the_name_was_taken: local.the_name_was_taken,
         file_in_use: local.file_in_use,
+        the_write_was_refused: local.refused,
     })
 }
 
@@ -2554,6 +2563,9 @@ struct TheAdapterKeepsWhatItMet {
     /// twenty-sixth notes, note 4.
     the_name_was_taken: bool,
     file_in_use: bool,
+    /// **The class of the first refusal**, kept beside its words: `Download`
+    /// D1's, from the write that failed.
+    refused: Option<crate::platform::files::Refusal>,
 }
 
 impl TheAdapterKeepsWhatItMet {
@@ -2563,14 +2575,16 @@ impl TheAdapterKeepsWhatItMet {
             met: None,
             the_name_was_taken: false,
             file_in_use: false,
+            refused: None,
         }
     }
 
-    fn kept<T>(&mut self, said: Result<T, LocalFailure>) -> Result<T, LocalFailure> {
-        if let Err(LocalFailure(words)) = &said {
-            self.met.get_or_insert_with(|| words.clone());
-        }
-        said
+    fn kept<T>(&mut self, said: Result<T, crate::platform::files::Failure>) -> Result<T, LocalFailure> {
+        said.map_err(|failure| {
+            self.met.get_or_insert_with(|| failure.reported.clone());
+            self.refused.get_or_insert(failure.refusal);
+            LocalFailure(failure.reported)
+        })
     }
 }
 
@@ -2582,15 +2596,15 @@ impl TheUsersOwnComputer for TheAdapterKeepsWhatItMet {
         self.adapter.read_at(path, offset, length)
     }
     fn create_staging_exclusively(&mut self, path: &str) -> Result<(), LocalFailure> {
-        let said = self.adapter.create_staging_exclusively(path);
+        let said = self.adapter.create_staging_saying_why(path);
         self.kept(said)
     }
     fn write_at(&mut self, path: &str, offset: u64, bytes: &[u8]) -> Result<(), LocalFailure> {
-        let said = self.adapter.write_at(path, offset, bytes);
+        let said = self.adapter.write_at_saying_why(path, offset, bytes);
         self.kept(said)
     }
     fn make_durable(&mut self, path: &str) -> Result<(), LocalFailure> {
-        let said = self.adapter.make_durable(path);
+        let said = self.adapter.make_durable_saying_why(path);
         self.kept(said)
     }
     fn stable_identity_of(
@@ -2606,7 +2620,7 @@ impl TheUsersOwnComputer for TheAdapterKeepsWhatItMet {
             .map_err(|refused| {
                 self.the_name_was_taken |= refused.the_name_was_taken;
                 self.file_in_use |= refused.file_in_use;
-                refused.failure
+                crate::platform::files::Failure { refusal: refused.refusal, reported: refused.failure.0 }
             });
         self.kept(said)
     }
@@ -2749,6 +2763,11 @@ impl TheReceivingSystemsRules for TheReceivingSystemsRulesHere {
         // **`/` and NUL are the two bytes no system takes inside a
         // component**, on C3's own reading of Fact 24.
         if component.contains(&b'/') || component.contains(&0) {
+            return TheNameCheckSaid::NotRepresentable;
+        }
+        // **`.` and `..` name a folder already there and never a file** — C4's
+        // paragraph of 2026-12-22, on every system.
+        if component == b"." || component == b".." {
             return TheNameCheckSaid::NotRepresentable;
         }
         the_systems_own_check(component)
@@ -3458,6 +3477,14 @@ pub async fn the_owed_fetches_come_down<C: AHeldConnection>(
     the_pause: Duration,
 ) -> WhatTheFetchesCameTo {
     let began = std::time::Instant::now();
+    // **`Download` D6 and `Download` D7: an arrangement held by its folder offers nothing
+    // below**, and this is where its folder is tried again.
+    for one in owing.iter_mut() {
+        // **A unit that failed in an earlier pass may be offered again**
+        // (`Download` P3).
+        one.queue.a_pass_begins();
+        a_held_download_folder_is_tried(one, began);
+    }
     let pass = ThePassUnderWay {
         held: Mutex::new(WhatThePassHolds {
             it_cannot_start: vec![false; owing.len()],
@@ -3492,6 +3519,147 @@ pub async fn the_owed_fetches_come_down<C: AHeldConnection>(
     came_to
 }
 
+/// The adapter's refusal in `Download` D1's words.
+fn the_class_of(refusal: crate::platform::files::Refusal) -> WhatTheAdapterSaid {
+    use crate::platform::files::Refusal;
+    match refusal {
+        Refusal::FullVolume => WhatTheAdapterSaid::TheVolumeIsFull,
+        Refusal::PermissionRefused => WhatTheAdapterSaid::WritingIsRefused,
+        Refusal::DestinationGone => WhatTheAdapterSaid::TheDestinationIsNoLongerThere,
+        Refusal::WriteFailedAtTheDevice => WhatTheAdapterSaid::TheWriteFailedAtTheDevice,
+        Refusal::FileInUse | Refusal::Unclassified => WhatTheAdapterSaid::Unclassified,
+    }
+}
+
+/// **The trouble a failed write names by itself**: the three kinds that hold
+/// an arrangement (`Download` D8's paragraph of 2026-12-22). A folder that is
+/// gone is still gone when it is looked at again, so it is asked for there.
+fn the_trouble_that_holds(class: WhatTheAdapterSaid) -> Option<TheDestinationTrouble> {
+    match class {
+        WhatTheAdapterSaid::TheVolumeIsFull => Some(TheDestinationTrouble::TheVolumeIsFull),
+        WhatTheAdapterSaid::WritingIsRefused => Some(TheDestinationTrouble::WritingIsRefused),
+        WhatTheAdapterSaid::TheWriteFailedAtTheDevice => Some(TheDestinationTrouble::TheWriteFailedAtTheDevice),
+        WhatTheAdapterSaid::TheDestinationIsNoLongerThere | WhatTheAdapterSaid::Unclassified => None,
+    }
+}
+
+/// [`the_trouble_that_holds`], the other way: what the arrangement's hold is
+/// raised from, and nothing for a trouble that holds nothing.
+fn what_the_hold_is_raised_from(trouble: TheDestinationTrouble) -> Option<WhatTheAdapterSaid> {
+    match trouble {
+        TheDestinationTrouble::TheVolumeIsFull => Some(WhatTheAdapterSaid::TheVolumeIsFull),
+        TheDestinationTrouble::WritingIsRefused => Some(WhatTheAdapterSaid::WritingIsRefused),
+        TheDestinationTrouble::TheWriteFailedAtTheDevice => Some(WhatTheAdapterSaid::TheWriteFailedAtTheDevice),
+        TheDestinationTrouble::AFileBlocksTheFolder
+        | TheDestinationTrouble::TheDestinationIsNoLongerThere
+        | TheDestinationTrouble::AFileIsOpen => None,
+    }
+}
+
+/// **`Download` D7's probe, for one arrangement held by its folder** — tried
+/// a minute after the hold was raised and a minute after each try, for as long
+/// as it stands (`Download` D9). **One that passes lifts the hold**, clears the
+/// reason from the job's Transfers row, and the owed files come down as any do
+/// (`Download` D8). Added 2026-12-22, with the hold itself.
+pub fn a_held_download_folder_is_tried(one: &mut AnArrangementOwingFetches<'_>, now: std::time::Instant) {
+    use smoozy_download::acting::probing::WhatTheProbesTurnCameTo;
+    use smoozy_download::destination::WhatTheProbeSaid;
+    if !one.probing.a_probe_is_due(now) {
+        return;
+    }
+    let began = std::time::Instant::now();
+    let destination = one.arrangement.destination.clone();
+    let next = one.queue.the_next_owed();
+    let mut probe = TheProbeOfAFolder {
+        the_destination: the_path_of(&destination),
+        the_next_landing: next.map(|unit| unit.the_landing_path.clone()),
+        the_next_files_size: next
+            .and_then(|unit| one.running.what_a_walk_read_of(&unit.key))
+            .map(|entry| entry.size),
+    };
+    let staging = smoozy_download::fetching::the_staging_directory_inside(&destination);
+    let turn = one.probing.one_turn(&mut probe, &staging);
+    one.probing.a_probe_ended(now + began.elapsed());
+    if matches!(
+        turn,
+        WhatTheProbesTurnCameTo::ItRan { said: WhatTheProbeSaid::ItSucceededSoTheConditionIsWithdrawn, .. }
+    ) {
+        one.queue.every_condition_at_was_withdrawn(&destination);
+        this_download_meets(&one.arrangement.job.as_text(), None);
+    }
+}
+
+/// **`Download` D7's two acts on this computer's disk**, and its question
+/// about the next file.
+struct TheProbeOfAFolder {
+    the_destination: PathBuf,
+    /// Where the next owed file lands, so a job's own folder that takes no
+    /// file is not read as one that does.
+    the_next_landing: Option<Vec<u8>>,
+    /// What a walk read of the next owed file.
+    the_next_files_size: Option<u64>,
+}
+
+impl smoozy_download::acting::probing::WritesTheProbe for TheProbeOfAFolder {
+    /// **The download folder itself is never made again**, so only the one
+    /// folder inside it is.
+    fn create_the_staging_directory_where_it_is_absent(
+        &mut self,
+        the_staging_directory: &[u8],
+    ) -> Result<smoozy_download::destination::WhatTheCreationDid, WhatTheAdapterSaid> {
+        use smoozy_download::destination::WhatTheCreationDid;
+        if !self.the_destination.is_dir() {
+            return Err(WhatTheAdapterSaid::TheDestinationIsNoLongerThere);
+        }
+        let staging = the_path_of(the_staging_directory);
+        if staging.is_dir() {
+            return Ok(WhatTheCreationDid::ItAlreadyStood);
+        }
+        crate::platform::files::ensure_directory(&staging)
+            .map(|()| WhatTheCreationDid::ItMadeTheDirectory)
+            .map_err(|failure| the_class_of(failure.refusal))
+    }
+
+    fn write_at_least_one_byte(
+        &mut self,
+        the_probes_own_path: &[u8],
+        bytes: &[u8],
+    ) -> Result<(), WhatTheAdapterSaid> {
+        let written = crate::platform::files::write_whole_file(
+            &the_path_of(the_probes_own_path),
+            bytes,
+            crate::platform::files::Durability::ToTheDevice,
+        );
+        if let Some(failure) = written.first_error {
+            return Err(the_class_of(failure.refusal));
+        }
+        let trouble = self.the_next_landing.as_deref().and_then(what_the_landing_folder_says);
+        match trouble.and_then(what_the_hold_is_raised_from) {
+            Some(class) => Err(class),
+            None => Ok(()),
+        }
+    }
+
+    fn the_next_file_fits(&mut self, the_staging_directory: &[u8]) -> bool {
+        let room = crate::platform::files::read_free_space_at(&the_path_of(the_staging_directory));
+        match (self.the_next_files_size, room) {
+            (Some(size), Some(room)) => room.bytes >= size,
+            _ => true,
+        }
+    }
+
+    fn remove_what_the_probe_made(
+        &mut self,
+        the_probes_own_path: &[u8],
+        the_staging_directory_the_probe_created: Option<&[u8]>,
+    ) {
+        let _ = crate::platform::files::remove_file(&the_path_of(the_probes_own_path));
+        if let Some(staging) = the_staging_directory_the_probe_created {
+            let _ = std::fs::remove_dir(the_path_of(staging));
+        }
+    }
+}
+
 /// **One pass's fetches while they are under way**, shared by its two
 /// channels. Added 2026-10-16, step 10c's owed piece 3.
 ///
@@ -3502,8 +3670,7 @@ struct ThePassUnderWay<'o, 'a> {
     /// **Told each time a unit's ending is applied**, so a channel that found
     /// nothing to take while the other was moving a file asks again — the
     /// queue offers nothing while a publication is pending
-    /// (`Download`'s `transfers_may_be_admitted`), and a unit that failed
-    /// comes back to *owed* (`Download` P3).
+    /// (`Download`'s `transfers_may_be_admitted`).
     a_unit_ended: tokio::sync::Notify,
     began: std::time::Instant,
     the_pause: Duration,
@@ -3612,7 +3779,7 @@ impl WhatThePassHolds<'_, '_> {
         &mut self,
         at: usize,
         unit: AUnitOwed,
-        came: WhatTheUnitsFetchCameTo,
+        mut came: WhatTheUnitsFetchCameTo,
         record: &dyn TheRecordADownloadWrites,
     ) {
         self.under_way -= 1;
@@ -3624,13 +3791,22 @@ impl WhatThePassHolds<'_, '_> {
         );
         // **What the job's folder says, kept for its Transfers row** (the
         // Rough what-if answers, share 1, 85): a file that landed settles it,
-        // and one that did not has its folder probed once.
+        // and one that did not says what its own write met. **The folder is
+        // probed only where that write named no class**, since a file that
+        // filled the disk has been removed by now and the byte would fit.
+        // **While the hold stands the row keeps its reason** (`Download` D7).
         let job = self.owing[at].arrangement.job.as_text();
         if it_was_fetched {
-            this_download_meets(&job, None);
-        } else if matches!(&came, WhatTheUnitsFetchCameTo::ItEnded { .. }) {
-            if let Some(trouble) = what_the_landing_folder_says(&unit.the_landing_path) {
-                this_download_meets(&job, Some(trouble));
+            if !self.owing[at].probing.a_condition_stands() {
+                this_download_meets(&job, None);
+            }
+        } else if let WhatTheUnitsFetchCameTo::ItEnded { the_write_failed, .. } = &mut came {
+            let trouble = the_write_failed
+                .and_then(the_trouble_that_holds)
+                .or_else(|| what_the_landing_folder_says(&unit.the_landing_path));
+            *the_write_failed = trouble.and_then(what_the_hold_is_raised_from);
+            if trouble.is_some() {
+                this_download_meets(&job, trouble);
             }
         }
         let one = &mut self.owing[at];
@@ -4016,9 +4192,11 @@ async fn the_units_bytes_come_down<C: AHeldConnection>(
         taken_by: came
             .the_name_was_taken
             .then_some(smoozy_download::fetching::WhatTheTakenNameIs::NothingTheRecordNames),
-        // **`Download` D1's write-failure classes are the adapter's** and are unbuilt
-        // beside C15, so no destination condition is raised from here.
-        the_write_failed: None,
+        // **`Download` D1: the class the failed write itself gave**, which
+        // raises the arrangement's hold where it is one of its kinds. Until
+        // 2026-12-22 nothing was handed on here, so a full disk was filled by
+        // the same frame over and over.
+        the_write_failed: came.the_write_was_refused.map(the_class_of),
     })
 }
 
@@ -4236,12 +4414,28 @@ pub async fn a_download_is_prepared<C: AHeldConnection, J>(
 where
     J: ReadsTheLocalJobRecords,
 {
+    a_download_is_prepared_as(asked, None, sessions, record, records).await
+}
+
+/// [`a_download_is_prepared`], each picked thing arriving under the name given
+/// for it — *Resume* of a download *Keep both* renamed (`Download` M8).
+pub async fn a_download_is_prepared_as<C: AHeldConnection, J>(
+    asked: WhatIsBeingDownloaded,
+    arriving_as: Option<&[Vec<u8>]>,
+    sessions: &ThisServersSessions<C>,
+    record: &dyn TheRecordADownloadWrites,
+    records: &J,
+) -> Result<ADownloadReadyToRun, WhyTheDownloadDidNotStart>
+where
+    J: ReadsTheLocalJobRecords,
+{
     if let Some(why) = what_refuses_before_anything_is_read(&asked, sessions) {
         return Err(why);
     }
     let mut reader = TheWalksReadingRoute::on(sessions);
     a_download_is_prepared_over(
         asked,
+        arriving_as,
         None,
         &mut reader,
         record,
@@ -4285,6 +4479,7 @@ pub struct TheCountIsShown<'a> {
 /// ([`WhyTheDownloadDidNotStart::TheUserStoppedTheCount`]).
 pub async fn a_download_is_counted_and_prepared<C: AHeldConnection, J>(
     asked: WhatIsBeingDownloaded,
+    arriving_as: Option<&[Vec<u8>]>,
     shown: TheCountIsShown<'_>,
     sessions: &ThisServersSessions<C>,
     record: &dyn TheRecordADownloadWrites,
@@ -4299,6 +4494,7 @@ where
     let mut reader = TheWalksReadingRoute::on(sessions);
     a_download_is_prepared_over(
         asked,
+        arriving_as,
         Some(shown),
         &mut reader,
         record,
@@ -4353,8 +4549,10 @@ fn what_refuses_before_anything_is_read<C: AHeldConnection>(
 /// handed in**, so a test can stand where the machine and the user's disk
 /// stand — the destination's first read held, as the system's permission box
 /// holds it. Step 10c's twelfth-pass fix piece 3.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn a_download_is_prepared_over<R, J, M, L>(
     asked: WhatIsBeingDownloaded,
+    arriving_as: Option<&[Vec<u8>]>,
     shown: Option<TheCountIsShown<'_>>,
     reader: &mut R,
     record: &dyn TheRecordADownloadWrites,
@@ -4396,13 +4594,14 @@ where
         )
     });
     let rules = TheReceivingSystemsRulesHere;
-    let walking = enumerate(
-        reader,
-        &rules,
-        records,
-        &asked.picked,
-        &asked.destination,
-    );
+    let walking = async {
+        match arriving_as {
+            Some(names) => {
+                enumerate_arriving_as(reader, &rules, records, &asked.picked, names, &asked.destination).await
+            }
+            None => enumerate(reader, &rules, records, &asked.picked, &asked.destination).await,
+        }
+    };
     let enumeration = match &counting {
         // **The row's *Stop* ends the walk where it stands**, with nothing
         // fetched and nothing written: the count is let go of, and the page
@@ -5120,6 +5319,29 @@ fn the_entry_is_written_down(
     });
 }
 
+/// **`Download` P4's paragraph of 2026-12-22: what is added to the destination
+/// stays inside it.** Every component after the destination is an ordinary
+/// name, and there is at least one.
+///
+/// **It reads the path and never the disk.** The name check has already judged
+/// each component; this is the last look before anything is written.
+fn it_lands_inside(destination: &Path, landing: &Path) -> bool {
+    let Ok(under) = landing.strip_prefix(destination) else {
+        return false;
+    };
+    let mut parts = under.components().peekable();
+    parts.peek().is_some() && parts.all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// **The same, of one transfer's record**: the staging folder sits inside the
+/// destination (`Server protocol and transfers` S1), so the destination is the
+/// folder holding it.
+fn the_record_lands_inside_its_destination(record: &TransferRecord) -> bool {
+    Path::new(record.staging_path.directory())
+        .parent()
+        .is_some_and(|destination| it_lands_inside(destination, Path::new(&record.final_path)))
+}
+
 /// **The folder one file lands in, made where it is absent** — `Desktop app and
 /// delivery` F10's one route.
 ///
@@ -5217,6 +5439,10 @@ fn the_trouble_a_refusal_is(refusal: crate::platform::files::Refusal) -> Option<
 /// name and the job's frames were split across two folders without a word.
 fn the_auto_downloads_folder_is_ready(job: &str, destination: &[u8], landing: &[u8]) -> bool {
     let the_download_folder = the_path_of(destination);
+    // **`Download` P4's paragraph of 2026-12-22**, before any folder is made.
+    if !it_lands_inside(&the_download_folder, &the_path_of(landing)) {
+        return false;
+    }
     if !destination.is_empty() && !the_download_folder.is_dir() {
         let trouble = if the_download_folder.exists() {
             TheDestinationTrouble::AFileBlocksTheFolder
@@ -5257,8 +5483,9 @@ fn the_auto_downloads_folder_is_ready(job: &str, destination: &[u8], landing: &[
     }
 }
 
-/// **`Download` D7's probe, taken once after an auto-download's file did not
-/// land**: one real byte written into the folder it lands in, and removed. A
+/// **The landing folder asked once, after an auto-download's file did not
+/// land and its own write named no reason**: one real byte written into the
+/// folder it lands in, and removed. A
 /// write that is refused names the trouble on the job's row; one that goes
 /// through says nothing, since the file failed for some other reason (a line
 /// dropped, a server file that changed). Added for the Rough what-if
@@ -5628,6 +5855,7 @@ async fn a_requested_file_comes_down<C: AHeldConnection, W: WatchesTheTransfer>(
             what_it_met: None,
             the_name_was_taken: false,
             file_in_use: false,
+            the_write_was_refused: None,
         }
     };
     let mut carried_on = false;
@@ -6151,6 +6379,148 @@ mod tests {
         assert!(!a_file_blocks_the_download_of("job-a"));
         assert!(job.join("frames").is_dir());
         std::fs::remove_dir_all(area).unwrap();
+    }
+
+    /// **`Download` P4's paragraph of 2026-12-22, its last line**: a final path
+    /// that is not inside the destination ends *failed*, with nothing asked of
+    /// the server and no folder made — on the route both kinds of download
+    /// take, and in the auto-download's own folder step before it.
+    #[tokio::test]
+    async fn a_final_path_that_is_not_inside_the_destination_is_never_written() {
+        use smoozy_server_protocol::subsystem::wire::{kind, Composed};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        struct Keeper(Vec<TransferRecord>);
+        impl KeepsTheRecord for Keeper {
+            fn write_it_down(&mut self, record: &TransferRecord) -> Result<(), LocalFailure> {
+                self.0.push(record.clone());
+                Ok(())
+            }
+        }
+        let area = std::env::temp_dir().join(format!("smoozy-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&area);
+        let destination = area.join("Renders");
+        std::fs::create_dir_all(&destination).unwrap();
+        let destination = the_bytes_of(&destination);
+        for under in ["job/../../made/0001.png", "../made/0001.png", ".."] {
+            let landing = the_landing_path(&destination, under.as_bytes());
+            assert!(
+                !the_auto_downloads_folder_is_ready("job-inside", &destination, &landing),
+                "{under} was made ready"
+            );
+            let (ours, mut theirs) = tokio::io::duplex(1024);
+            let far_end = tokio::spawn(async move {
+                let mut init = [0u8; 9];
+                theirs.read_exact(&mut init).await.unwrap();
+                let mut version = Composed::new();
+                version.u32(3);
+                theirs.write_all(&version.framed(kind::VERSION)).await.unwrap();
+                let mut later = Vec::new();
+                theirs.read_to_end(&mut later).await.unwrap();
+                later
+            });
+            let mut subsystem = Subsystem::negotiate(ours).await.unwrap();
+            let asked = AFileToBringDown {
+                on_the_machine: b"/outputs/0001.png".to_vec(),
+                lands: WhereTheCallerSaysItLands::TheFolderTheCallerHolds {
+                    destination: destination.clone(),
+                    landing,
+                },
+                size: 4,
+                arranged_by: WhatArrangedIt::AManualRequest,
+                server_row: Identity::issue(IdentityKind::LocalServer).unwrap(),
+                installation: None,
+                run: Identity::issue(IdentityKind::Run).unwrap(),
+                transfer: None,
+            };
+            let mut keeper = Keeper(Vec::new());
+            let came = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                one_file_comes_down_for(
+                    &mut subsystem,
+                    &TheRunsTransfers::default(),
+                    &mut keeper,
+                    &mut NobodyIsWatching,
+                    &asked,
+                    &[],
+                ),
+            )
+            .await
+            .expect("it is answered before a fetch")
+            .unwrap();
+            assert_eq!(came.ending, Ending::Failed);
+            assert_eq!(keeper.0.last().unwrap().ending, Some(Ending::Failed));
+            drop(subsystem);
+            assert!(far_end.await.unwrap().is_empty(), "the file was asked for");
+        }
+        assert!(!area.join("made").exists(), "a folder was made outside the destination");
+        assert_eq!(std::fs::read_dir(area.join("Renders")).unwrap().count(), 0);
+        std::fs::remove_dir_all(area).unwrap();
+    }
+
+    /// **`Download` P4's paragraph of 2026-12-22, the walk's half**, with this
+    /// system's own rules: a server lists names that would lead out of the
+    /// folder, and nothing is owed and no folder is to be made.
+    #[tokio::test]
+    async fn a_listed_name_that_leads_out_of_the_folder_owes_nothing_and_makes_nothing() {
+        use smoozy_download::acting::walking::{ADirectoryEntry, TheEntrysKind};
+        use smoozy_server_protocol::subsystem::StatusCode;
+        struct NoJobIsNamed;
+        impl ReadsTheLocalJobRecords for NoJobIsNamed {
+            fn what_the_local_record_says(&self, _: &[u8]) -> smoozy_download::vouching::WhatTheLocalRecordSays {
+                smoozy_download::vouching::WhatTheLocalRecordSays {
+                    the_file_is_inside_the_jobs_output_folder: false,
+                    the_recorded_ending: None,
+                    the_completeness_statement: None,
+                }
+            }
+            fn the_files_frame(&self, _: &[u8]) -> Option<i64> {
+                None
+            }
+            fn the_job_whose_output_folder_this_is(
+                &self,
+                _: &[u8],
+            ) -> Option<smoozy_download::acting::enumerating::AJobsOwnFolder> {
+                None
+            }
+        }
+        struct AServer;
+        impl ReadsOneDirectoryOnTheMachine for AServer {
+            async fn read_one_directory(&mut self, path: &[u8]) -> Result<Vec<ADirectoryEntry>, SubsystemFailure> {
+                let entry = |name: &[u8], kind| ADirectoryEntry {
+                    name: name.to_vec(),
+                    kind,
+                    size: 4,
+                    modification_time: 1,
+                };
+                match path {
+                    b"/out/job" => Ok(vec![
+                        entry(b"../../outside.txt", TheEntrysKind::APlainFile),
+                        entry(b"../../a folder", TheEntrysKind::AFolder),
+                        entry(b"0001.png", TheEntrysKind::APlainFile),
+                    ]),
+                    b"/out/job/../../a folder" => Ok(Vec::new()),
+                    _ => Err(SubsystemFailure::TheServerRefused(StatusCode::NoSuchFile)),
+                }
+            }
+        }
+        let enumeration = enumerate(
+            &mut AServer,
+            &TheReceivingSystemsRulesHere,
+            &NoJobIsNamed,
+            &[b"/out/job".to_vec()],
+            b"/Users/a/Renders",
+        )
+        .await;
+        assert_eq!(enumeration.landing_folders, vec![b"/Users/a/Renders/job".to_vec()]);
+        for entry in &enumeration.entries {
+            assert_eq!(
+                entry.refusal.is_none(),
+                entry.source_path == b"/out/job/0001.png",
+                "{}",
+                String::from_utf8_lossy(&entry.landing_path)
+            );
+        }
+        assert_eq!(enumeration.entries.len(), 2);
     }
 
     /// **A download folder deleted, renamed or on a drive unplugged is not made
@@ -7293,7 +7663,7 @@ mod tests {
             rules.check(b"frame_0001.png"),
             TheNameCheckSaid::TheNameMayBeWrittenAsGiven
         );
-        for refused in [b"a/b".as_ref(), b"a\0b".as_ref(), b"".as_ref()] {
+        for refused in [b"a/b".as_ref(), b"a\0b".as_ref(), b"".as_ref(), b".".as_ref(), b"..".as_ref()] {
             assert_eq!(
                 rules.check(refused),
                 TheNameCheckSaid::NotRepresentable,
@@ -7720,6 +8090,7 @@ mod tests {
         let short = a_download_is_prepared_over(
             asked.clone(),
             None,
+            None,
             &mut OneFileMachine,
             &record,
             &NoJobRecords,
@@ -7732,6 +8103,7 @@ mod tests {
 
         let failed_read = a_download_is_prepared_over(
             asked,
+            None,
             None,
             &mut OneFileMachine,
             &record,
@@ -7751,11 +8123,18 @@ mod tests {
         let (auto_half, _) = working
             .split_once("// A manual download, by hand and on its own.")
             .expect("manual section");
-        for token in ["available_bytes_at", "download_may_not_fit", "read_free_space_at"] {
+        for token in ["available_bytes_at", "download_may_not_fit"] {
             assert!(
                 !auto_half.contains(token),
                 "the auto-download route reaches for a pre-flight free-space check ({token})"
             );
         }
+        // **The one reading it takes is `Download` D7's, after a disk has
+        // refused a file** (2026-12-22): the probe of a held folder asks
+        // whether the next file fits, and nothing before a refusal reads it.
+        assert_eq!(auto_half.matches("read_free_space_at").count(), 1);
+        let (_, the_probe) = auto_half.split_once("impl smoozy_download::acting::probing::WritesTheProbe").expect("the probe");
+        let (the_probe, _) = the_probe.split_once("\n}\n").expect("its end");
+        assert!(the_probe.contains("read_free_space_at"), "free space is read outside the probe of a held folder");
     }
 }

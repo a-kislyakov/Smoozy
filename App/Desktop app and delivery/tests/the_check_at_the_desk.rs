@@ -3371,6 +3371,7 @@ mod on_a_desk_with_a_socket_pair {
         documents.insert(bytes_of(&the_mirror_of(&probe, &library)), library_document);
         drop(probe);
         let desk = a_desk(&scratch, HowItReads::FromAScript(documents)).expect("an sftp-server");
+        it_came_up_through_files(&desk, &root);
         desk.machine.fixings_fail.store(true, Ordering::SeqCst);
 
         let (_, of) = a_check_on(&desk, &root, a_5_2(), Vec::new());
@@ -3417,7 +3418,45 @@ mod on_a_desk_with_a_socket_pair {
             )],
             "the fixed copy points the set's own picture at its mirror"
         );
-        assert!(Path::new(std::ffi::OsStr::from_bytes(fixings[0].fixed_copy.as_bytes())).is_file());
+        let now = fixings[0].clone();
+        assert!(Path::new(std::ffi::OsStr::from_bytes(now.fixed_copy.as_bytes())).is_file());
+
+        // **`Dependency Upload & Remap` M14c: a server from before 2026-12-23.** Its
+        // copy and its record stand under the old segment. A submission still has
+        // the library, by the old copy; the next check makes today's.
+        let text = String::from_utf8(now.fixed_copy.as_bytes().to_vec()).expect("text");
+        let before = text.replacen("/fixed-2/", "/fixed/", 1);
+        assert_ne!(before, text);
+        std::fs::create_dir_all(Path::new(&before).parent().expect("a folder")).expect("the old tree");
+        std::fs::rename(&text, &before).expect("the copy as it stood");
+        {
+            let record = desk.record.0.lock().expect("the record");
+            for table in ["dependency_fixing", "dependency_fixing_points_at"] {
+                record.connection().execute(&format!("DELETE FROM {table}"), []).expect("the record as it stood");
+            }
+            TheDependencyRecord::over(record.connection())
+                .a_fixing_is_written(&smoozy_dependencies::record::FixingRecord {
+                    fixed_copy: MachineLocation::composed(before.clone().into_bytes()),
+                    ..now.clone()
+                })
+                .expect("the old record");
+        }
+        // Every job's pair for the library so far, the jobs kept by name.
+        let the_librarys_pairs = |of: &TheSittingIsOf| -> std::collections::BTreeSet<String> {
+            let (_, materials, _) = a_submission_on(&desk, of, &a_5_2());
+            materials
+                .iter()
+                .flat_map(|material| &material.pairs)
+                .filter(|pair| pair.match_text.as_bytes() == b"//lib/props.blend")
+                .map(|pair| String::from_utf8(pair.new_location.as_bytes().to_vec()).expect("text"))
+                .collect()
+        };
+        assert_eq!(the_librarys_pairs(&of), [before.clone()].into());
+        let (_, of) = a_check_on(&desk, &root, a_5_2(), Vec::new());
+        assert!(Path::new(&text).is_file(), "the check made today's copy");
+        assert!(Path::new(&before).is_file(), "and left the old one to the jobs that name it");
+        assert!(the_standing_on(&desk, &of).every_row_confirmed_or_set_aside);
+        assert_eq!(the_librarys_pairs(&of), [before, text].into(), "the second job reads today's");
     }
 
     // ------------- the demo's faults 6 and 8: a remap that waits for its files
@@ -4118,7 +4157,7 @@ mod on_a_desk_with_a_socket_pair {
         assert_eq!(materials.len(), 1, "one job");
         let pairs = the_pairs_of(&materials[0]);
         let the_librarys = pairs.iter().find(|pair| pair.0 == "Library").unwrap_or_else(|| panic!("{pairs:#?}"));
-        assert!(the_librarys.3.contains("/fixed/"), "it reads the fixed copy: {pairs:#?}");
+        assert!(the_librarys.3.contains("/fixed-2/"), "it reads the fixed copy: {pairs:#?}");
     }
 
     /// **`Dependency Upload & Remap` Q5a: a set already up is on the server, and
@@ -4741,7 +4780,7 @@ bpy.ops.wm.save_as_mainfile(filepath=out)
         let mut faults = Vec::new();
         for (path, major, minor, patch) in [
             ("/Applications/Blender 5.2.4.app/Contents/MacOS/Blender", 5, 2, 4),
-            ("/Applications/Blender 5.3.app/Contents/MacOS/Blender", 5, 3, 0),
+            ("/Applications/Blender 5.3.1.app/Contents/MacOS/Blender", 5, 3, 0),
             ("/Applications/Blender 5.4a.app/Contents/MacOS/Blender", 5, 4, 0),
         ] {
             let with = a_blender(path, major, minor, patch);
@@ -4912,7 +4951,7 @@ bpy.ops.wm.save_as_mainfile(filepath=out)
         let pairs = materials.first().map(the_pairs_of).unwrap_or_default();
         seen.push(format!("pairs: {pairs:#?}"));
         let the_library_pair_names_a_fixed_copy = pairs.iter().any(|(kind, _, recorded, at)| {
-            kind == "Library" && recorded == "//../assets/set.blend" && at.contains("/fixed/")
+            kind == "Library" && recorded == "//../assets/set.blend" && at.contains("/fixed-2/")
         });
 
         // **The artist's computer is out of reach**, as it is from a rental.
@@ -4948,6 +4987,230 @@ bpy.ops.wm.save_as_mainfile(filepath=out)
         );
         assert!(rendered.the_cube_has_its_corners, "the render is missing the set");
         assert!(rendered.the_picture_is_there, "the set's picture is not found");
+    }
+
+    // ------------- a real project, against Blender's own answer (2026-12-23)
+
+    /// **What both renders of a real project do first**, the same on each side:
+    /// a small picture and few samples, a camera where the file has none, and
+    /// then what Blender itself says is missing and what the scene holds.
+    const A_SMALL_PICTURE_AND_WHAT_IS_MISSING: &str = r#"
+import bpy, json, os
+from mathutils import Vector
+scene = bpy.context.scene
+wide = max(scene.render.resolution_x, scene.render.resolution_y)
+scene.render.resolution_percentage = max(1, min(100, int(48000 / wide)))
+scene.render.use_stamp = False
+if hasattr(scene, "cycles"):
+    scene.cycles.samples = 4
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.use_denoising = False
+    scene.cycles.seed = 0
+    scene.cycles.device = "CPU"
+if hasattr(scene, "eevee"):
+    scene.eevee.taa_render_samples = 4
+frame = int(os.environ.get("SMOOZY_DESK_FRAME", scene.frame_current))
+scene.frame_set(frame)
+if scene.camera is None:
+    corners = [o.matrix_world @ Vector(c) for o in scene.objects if o.type == "MESH" and not o.hide_render for c in o.bound_box]
+    if corners:
+        low = Vector(min(c[i] for c in corners) for i in range(3))
+        high = Vector(max(c[i] for c in corners) for i in range(3))
+        middle, size = (low + high) / 2, max((high - low).length, 0.1)
+    else:
+        middle, size = Vector((0, 0, 0)), 5.0
+    camera = bpy.data.objects.new("smoozy-desk", bpy.data.cameras.new("smoozy-desk"))
+    camera.data.clip_end = size * 20
+    camera.location = middle + Vector((0.6, -1.2, 0.5)) * size
+    camera.rotation_euler = (middle - camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+missing = set()
+for picture in bpy.data.images:
+    if picture.packed_file or len(getattr(picture, "packed_files", ())) or picture.source not in {"FILE", "SEQUENCE", "MOVIE", "TILED"} or not picture.filepath:
+        continue
+    at = bpy.path.abspath(picture.filepath_from_user() if picture.source != "TILED" else picture.filepath.replace("<UDIM>", str(picture.tiles[0].number)), library=picture.library)
+    if not os.path.exists(at):
+        missing.add("picture " + picture.name)
+used_here = {one.library.as_pointer() for one in bpy.data.user_map() if one.library is not None and not one.is_library_indirect}
+for library in bpy.data.libraries:
+    if library.as_pointer() in used_here and not getattr(library, "is_archive", False) and not library.packed_file and not os.path.exists(bpy.path.abspath(library.filepath, library=library.library)):
+        missing.add("library " + os.path.basename(library.filepath))
+for kind in ("sounds", "fonts", "movieclips", "volumes", "cache_files"):
+    for one in getattr(bpy.data, kind):
+        if one.filepath and one.filepath != "<builtin>" and not getattr(one, "packed_file", None) and not os.path.exists(bpy.path.abspath(one.filepath, library=one.library)):
+            missing.add(kind + " " + one.name)
+for kind in ("objects", "meshes", "materials", "node_groups", "collections", "armatures", "actions", "images", "curves"):
+    for one in getattr(bpy.data, kind):
+        if one.is_missing:
+            missing.add("linked " + kind + " " + one.name)
+points = 0
+graph = bpy.context.evaluated_depsgraph_get()
+for instance in graph.object_instances:
+    # A rig's control shapes have no faces and are in no picture.
+    if instance.object.type == "MESH" and len(instance.object.data.polygons):
+        points += len(instance.object.data.vertices)
+print("SMOOZY-DESK " + json.dumps({"missing": sorted(missing), "points": points, "objects": len(scene.objects),
+    "engine": scene.render.engine, "frame": frame, "libraries": len(bpy.data.libraries), "images": len(bpy.data.images)}))
+"#;
+
+    /// **One small render**, with a remap material or without one. The picture's
+    /// path and what Blender said of the open file.
+    fn a_small_render(
+        blender: &str,
+        file: &Path,
+        material: Option<&smoozy_dependencies::remap::RemapMaterial>,
+        folder: &Path,
+    ) -> (Option<PathBuf>, serde_json::Value, String) {
+        std::fs::create_dir_all(folder).expect("the folder");
+        std::fs::write(
+            folder.join("material.py"),
+            material.map_or_else(|| "pass\n".to_string(), smoozy_dependencies::acting::material::the_material_python),
+        )
+        .expect("the material");
+        std::fs::write(folder.join("small.py"), A_SMALL_PICTURE_AND_WHAT_IS_MISSING).expect("the script");
+        // **From the folder a render opens its file from** (`Dependency Upload &
+        // Remap` M8b), made as the machine makes it, so linked files are there as
+        // the file loads.
+        let opened = material
+            .and_then(|material| {
+                use std::os::unix::ffi::OsStrExt;
+                smoozy_dependencies_machine::opening::the_folder_the_file_opens_from(
+                    &material.pairs,
+                    file.as_os_str().as_bytes(),
+                    folder.join("opening-1").as_os_str().as_bytes(),
+                )
+            })
+            .map(|opening| {
+                use std::os::unix::ffi::OsStringExt;
+                smoozy_rendering_machine::acting::opening::make_the_opening_folder(&opening).expect("the opening folder");
+                PathBuf::from(std::ffi::OsString::from_vec(opening.the_file))
+            })
+            .unwrap_or_else(|| file.to_path_buf());
+        let ran = std::process::Command::new(blender)
+            .args(["-b", "--factory-startup", "--enable-autoexec"])
+            .arg(&opened)
+            .args(["--python-exit-code", "1", "--python"])
+            .arg(folder.join("material.py"))
+            .arg("--python")
+            .arg(folder.join("small.py"))
+            .args(["--python-expr", "import bpy; s=bpy.context.scene; r=s.render.image_settings; hasattr(r,'media_type') and setattr(r,'media_type','IMAGE'); r.file_format='PNG'; s.render.filepath=__import__('os').environ['SMOOZY_DESK_PICTURE']; bpy.ops.render.render(write_still=True)"])
+            .env("SMOOZY_DESK_PICTURE", folder.join("picture.png"))
+            .output()
+            .expect("Blender starts");
+        let said = String::from_utf8_lossy(&ran.stdout).to_string() + &String::from_utf8_lossy(&ran.stderr);
+        std::fs::write(folder.join("said.txt"), &said).expect("the words are kept");
+        let what = said
+            .lines()
+            .find_map(|line| line.strip_prefix("SMOOZY-DESK "))
+            .and_then(|line| serde_json::from_str(line).ok())
+            .unwrap_or(serde_json::Value::Null);
+        let picture = folder.join("picture.png");
+        (picture.is_file().then_some(picture), what, said)
+    }
+
+    /// **A real project, sent as a user sends it and rendered from what was
+    /// sent alone, against Blender's own render of the original.** The two
+    /// pictures are compared by Blender, pixel by pixel, and so is what each
+    /// says is missing and how much the scene holds.
+    ///
+    /// `SMOOZY_DESK_PROJECT` names the project's folder, which is copied and
+    /// never written to; `SMOOZY_DESK_FILE` the `.blend` inside it;
+    /// `SMOOZY_DESK_BLENDER` and `SMOOZY_DESK_VERSION` the Blender;
+    /// `SMOOZY_DESK_FRAME` a frame, the file's own where it is not set;
+    /// `SMOOZY_DESK_WHOLE_FOLDER` puts the project's folder up whole first;
+    /// `SMOOZY_DESK_OUT` where the pictures are left.
+    #[test]
+    #[ignore = "needs a desk Blender and a real project named by SMOOZY_DESK_PROJECT"]
+    fn a_real_project_renders_from_what_was_sent_as_it_does_at_home() {
+        let of = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name}"));
+        let blender = of("SMOOZY_DESK_BLENDER");
+        let version = of("SMOOZY_DESK_VERSION");
+        let numbers: Vec<u32> = version.split('.').map(|part| part.parse().expect("a number")).collect();
+        let with = a_blender(&blender, numbers[0], numbers[1], numbers[2]);
+        let out = PathBuf::from(of("SMOOZY_DESK_OUT"));
+        let named = of("SMOOZY_DESK_FILE");
+        let scratch = Scratch::new("real-project");
+        let user = scratch.at.join("user");
+        a_folder_copied(Path::new(&of("SMOOZY_DESK_PROJECT")), &user.join("project"));
+        let source = user.join("project").join(&named);
+
+        // **At home first**, before anything of Smoozy's has touched the copy.
+        let (home, at_home, _) = a_small_render(&blender, &source, None, &out.join("home"));
+
+        let desk = a_desk(&scratch, HowItReads::WithBlender).expect("an sftp-server");
+        let on_the_machine = scratch.at.join("home/root/work").join(source.file_name().expect("a name"));
+        std::fs::create_dir_all(on_the_machine.parent().expect("a folder")).expect("the folder");
+        if std::env::var("SMOOZY_DESK_WHOLE_FOLDER").is_ok() {
+            // **The project's folder put up whole through Files.** Blender 5.2.4 and
+            // 5.3.1 crash opening some files whose linked files are not there.
+            a_folder_copied(&user.join("project"), &scratch.at.join("home/root/work"));
+        }
+        std::fs::copy(&source, &on_the_machine).expect("the file is on the machine");
+        it_came_up_through_files_from(&desk, &source, &on_the_machine);
+        let mut rounds = 0;
+        let sitting = loop {
+            let (came_to, sitting) = a_check_of_the_machine_copy(&desk, &on_the_machine, &source, with.clone());
+            println!("check {}: {came_to:?}", rounds + 1);
+            let rows = the_rows_on(&desk, &sitting);
+            rounds += 1;
+            let to_send = rows.iter().any(|row| row.0 != RowState::NotFound && row.0 != RowState::AlreadyOnTheMachine);
+            if !to_send || rounds == 4 {
+                break sitting;
+            }
+            println!("send {rounds}: {:?}", a_send_on(&desk, &sitting, None, false));
+        };
+        let rows = the_rows_on(&desk, &sitting);
+        let unfound: Vec<&String> = rows.iter().filter(|row| row.0 == RowState::NotFound).map(|row| &row.1).collect();
+        println!("rows {}, not found {}: {unfound:#?}", rows.len(), unfound.len());
+        let not_on_the_machine = rows.iter().filter(|row| row.0 != RowState::NotFound && row.0 != RowState::AlreadyOnTheMachine).count();
+
+        let (came_to, materials, _) = a_submission_on(&desk, &sitting, &with);
+        println!("submitted: {came_to:?}; pairs {}", materials.first().map_or(0, |one| one.pairs.len()));
+        std::fs::rename(&user, scratch.at.join("user-away")).expect("the original goes out of reach");
+        let (sent, on_the_server, _) = a_small_render(&blender, &on_the_machine, materials.first(), &out.join("sent"));
+        if std::env::var("SMOOZY_DESK_KEEP").is_ok() {
+            println!("kept: {}", scratch.at.display());
+            let kept = scratch.at.with_extension("kept");
+            std::fs::create_dir_all(&kept).expect("a folder");
+            std::fs::rename(scratch.at.join("home"), kept.join("home")).expect("kept");
+            std::fs::write(kept.join("was"), scratch.at.display().to_string()).expect("written");
+        }
+        println!("AT HOME       {at_home}\nFROM WHAT WAS SENT {on_the_server}");
+
+        let (home, sent) = (home.expect("a picture at home"), sent.expect("a picture from what was sent"));
+        let compare = |one: &Path, other: &Path| {
+            let compared = std::process::Command::new(&blender)
+                .args(["-b", "--factory-startup", "--python-exit-code", "1", "--python-expr",
+                    "import bpy,sys,numpy as n; a,b=[n.array(bpy.data.images.load(p).pixels[:]) for p in sys.argv[-2:]]; print('SMOOZY-PIXELS', a.size==b.size and float(abs(a-b).max()), a.size==b.size and float((abs(a-b)>0.02).mean()), float(a.std()))", "--"])
+                .arg(one)
+                .arg(other)
+                .output()
+                .expect("Blender starts");
+            String::from_utf8_lossy(&compared.stdout)
+                .lines()
+                .find_map(|line| line.strip_prefix("SMOOZY-PIXELS ").map(str::to_string))
+                .expect("the pictures were compared")
+        };
+        let share = |pixels: &str| -> f64 { pixels.split_whitespace().nth(1).and_then(|one| one.parse().ok()).expect("a share") };
+        let pixels = compare(&home, &sent);
+        println!("PIXELS (greatest difference, share changed, spread of the original): {pixels}");
+        assert_eq!(at_home["missing"], on_the_server["missing"], "something reached Blender at home and not on the server");
+        assert_eq!(at_home["points"], on_the_server["points"], "the scene holds something else on the server");
+        assert_eq!(not_on_the_machine, 0, "a found file was never sent");
+        // **A picture Blender itself does not draw twice the same** is held to what
+        // Blender's own picture of an untouched copy elsewhere differs by.
+        let mut allowed = 0.001;
+        if share(&pixels) >= allowed {
+            // **From another folder**: some files draw by where they stand.
+            let elsewhere = scratch.at.join("another place");
+            a_folder_copied(&scratch.at.join("user-away/project"), &elsewhere);
+            let again = a_small_render(&blender, &elsewhere.join(&named), None, &out.join("home-again")).0.expect("a second picture at home");
+            let its_own = compare(&home, &again);
+            println!("BLENDER AGAINST ITSELF: {its_own}");
+            allowed = allowed.max(share(&its_own) * 1.5);
+        }
+        assert!(share(&pixels) < allowed, "the pictures differ: {pixels}");
     }
 
     // ------------- the twenty-eighth notes, note 11: linked files go first
@@ -5179,6 +5442,84 @@ bpy.ops.wm.save_as_mainfile(filepath=out)
         let again = a_send_on(&desk, &of, None, false);
         assert!(again.asks_to_replace.is_some(), "the press did not ask: {again:?}");
         assert_eq!(again.published, 0);
+    }
+
+    /// **`Dependency Upload & Remap` G14b's paragraph of 2026-12-22, on the
+    /// stand-in machine**: a linked file's reading names an ordinary picture, a
+    /// file in a hidden folder and a key `Keys` lists. The picture joins the
+    /// send. The hidden one stands as an ordinary row and goes with the next
+    /// press. The key is never found and never sent (`Dependency Upload & Remap`
+    /// F27).
+    #[test]
+    fn what_joins_by_itself_leaves_out_hidden_folders_and_never_a_key() {
+        let Some((_scratch, project, desk)) = a_linked_project(
+            "linked-hidden",
+            &["lib/props.blend", "lib/tex/wood.png", "lib/.hidden/bark.png", "lib/.hidden.png", "lib/listed_key"],
+            a_document_linking(&[], &["//lib/props.blend"]),
+            &[(
+                "lib/props.blend",
+                Some(a_document_linking(&["//tex/wood.png", "//.hidden/bark.png", "//.hidden.png", "//listed_key"], &[])),
+            )],
+        ) else {
+            println!("SKIPPED: no OpenSSH sftp-server on this system. What joins by itself is unproved here.");
+            return;
+        };
+        a_key_is_listed(&desk, &project.join("lib/listed_key"));
+        let (_, of) = a_check_on(&desk, &project.join("scene.blend"), a_5_2(), Vec::new());
+        let sent = a_send_on(&desk, &of, None, false);
+        assert_eq!((sent.published, sent.failed), (2, 0), "{sent:?}");
+        let landed = |file: &str| the_mirror_of(&desk, &project.join(file)).exists();
+        assert!(landed("lib/tex/wood.png"));
+        assert!(!landed("lib/.hidden/bark.png"), "a file in a hidden folder joined by itself");
+        assert!(!landed("lib/.hidden.png"), "a hidden file joined by itself");
+        assert!(!landed("lib/listed_key"), "a key went up");
+        assert_eq!(the_row_recorded(&desk, &of, "//.hidden/bark.png").state, RowState::FoundOnYourComputer);
+        assert_eq!(the_row_recorded(&desk, &of, "//listed_key").state, RowState::NotFound);
+
+        // **The next press sends what waited**, and the key still not.
+        let again = a_send_on(&desk, &of, None, false);
+        assert_eq!((again.published, again.failed), (2, 0), "{again:?}");
+        assert!(landed("lib/.hidden/bark.png"));
+        assert!(landed("lib/.hidden.png"));
+        assert!(!landed("lib/listed_key"));
+    }
+
+    /// **`Dependency Upload & Remap` F27's paragraph of 2026-12-22, asked again
+    /// at the press**: a file found by the check and listed as a key since does
+    /// not go up.
+    #[test]
+    fn a_file_listed_as_a_key_after_the_check_does_not_go_up() {
+        let Some((_scratch, project, desk)) = a_linked_project(
+            "key-since",
+            &["tex/a.png", "listed_since"],
+            a_document_linking(&["//tex/a.png", "//listed_since"], &[]),
+            &[],
+        ) else {
+            println!("SKIPPED: no OpenSSH sftp-server on this system. The press's own look is unproved here.");
+            return;
+        };
+        let (_, of) = a_check_on(&desk, &project.join("scene.blend"), a_5_2(), Vec::new());
+        assert_eq!(the_row_recorded(&desk, &of, "//listed_since").state, RowState::FoundOnYourComputer);
+        a_key_is_listed(&desk, &project.join("listed_since"));
+        let sent = a_send_on(&desk, &of, None, false);
+        assert_eq!(sent.published, 1, "{sent:?}");
+        assert!(!the_mirror_of(&desk, &project.join("listed_since")).exists(), "a key went up");
+        assert_eq!(the_row_recorded(&desk, &of, "//listed_since").state, RowState::CouldNotBeSent);
+    }
+
+    /// One key on `Keys`' list, at this place.
+    fn a_key_is_listed(desk: &ADesk, at: &Path) {
+        use smoozy_desktop::checking_a_file::TheCheckReachesTheRecord;
+        let row = smoozy_keys::rows::KeyRow::entering(
+            Identity::issue(IdentityKind::LocalKey).expect("randomness"),
+            std::fs::canonicalize(at).expect("it is there"),
+            None,
+            None,
+        )
+        .expect("a key row");
+        TheCheckReachesTheRecord::with_the_record(desk.record.as_ref(), &mut |connection| {
+            smoozy_desktop::record::key_rows::add(connection, &row).expect("the key is listed");
+        });
     }
 
     /// **Note 11's edge: a linked file that lands and cannot be read** says

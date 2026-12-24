@@ -228,6 +228,8 @@ A new folder made with admin access belongs to the login, so files can be upload
 
 The **live-job warning** comes first, in red, naming the jobs and telling the truth about each — a running render may finish with wrong frames. It is the same warning the three other acts carry and is set out above. It cannot be switched off.
 
+**Where unfinished transfers are stored in what is being deleted, one amber line says so**: *3 partial transfers are stored here. Deleting restarts them from the beginning.* It is the [architecture](../Architecture/File%20Browser.md) M3's, and it cannot be switched off. *(Added 2026-12-23: the app had it and this document did not. No auditor has seen it. — Claude Opus 5.6.)*
+
 The **permanence warning** follows, quieter: *This can't be undone.* It can be switched off.
 
 **So the checkbox sits under the permanence warning and says in one line that it does not cover the other.** Without that, switching off "warn me about deleting" would read as switching off both.
@@ -284,7 +286,9 @@ The **permanence warning** follows, quieter: *This can't be undone.* It can be s
 
 **The listing stays and says it is offline**, with when it was last updated. Throwing away what the user was reading helps nobody, and they may still want a name off it.
 
-**Everything needing the server goes unavailable rather than failing on a click** — the controls dim, the rows stop responding, and the free-space figure says it is what was last seen. That matches what the server itself reads as, so the two parts of the app do not disagree.
+**Everything needing the server goes unavailable rather than failing on a click** — the controls dim, the rows stop responding, and the free-space figure says it is what was last seen: *61 GB free when last checked*. That matches what the server itself reads as, so the two parts of the app do not disagree.
+
+**A folder read before the line went still opens**, from its row, the path or the keys, as it was last read; the [architecture](../Architecture/File%20Browser.md) L15 has it so. No other folder does. *Reconnecting.* is said only while Smoozy is reconnecting. **When the connection is back the folder is read again under the rows**, so nothing jumps. *(Added 2026-12-23, out of the check that the documents and the app agree: the app emptied the list at a drop and read* Not listed yet.* No auditor has seen it. — Claude Opus 5.6.)*
 
 ***Show hidden files* still works**, because it only changes what is shown from what Smoozy already has. The [architecture](../Architecture/File%20Browser.md) L21 settles that it never reads the server. **So does the filter**, for the same reason (the [architecture](../Architecture/File%20Browser.md)'s L22a). *(Added 2026-11-29, want 10 of the product review. No auditor has seen it.)*
 
@@ -356,7 +360,7 @@ A paste draws its destination rows at once, with their names and Moving… or Co
 
 **The line keeps its room when it says nothing**, so the list does not move down when an upload starts or back up when it ends, nor when an answer comes and goes. With nothing to say, the room stays blank: no ground, no rule, no words. *(Added 2026-11-18, the build runner's ruling, the part of the Creator's note 11 the bars left open: the line still pushed the list down at* Counting files… *and back up at the end. Not drawn: the drawing's line is hidden between states. No auditor has seen it.)*
 
-*Added 2026-11-18, the Creator's note 11 on the 0.4.0 test copy: "Uploads and downloads at the same time get one bar each: uploads green, downloads blue. With no bars, one bar or two, the file browser must never shift." The colours are the Creator's; the place is the builder's pick under the build runner's ruling. Under Rule 10 the figures are U11's and `Download` M16's. Drawn in `fb-uploading`, with a download running beside the upload. No auditor has seen it.*
+*Added 2026-11-18, the Creator's note 11 on the 0.4.0 test copy: "Uploads and downloads at the same time get one bar each: uploads green, downloads blue. With no bars, one bar or two, the file browser must never shift." The colours are the Creator's *(changed by the Creator on 2026-11-25: uploads are blue and downloads green, in [Whole app](Whole%20app.md); noted here 2026-12-23)*; the place is the builder's pick under the build runner's ruling. Under Rule 10 the figures are U11's and `Download` M16's. Drawn in `fb-uploading`, with a download running beside the upload. No auditor has seen it.*
 
 ## A row at work, 2026-11-28
 

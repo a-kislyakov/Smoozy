@@ -1,5 +1,7 @@
 # Lemon Squeezy — the licence service read against what Access needs
 
+**The paid version was dropped on 2026-10-04. This document is kept as history.**
+
 What Lemon Squeezy's own documentation stated on **2026-08-16** about Facts 9 and 10, clause by clause against Access (`Preparation/Specs/Access.md`, withdrawn). An **input** to the stage, like [The manuals](The%20manuals%20—%20keys,%20secrets,%20and%20what%20cannot%20be%20told%20apart.md) and [The computer itself](The%20computer%20itself%20—%20its%20name,%20its%20identity,%20and%20its%20clock.md): nothing here is a decision, a plan, or a recommendation. **The build-or-buy fork is not ruled here.**
 
 Every claim carries a label: **documented**, **not stated**, or **disagreement**. Every documented claim carries the exact words, the address and the date read. A claim that could not be quoted is not here.

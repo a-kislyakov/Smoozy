@@ -25,3 +25,4 @@
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Removed withdrawn paid text or obsolete references in wave 5; the account holds the complete change and check list.
 - 2026-11-29 — GPT-6.2 Sol at medium (Codex) — marked the Architecture close summary and pointed to the live counts.
+- 2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — struck the outstanding send-back about the trial, withdrawn on 2026-10-04.

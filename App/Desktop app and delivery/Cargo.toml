@@ -153,6 +153,8 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Power",
+    # `GetSystemDirectoryW` (`Keys` G6, 2026-12-22). No package is added.
+    "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
 ] }
@@ -227,3 +229,9 @@ russh.workspace = true
 # second between asks — so the test runtime's clock is paused and runs at once.
 # **The version is the workspace's own pin**, as `Server Setup`'s tests use it.
 tokio = { workspace = true, features = ["test-util"] }
+# **Tests only, added 2026-12-23.** A real project sent at the desk is rendered
+# from the folder a server's render opens its file from, made by the machine's
+# own code (`a_real_project_renders_from_what_was_sent_as_it_does_at_home`).
+# **No new outside dependency**: both are this workspace's own.
+smoozy-dependencies-machine = { path = "../Dependency Upload & Remap — machine" }
+smoozy-rendering-machine = { path = "../Rendering — machine" }

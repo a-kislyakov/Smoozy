@@ -125,3 +125,4 @@
 2026-11-14 — Claude Opus 5.5 — Q14a: a newer copy still uploading is said on the page (the leftovers of the Rough what-if answers, 185).
 2026-11-23 — Claude Opus 5.5 (Claude Code sub-agent) — Q14a: the page reads only the unended uploads onto its server and file, not every transfer record (the Creator's note 5, round 5).
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: Q2, J3, J7, J9, C8, Y1, Y1a, Y14, Y15, and `Sources/Render Settings.sources.md` `## B36`.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — J5: the cross clears the group's frame range, and stands where the file's value is not known. No auditor has seen it.

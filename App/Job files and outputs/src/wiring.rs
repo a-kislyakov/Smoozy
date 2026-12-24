@@ -18,14 +18,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::acting::{TheMachinesDirectories, WhatTheMachineSaid};
 
-/// How big a bite one read of a whole file takes.
-///
-/// **The draft's own recommended pair is what a server that announces no limits
-/// gets**, and the subsystem already carries it; the manifest and an attempt
-/// record are a few kilobytes, so one bite of this size reads either whole and
-/// the loop below exists for the case where a server answers short.
-const A_BITE: usize = 32_768;
-
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesDirectories for Subsystem<S> {
     async fn make_one_directory(&mut self, path: &str) -> Result<(), WhatTheMachineSaid> {
         // **N9's plain form.** The subsystem has no make-parents operation, so
@@ -89,23 +81,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> TheMachinesDirectories for Subsys
     }
 
     async fn read_a_whole_file(&mut self, path: &str) -> Result<Vec<u8>, WhatTheMachineSaid> {
-        let handle = self
-            .open_to_read(path.as_bytes())
+        self.read_whole_up_to(path.as_bytes(), smoozy_server_protocol::subsystem::THE_MOST_ONE_JOB_RECORD_HOLDS)
             .await
-            .map_err(what_it_said)?;
-        let mut whole = Vec::new();
-        loop {
-            let bite = self
-                .read_at(&handle, whole.len() as u64, A_BITE)
-                .await
-                .map_err(what_it_said)?;
-            if bite.is_empty() {
-                break;
-            }
-            whole.extend_from_slice(&bite);
-        }
-        self.close(&handle).await.map_err(what_it_said)?;
-        Ok(whole)
+            .map_err(what_it_said)
     }
 
     async fn rename_without_replacing(

@@ -2314,7 +2314,7 @@ where
 /// collects them fills the channel's own queue until neither end can move.
 /// **Until 2026-09-21 this loop handed every write over before collecting any
 /// answer**, and the SSH library's per-channel queue holds a hundred unread
-/// messages (`russh` 0.63.1's own default, read in its source), after which
+/// messages (`russh` 0.65.4's own default, read in its source), after which
 /// the connection's whole loop stops — keepalives included, so not even a
 /// broken line is declared. At the 261,120-byte write OpenSSH announces that
 /// is an artifact of about 26 MB; at the 32,768-byte write used where a server

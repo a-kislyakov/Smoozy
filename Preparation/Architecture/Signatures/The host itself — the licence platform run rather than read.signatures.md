@@ -6,3 +6,5 @@
 - 2026-08-23 — Claude Opus 5 (Claude Code) — corrected the one thing routed here: the refusal body called six words is three, `error code: 1102`. **One place only**, confirmed by a sweep of every numeral-and-word form in the file, and it is a miscount of a string this document quotes correctly in three places rather than a string recorded wrong — so nothing observed changes and nothing downstream moves. `Licence service` §10 was right and this document was wrong; the discrepancy had been recorded from that side and routed rather than edited. The correction carries the stage's inline dated marker, without which the count silently differs from the version every earlier reader saw. No page read, nothing re-run, nothing else in the document touched. Written to the 6.8 re-run repair brief in the second wave of the eighth sitting, 2026-08-23, one implementer per set of files, no two touching the same file. Nothing committed by the implementer
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Applied the wave 7b privacy fixes.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — one line at the top: the paid version was dropped on 2026-10-04, kept as history.

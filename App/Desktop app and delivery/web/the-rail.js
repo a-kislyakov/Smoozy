@@ -456,7 +456,10 @@ function theStatusIsDrawn(server) {
   if (server.needs_answer) slot.classList.add('ask');
   else if (dot?.reconnecting) slot.classList.add('reconnecting');
   else if (server.paused) {
-    slot.classList.add('paused'); shapes.push(['path', {d:'M5 3v10M11 3v10'}]);
+    slot.classList.add('paused');
+    // The pause bars and the wrench are solid: at fourteen pixels an outline
+    // closes up.
+    for (const x of ['3.7', '9.3']) shapes.push(['rect', {x, y:'3', width:'3', height:'10', rx:'.9', fill:'currentColor', stroke:'none'}]);
   } else if (dot?.rendering) {
     slot.classList.add('rendering');
     const progress = server.render_progress == null ? 25 : Math.max(0, Math.min(100, server.render_progress));
@@ -464,10 +467,14 @@ function theStatusIsDrawn(server) {
     shapes.push(['circle', {class:'rtrack', cx:8, cy:8, r:5.5}],
       ['circle', {class:'rarc', cx:8, cy:8, r:5.5, pathLength:100, 'stroke-dasharray':[progress,100].join(' ')}]);
   } else if (activities.some(a => a.kind === 'setup')) {
-    slot.classList.add('setup'); shapes.push(['path', {d:'M10 2a4 4 0 0 0-5 5l-3 5a1.5 1.5 0 0 0 2 2l5-5a4 4 0 0 0 5-5l-3 3-2-2z'}]);
+    slot.classList.add('setup'); shapes.push(['path', {fill:'currentColor', 'stroke-width':'.7', d:'M12.18 1.98 10.01 4.16l1.83 1.83 2.18-2.17a3.9 3.9 0 0 1-5.1 5.24l-3.58 3.58a1.4 1.4 0 0 1-1.98-1.98l3.58-3.58a3.9 3.9 0 0 1 5.24-5.1z'}]);
   } else {
-    if (activities.some(a => a.kind === 'upload')) shapes.push(['path', {d:'M4 13V3m-3 3 3-3 3 3'}]);
-    if (activities.some(a => a.kind === 'download')) shapes.push(['path', {d:'M12 3v10m-3-3 3 3 3-3'}]);
+    const up = activities.some(a => a.kind === 'upload');
+    const down = activities.some(a => a.kind === 'download');
+    // Both ways side by side; one way alone, in the middle.
+    if (up && down) shapes.push(['path', {d:'M4.7 12.6V3.4M2 6.1l2.7-2.7 2.7 2.7'}], ['path', {d:'M11.3 3.4v9.2M8.6 9.9l2.7 2.7 2.7-2.7'}]);
+    else if (up) shapes.push(['path', {d:'M8 13V3M4.7 6.3 8 3l3.3 3.3'}]);
+    else if (down) shapes.push(['path', {d:'M8 3v10M4.7 9.7 8 13l3.3-3.3'}]);
     if (shapes.length) slot.classList.add('transfers');
   }
   if (shapes.length) {
@@ -518,9 +525,9 @@ const THE_MARKS = {
     cap: "round",
     join: "round",
     shapes: [
-      ["path", { d: "M2.6 8a5.4 5.4 0 1 0 1.6-3.8" }],
-      ["path", { d: "M2.4 2.9v3h3" }],
-      ["path", { d: "M8 5.3V8l2 1.4" }],
+      ["path", { d: "M2.9 9.8a5.4 5.4 0 1 0 1.3-5.6L2.4 5.9" }],
+      ["path", { d: "M2.4 2.6v3.3h3.3" }],
+      ["path", { d: "M8 5.2V8l2 1.2" }],
     ],
   },
   transfersview: {
@@ -534,18 +541,18 @@ const THE_MARKS = {
       ["path", { d: "M13.8 9.7l-2.4 2.4L9 9.7" }],
     ],
   },
-  // A wrench, not a gear: at sixteen pixels a gear's teeth close up into a
-  // disc, and a disc with rays is a sun. The mockup says so at the symbol.
+  // Sliders, not a gear: at sixteen pixels a gear's teeth close up into a disc.
+  // The wrench is the status mark for a server being set up.
   stgview: {
-    stroke: "1.25",
-    join: "round",
+    stroke: "1.4",
+    cap: "round",
     shapes: [
-      [
-        "path",
-        {
-          d: "M12.9 2.3a3.5 3.5 0 0 0-4.5 4.4L2.9 12.2a1.7 1.7 0 0 0 2.4 2.4l5.5-5.5a3.5 3.5 0 0 0 4.4-4.5l-2.2 2.2-1.9-.6-.6-1.9z",
-        },
-      ],
+      ["path", { d: "M2.4 5h5.2" }],
+      ["path", { d: "M11.6 5h2" }],
+      ["path", { d: "M2.4 11h2" }],
+      ["path", { d: "M8.4 11h5.2" }],
+      ["circle", { cx: "9.6", cy: "5", r: "1.9" }],
+      ["circle", { cx: "6.4", cy: "11", r: "1.9" }],
     ],
   },
 };

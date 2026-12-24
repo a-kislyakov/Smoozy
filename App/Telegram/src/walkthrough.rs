@@ -6,7 +6,8 @@
 //! its own closed answer, so the screens (step 10 piece 8) call them in order
 //! and draw what comes back. **S4's order is kept by the types rather than by
 //! care**: the wait for Start can only be made from a check that passed, hello
-//! back only from a Start that arrived, and keeping only after hello back.
+//! back only from a Start the user said was theirs, and keeping only after
+//! hello back.
 //!
 //! - **S1a, S1b** — [`TheOffer`]: the name `Smoozy`, and `smoozy_` plus four
 //!   random characters plus `_bot`, redrawn on *Another* and never claimed free.
@@ -16,6 +17,8 @@
 //!   not accepted, or an ordinary failure with the paste kept.
 //! - **S5, P1** — [`TheWaitForStart`]: the one desktop poll, only on a token
 //!   for a bot not already proved.
+//! - **S5c** — [`AStart`]: whose Start it is, the user's word and nobody
+//!   else's.
 //! - **S6** — [`TheProof::say_hello_back`].
 //! - **S4, K1, §19** — [`TheHelloWasSaid::keep`]: the proof recorded, then the
 //!   token stored as the fourth stored secret kind, then
@@ -33,7 +36,7 @@
 //! `https://core.telegram.org/bots/api`.
 //!
 //! **Markers in this file are `Telegram`'s**: S1, S1a, S1b, S1c, S2, S3, S3a,
-//! S4, S5, S6, K1, P1, P4, P6. `Security and licence`'s are written with their
+//! S4, S5, S5b, S5c, S6, K1, P1, P4, P6. `Security and licence`'s are written with their
 //! document.
 
 use std::fmt;
@@ -391,6 +394,7 @@ impl TheCheckPassed {
         WhatComesNext::WaitForStart(TheWaitForStart {
             check: self,
             confirmed_below: None,
+            someone_elses: Vec::new(),
         })
     }
 }
@@ -441,18 +445,23 @@ pub enum WhatComesNext {
 /// never wait; on a new bot nothing else holds the token (S5), so what comes
 /// back is this walkthrough's. **The Start is left unconfirmed** because the
 /// plan requires nothing of it after the proof, and taking it leaves the bot's
-/// update position where the service put it.
+/// update position where the service put it. *(Since 2026-12-23 that is the
+/// Start the user said was theirs; one they said was not is passed like any
+/// other update, S5c.)*
 #[derive(Debug)]
 pub struct TheWaitForStart {
     check: TheCheckPassed,
     confirmed_below: Option<i64>,
+    /// **S5c: the chats the user said were not theirs**, ignored for the rest
+    /// of this walkthrough and kept nowhere.
+    someone_elses: Vec<TheConversation>,
 }
 
 /// What one ask found.
 #[derive(Debug)]
 pub enum WhatOneAskFound {
-    /// **P1: the conversation the Start arrived from.**
-    StartArrived(TheProof),
+    /// **S5b: a Start arrived, and nobody has said whose it is** (S5c).
+    StartArrived(AStart),
     /// Nothing yet; ask again, or the user cancels.
     NothingYet(TheWaitForStart),
     /// **An ordinary failure**: the wait is handed back and may be asked
@@ -475,7 +484,8 @@ impl TheWaitForStart {
     /// **One ask, holding the request open for up to `wait_seconds`.** It
     /// names the kinds, as every ask does (P6).
     ///
-    /// `Telegram` S5b: only an explicit Start from a private chat proves it.
+    /// `Telegram` S5b: only an explicit Start from a private chat counts, and
+    /// S5c: never one from a chat the user said was not theirs.
     pub fn ask_once(mut self, wait_seconds: u32) -> WhatOneAskFound {
         let answer = match self.check.client.get_updates(self.confirmed_below, wait_seconds) {
             Ok(answer) => answer,
@@ -494,11 +504,11 @@ impl TheWaitForStart {
                 continue;
             }
             if let Some(conversation) = the_conversation_an_update_came_from(update) {
-                return WhatOneAskFound::StartArrived(TheProof {
-                    check: self.check,
-                    conversation,
-                    the_chats_name: the_name_of_the_chat(message),
-                });
+                if self.someone_elses.contains(&conversation) {
+                    continue;
+                }
+                let the_chats_name = the_name_of_the_chat(message);
+                return WhatOneAskFound::StartArrived(AStart { wait: self, conversation, the_chats_name });
             }
         }
         if let Some(highest) = updates
@@ -509,6 +519,45 @@ impl TheWaitForStart {
             self.confirmed_below = Some(highest + 1);
         }
         WhatOneAskFound::NothingYet(self)
+    }
+}
+
+// ------------------------------------------------------------ S5c: whose Start it is
+
+/// **S5c: a Start that arrived, before the user has said whose it is.**
+/// Anyone who finds a new bot can press Start on it before its owner does, so
+/// a Start proves nothing until the user says it is theirs. **Nothing is sent,
+/// recorded or stored for it**: the only way on is one of the two answers.
+/// The Creator's word of 2026-12-23.
+#[derive(Debug)]
+pub struct AStart {
+    wait: TheWaitForStart,
+    conversation: TheConversation,
+    the_chats_name: Option<String>,
+}
+
+impl AStart {
+    /// Who pressed Start, as a person reads it — [`the_name_of_the_chat`].
+    pub fn the_chats_name(&self) -> Option<&str> {
+        self.the_chats_name.as_deref()
+    }
+
+    /// ***Yes*: P1's proof**, and hello back may be said.
+    pub fn is_the_users(self) -> TheProof {
+        TheProof {
+            check: self.wait.check,
+            conversation: self.conversation,
+            the_chats_name: self.the_chats_name,
+        }
+    }
+
+    /// ***No*: the wait goes on, and that chat is ignored in it.** The next
+    /// ask gets the same updates back, so a Start of the user's own that came
+    /// with this one is not lost.
+    pub fn is_someone_elses(self) -> TheWaitForStart {
+        let mut wait = self.wait;
+        wait.someone_elses.push(self.conversation);
+        wait
     }
 }
 
@@ -526,8 +575,8 @@ impl TheWaitForStart {
 /// connected to this chat.*): the bot is the one speaking.
 pub const HELLO_BACK: &str = "Connected to this chat.";
 
-/// **P1: a Start received, and the conversation it came from.** Nothing is
-/// recorded or stored yet.
+/// **P1: a Start the user said was theirs, and the conversation it came
+/// from.** Nothing is recorded or stored yet.
 #[derive(Debug)]
 pub struct TheProof {
     check: TheCheckPassed,
@@ -541,6 +590,10 @@ pub struct TheProof {
 /// **The chat a private Start came from, as the person reads it**: its
 /// `@username` where it has one, else the name it shows. Nothing where the
 /// message carries neither.
+///
+/// **S5c: an `@` here is always a real username.** Anyone can call themselves
+/// *@alex_k*, so a shown name loses its `@`s, and the characters that turn or
+/// hide the text around them.
 pub fn the_name_of_the_chat(message: &Value) -> Option<String> {
     let chat = message.get("chat")?;
     if let Some(username) = chat.get("username").and_then(Value::as_str).filter(|name| !name.is_empty()) {
@@ -548,8 +601,16 @@ pub fn the_name_of_the_chat(message: &Value) -> Option<String> {
     }
     let first = chat.get("first_name").and_then(Value::as_str).unwrap_or_default();
     let last = chat.get("last_name").and_then(Value::as_str).unwrap_or_default();
-    let name = format!("{first} {last}").trim().to_string();
+    let name: String = format!("{first} {last}").chars().filter(|c| !it_misleads_in_a_name(*c)).collect();
+    let name = name.trim().to_string();
     (!name.is_empty()).then_some(name)
+}
+
+/// An `@` in any of its widths, a control character, or one of the characters
+/// that draw nothing or change the direction of what follows.
+fn it_misleads_in_a_name(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '@' | '\u{FF20}' | '\u{FE6B}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
 }
 
 impl TheProof {
@@ -1020,7 +1081,8 @@ mod tests {
         assert_eq!(wait.confirmed_below(), None);
         let WhatOneAskFound::NothingYet(wait) = wait.ask_once(25) else { panic!("nothing placeable yet") };
         assert_eq!(wait.confirmed_below(), Some(42));
-        let WhatOneAskFound::StartArrived(proof) = wait.ask_once(25) else { panic!("the Start arrived") };
+        let WhatOneAskFound::StartArrived(start) = wait.ask_once(25) else { panic!("the Start arrived") };
+        let proof = start.is_the_users();
         assert_eq!(proof.the_conversation(), TheConversation(9001));
 
         let asks: Vec<_> = service.heard().into_iter().filter(|call| call.method != "getMe").collect();
@@ -1048,7 +1110,8 @@ mod tests {
                 .then_answers(&json!({"ok":true,"result":[{"update_id":41,"message":{"chat":{"id":9001,"type":"private"},"text":"/start"}}]}).to_string());
             let WhatOneAskFound::NothingYet(wait) = wait.ask_once(0) else { panic!("an unrelated message claimed the chat") };
             assert_eq!(wait.confirmed_below(), Some(41));
-            let WhatOneAskFound::StartArrived(proof) = wait.ask_once(0) else { panic!("private Start was not accepted") };
+            let WhatOneAskFound::StartArrived(start) = wait.ask_once(0) else { panic!("private Start was not accepted") };
+            let proof = start.is_the_users();
             assert_eq!(proof.the_conversation(), TheConversation(9001));
         }
     }
@@ -1073,8 +1136,52 @@ mod tests {
         assert_eq!(named(json!({ "id": 1, "type": "private", "first_name": "Alex", "last_name": "K" })).as_deref(), Some("Alex K"));
         assert_eq!(named(json!({ "id": 1, "type": "private", "first_name": "Alex" })).as_deref(), Some("Alex"));
         assert_eq!(named(json!({ "id": 1, "type": "private" })), None);
+        // S5c: an `@` is always a real username.
+        for borrowed in ["@alex_k", "\u{FF20}alex_k", "\u{202E}@alex_k", "\u{200B}@\u{200B}alex_k\n"] {
+            assert_eq!(named(json!({ "id": 1, "type": "private", "first_name": borrowed })).as_deref(), Some("alex_k"), "{borrowed:?}");
+        }
+        assert_eq!(named(json!({ "id": 1, "type": "private", "first_name": "@" })), None, "nothing left to show");
         let service = Arc::new(AStandInService::new());
         assert_eq!(a_proof(&service).the_chats_name(), None, "the stand-in's Start names no one");
+    }
+
+    /// **S5c: a Start is nobody's until the user says it is theirs.** The
+    /// stranger who pressed first is told nothing; after *No* their Starts are
+    /// passed, and the user's own, which came in the same answer, is asked
+    /// about next.
+    #[test]
+    fn a_strangers_start_is_passed_and_the_users_own_is_not_lost() {
+        let service = Arc::new(AStandInService::new());
+        let WhatComesNext::WaitForStart(wait) = a_passed_check(&service).what_comes_next(None) else { panic!() };
+        let start = |update: i64, chat: i64, username: &str| json!({ "update_id": update, "message": {
+            "chat": { "id": chat, "type": "private", "username": username }, "text": "/start" } });
+        let both = json!({ "ok": true, "result": [start(40, 666, "anna"), start(41, 9001, "alex_k")] }).to_string();
+        service.then_answers(&both).then_answers(&both);
+
+        let WhatOneAskFound::StartArrived(first) = wait.ask_once(25) else { panic!("the stranger's Start arrived") };
+        assert_eq!(first.the_chats_name(), Some("@anna"));
+        let wait = first.is_someone_elses();
+        assert_eq!(wait.confirmed_below(), None, "the user's Start came with it and must come back");
+        let WhatOneAskFound::StartArrived(second) = wait.ask_once(25) else { panic!("the user's Start was lost") };
+        assert_eq!(second.the_chats_name(), Some("@alex_k"));
+        assert_eq!(second.is_the_users().the_conversation(), TheConversation(9001));
+        assert!(service.heard().iter().all(|call| call.method != "sendMessage"), "something was said before the user answered");
+    }
+
+    /// **S5c: a stranger who presses again is still passed**, and what they
+    /// sent is confirmed, so the wait goes on waiting.
+    #[test]
+    fn a_stranger_who_presses_again_is_not_asked_about_again() {
+        let service = Arc::new(AStandInService::new());
+        let WhatComesNext::WaitForStart(wait) = a_passed_check(&service).what_comes_next(None) else { panic!() };
+        let from_the_stranger = |update: i64| json!({ "ok": true, "result": [{ "update_id": update, "message": {
+            "chat": { "id": 666, "type": "private" }, "text": "/start" } }] }).to_string();
+        service.then_answers(&from_the_stranger(40)).then_answers(&from_the_stranger(40)).then_answers(&from_the_stranger(41));
+        let WhatOneAskFound::StartArrived(start) = wait.ask_once(25) else { panic!("a Start arrived") };
+        let WhatOneAskFound::NothingYet(wait) = start.is_someone_elses().ask_once(25) else { panic!("asked about the same Start") };
+        assert_eq!(wait.confirmed_below(), Some(41));
+        let WhatOneAskFound::NothingYet(wait) = wait.ask_once(25) else { panic!("asked about the same person again") };
+        assert_eq!(wait.confirmed_below(), Some(42));
     }
 
     fn a_proof(service: &Arc<AStandInService>) -> TheProof {
@@ -1084,7 +1191,7 @@ mod tests {
         service.then_answers(&json!({ "ok": true, "result": [
             { "update_id": 42, "message": { "chat": { "id": 9001, "type": "private" }, "text": "/start" } } ] }).to_string());
         match wait.ask_once(25) {
-            WhatOneAskFound::StartArrived(proof) => proof,
+            WhatOneAskFound::StartArrived(start) => start.is_the_users(),
             other => panic!("the Start arrived, not {other:?}"),
         }
     }

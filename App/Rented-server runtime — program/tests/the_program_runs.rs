@@ -982,6 +982,7 @@ fn a_hold_is_answered_over_the_endpoint_and_the_release_is_written_once() {
             reason: "the first-frame check".to_string(),
             origin: smoozy_runtime::holds::Origin::Submission,
             dependency: None,
+            the_file_it_was_about: None,
             release: None,
         },
     )
@@ -9310,5 +9311,446 @@ impl TheTestsDeadline {
             }
         });
         TheTestsDeadline { _held: held }
+    }
+}
+
+// --- 2026-12-22, the second read's two faults: *Continue anyway* renders ---
+
+/// The three questions a job can be held with at the start of its render
+/// (`Job files and outputs` H1), each as a reading that raises it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AQuestion {
+    TwoOutputsAtOneName,
+    ItWritesNothing,
+    AnOutputThatCannotBeBroughtUnderTheFolder,
+}
+
+/// **The reading above, changed so that it raises these questions**, over
+/// frames 1 to 3.
+fn a_reading_that_raises(questions: &[AQuestion]) -> String {
+    use smoozy_job_files_machine::reading::{
+        ArtistsText, Destination, DestinationKind, RecordedLocation, WhereItComesFrom,
+    };
+    use smoozy_job_files_machine::reading_script::ThePrintedReading;
+    let mut printed: ThePrintedReading =
+        serde_json::from_str(&the_document_a_reading_prints()).expect("it reads");
+    printed.outputs.gating.a_compositing_tree_is_present = true;
+    printed.outputs.gating.a_live_final_output_node = true;
+    let regular = printed.outputs.destinations[0].clone();
+    for question in questions {
+        match question {
+            AQuestion::TwoOutputsAtOneName => {
+                for node in ["Beauty", "Second"] {
+                    printed.outputs.destinations.push(Destination {
+                        kind: DestinationKind::AnOutputOfAFileOutputNode {
+                            the_effect: None,
+                            node: ArtistsText::of(node.as_bytes().to_vec()),
+                            output: ArtistsText::of(b"Image".to_vec()),
+                            the_nodes_base_file_name: None,
+                            replaced: None,
+                        },
+                        recorded_location: Some(RecordedLocation::of(b"//nodes/beauty/".to_vec())),
+                        origin: WhereItComesFrom::AFileOutputNodeNamed(ArtistsText::of(
+                            node.as_bytes().to_vec(),
+                        )),
+                        ..regular.clone()
+                    });
+                }
+            }
+            AQuestion::ItWritesNothing => {
+                for frame in &mut printed.outputs.per_frame {
+                    frame.view_layers_that_render.clear();
+                }
+            }
+            AQuestion::AnOutputThatCannotBeBroughtUnderTheFolder => {
+                for frame in &mut printed.outputs.per_frame {
+                    frame.the_regular_output_paths_answered_path = Some(RecordedLocation::of(
+                        format!("/artist/out/{}_{:04}.png", "f".repeat(300), frame.frame)
+                            .into_bytes(),
+                    ));
+                }
+            }
+        }
+    }
+    let gating = printed.outputs.gating.clone();
+    for frame in &mut printed.outputs.per_frame {
+        frame.gating = gating.clone();
+    }
+    serde_json::to_string(&printed).expect("the document renders")
+}
+
+/// **A stand-in for Blender that prints the reading at `document` — read as it
+/// runs, so a test can change what the file says — and adds a line to
+/// `launches` each time a render is started**, holding the render for as long
+/// as `it_waits` stands on the disk.
+struct AStandInThatCounts {
+    at: PathBuf,
+    document: PathBuf,
+    launches: PathBuf,
+    it_waits: PathBuf,
+}
+
+impl AStandInThatCounts {
+    fn printing(root: &ARoot, reading: &str) -> AStandInThatCounts {
+        use std::os::unix::fs::PermissionsExt;
+        let made = AStandInThatCounts {
+            at: root.at.join("a-stand-in-that-counts"),
+            document: root.at.join("what-the-reading-prints"),
+            launches: root.at.join("the-renders-started"),
+            it_waits: root.at.join("the-render-waits"),
+        };
+        made.now_prints(reading);
+        std::fs::write(
+            &made.at,
+            format!(
+                "#!/bin/sh\n\
+                 for word in \"$@\"; do\n\
+                 case \"$word\" in\n\
+                 *version-ask-*.py) printf '<<<SMOOZY-READING>>>5.2.0<<<END-SMOOZY-READING>>>'; exit 0;;\n\
+                 *reading-*.py) printf '<<<SMOOZY-READING>>>'; cat '{document}'; printf '<<<END-SMOOZY-READING>>>'; exit 0;;\n\
+                 *launch-material-*.py) echo \"$word\" >> '{launches}';;\n\
+                 esac\n\
+                 done\n\
+                 echo 'SMOOZY-MATERIAL {{\"job\":\"a stand-in\"}}'\n\
+                 turns=0\n\
+                 while [ -e '{waits}' ] && [ $turns -lt 600 ]; do sleep 0.1; turns=$((turns+1)); done\n\
+                 exit 0\n",
+                document = made.document.display(),
+                launches = made.launches.display(),
+                waits = made.it_waits.display(),
+            ),
+        )
+        .expect("the stand-in is written");
+        std::fs::set_permissions(&made.at, std::fs::Permissions::from_mode(0o755))
+            .expect("the stand-in may be run");
+        made
+    }
+
+    fn now_prints(&self, reading: &str) {
+        std::fs::write(&self.document, reading).expect("the document is written");
+    }
+
+    /// How many renders of this job were started.
+    fn renders_of(&self, job: &Identity) -> usize {
+        std::fs::read_to_string(&self.launches)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains(&job.as_text()))
+            .count()
+    }
+}
+
+/// **Every question asked about a job at the start of its render**, off the
+/// hold records on the disk.
+fn the_questions_asked_about(
+    area: &APackageArea,
+    job: &Identity,
+) -> Vec<smoozy_runtime::holds::HoldRecord> {
+    std::fs::read_dir(area.where_a_store_sits(records::THE_AREA_THE_HOLD_RECORDS_SIT_IN))
+        .expect("the holds' area")
+        .filter_map(|entry| std::fs::read(entry.ok()?.path()).ok())
+        .filter_map(|bytes| {
+            smoozy_runtime::written_form::read::<smoozy_runtime::holds::HoldRecord>(&bytes).ok()
+        })
+        .filter(|hold| {
+            hold.origin == smoozy_runtime::holds::Origin::RenderStart
+                && hold.subject == smoozy_runtime::holds::Subject::Job(job.clone())
+        })
+        .collect()
+}
+
+/// **The question a job is held with, once this many have been asked about
+/// it** — the unanswered one, waited for with a test's own bound.
+fn the_question_it_is_held_with(area: &APackageArea, job: &Identity, how_many: usize) -> Identity {
+    let began = Instant::now();
+    loop {
+        let asked = the_questions_asked_about(area, job);
+        if let (true, Some(open)) = (
+            asked.len() == how_many,
+            asked.iter().find(|hold| hold.release.is_none()),
+        ) {
+            return open.hold.clone();
+        }
+        assert!(
+            began.elapsed() < HOW_LONG_THE_SUPERVISOR_IS_GIVEN,
+            "question {how_many} about {} was never asked: {asked:?}: {}",
+            job.as_text(),
+            the_complaints_of(area)
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// *Continue anyway*, or the first-frame check's *Render all*, by one route.
+fn a_yes_to(area: &APackageArea, hold: &Identity, route: &str) {
+    use smoozy_framing::framing::Fields;
+    use smoozy_framing::requests as asked;
+    let answered = asked_through_the_adapter(
+        area,
+        &a_request_of(
+            asked::THE_ANSWER_TO_A_HOLD_REQUEST,
+            Fields::none()
+                .and(asked::THE_HOLD_FIELD, hold.as_text())
+                .and(asked::THE_ANSWER_FIELD, asked::THE_ANSWER_IS_YES)
+                .and(asked::THE_ROUTE_FIELD, route),
+        ),
+    );
+    assert_eq!(
+        answered.fields.text(asked::THE_RELEASE_OUTCOME_FIELD),
+        Some("released")
+    );
+}
+
+/// **`Rendering` S16 through the real program: *Continue anyway* renders the
+/// job, for each of the three questions, answered from the app and from the
+/// phone, and no question is asked twice.**
+///
+/// **Until 2026-12-22 none of them rendered**: the try after the *yes* named
+/// the same two kept-output files as the try that asked, so the job failed
+/// with *File exists*; and with that alone mended, the same question would
+/// have been asked again after every *yes*.
+#[test]
+fn continue_anyway_renders_the_job_for_every_question_and_by_both_routes() {
+    let _deadline = TheTestsDeadline::started();
+    use smoozy_framing::requests as asked;
+    let mut area = APackageArea::made();
+    let root = ARoot::recorded_in(&area);
+    let stand_in = AStandInThatCounts::printing(&root, &the_document_a_reading_prints());
+    area.start_the_supervisor();
+    for question in [
+        AQuestion::TwoOutputsAtOneName,
+        AQuestion::ItWritesNothing,
+        AQuestion::AnOutputThatCannotBeBroughtUnderTheFolder,
+    ] {
+        for route in [asked::THE_ROUTE_IS_THE_DESK, asked::THE_ROUTE_IS_THE_PHONE] {
+            stand_in.now_prints(&a_reading_that_raises(&[question]));
+            let job = root.a_job_the_render_worker_can_take(&stand_in.at);
+            submitted(&area, &job);
+            let hold = the_question_it_is_held_with(&area, &job, 1);
+            assert_eq!(stand_in.renders_of(&job), 0, "it is held before it renders");
+            a_yes_to(&area, &hold, route);
+            let note = the_note_once_it_has_ended(&area, &job);
+            assert_eq!(
+                stand_in.renders_of(&job),
+                1,
+                "{question:?} by {route}: {:?}",
+                note.fields.text(asked::THE_REASON_THE_MACHINE_RECORDED_FIELD)
+            );
+            assert_eq!(the_questions_asked_about(&area, &job).len(), 1, "asked once");
+        }
+    }
+}
+
+/// **`Rendering` S16: a *yes* stands for the file it was given about and for
+/// the conditions it named.** The file is replaced while the job waits, by one
+/// with another condition. The *yes* is about the old file, so the server asks
+/// again, naming what stands now; the next *yes* renders it.
+///
+/// **And the job is counted against the new reading** (`Job files and
+/// outputs` M9's paragraph of 2026-12-22): until that date the held try's
+/// reading stood at the new try's number and the new one was refused.
+#[test]
+fn a_yes_given_about_a_file_replaced_since_is_asked_again_and_the_next_one_renders() {
+    use smoozy_job_files_machine::holds::{the_conditions_a_hold_reason_names, WhatHoldsTheJob};
+    let _deadline = TheTestsDeadline::started();
+    use smoozy_framing::requests as asked;
+    let mut area = APackageArea::made();
+    let root = ARoot::recorded_in(&area);
+    let stand_in = AStandInThatCounts::printing(
+        &root,
+        &a_reading_that_raises(&[AQuestion::TwoOutputsAtOneName]),
+    );
+    let job = root.a_job_the_render_worker_can_take(&stand_in.at);
+    area.start_the_supervisor();
+    submitted(&area, &job);
+    let first = the_question_it_is_held_with(&area, &job, 1);
+
+    std::fs::write(root.at.join("kitchen.blend"), b"another stand-in for a .blend")
+        .expect("the file is replaced");
+    stand_in.now_prints(&a_reading_that_raises(&[
+        AQuestion::AnOutputThatCannotBeBroughtUnderTheFolder,
+    ]));
+    a_yes_to(&area, &first, asked::THE_ROUTE_IS_THE_DESK);
+    let second = the_question_it_is_held_with(&area, &job, 2);
+    assert_eq!(stand_in.renders_of(&job), 0);
+    let named = the_questions_asked_about(&area, &job)
+        .into_iter()
+        .find(|hold| hold.hold == second)
+        .and_then(|hold| the_conditions_a_hold_reason_names(&hold.reason));
+    assert_eq!(
+        named,
+        Some(vec![WhatHoldsTheJob::ADestinationCannotBeBroughtUnderTheJobsFolder])
+    );
+
+    a_yes_to(&area, &second, asked::THE_ROUTE_IS_THE_PHONE);
+    the_note_once_it_has_ended(&area, &job);
+    assert_eq!(stand_in.renders_of(&job), 1);
+    assert_eq!(the_questions_asked_about(&area, &job).len(), 2);
+    let directory = root.at.join("job-records").join(job.as_text());
+    let holds_an_unmapped_one = |folder: &str| {
+        std::fs::read_to_string(directory.join(folder).join(
+            smoozy_job_files_machine::manifest::the_recorded_readings_file_name(1),
+        ))
+        .expect("a recorded reading")
+        .contains("NotMappable")
+    };
+    assert!(holds_an_unmapped_one(""), "the reading in force is the new file's");
+    assert!(!holds_an_unmapped_one("earlier-1"), "the first is kept as it was");
+}
+
+/// Every program of a test's own machine ended at once, as its power going
+/// would: the supervisor, its workers, and the stand-in for Blender.
+fn the_machine_goes_down(area: &mut APackageArea, root: &ARoot) {
+    area.kill_the_supervisor();
+    end_every_program_started_under(&area.at.display().to_string());
+    end_every_program_started_under(&root.at.display().to_string());
+}
+
+/// Waits, with a test's own bound, until this many renders of a job started.
+fn once_this_many_renders_started(
+    area: &APackageArea,
+    stand_in: &AStandInThatCounts,
+    job: &Identity,
+    how_many: usize,
+) {
+    let began = Instant::now();
+    while stand_in.renders_of(job) < how_many {
+        assert!(
+            began.elapsed() < HOW_LONG_THE_SUPERVISOR_IS_GIVEN,
+            "render {how_many} never started: {}",
+            the_complaints_of(area)
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// **`Rendering` S16: a *yes* stands through a restart, and through the re-run
+/// a crash brings.** The server goes down in the middle of the render the
+/// *yes* let go, and the re-run asks nothing.
+///
+/// **Then the same with the file replaced while it was down**: the re-run asks
+/// again, and that *yes* renders too, though an earlier try of this job has
+/// rendered and left its record. **Until 2026-12-22 the try after it could
+/// not have started**: an attempt record already stood at its number.
+#[test]
+fn a_yes_stands_through_a_crash_and_a_file_replaced_meanwhile_is_asked_about_again() {
+    let _deadline = TheTestsDeadline::started();
+    use smoozy_framing::requests as asked;
+    for the_file_is_replaced in [false, true] {
+        let mut area = APackageArea::made();
+        let root = ARoot::recorded_in(&area);
+        let colliding = a_reading_that_raises(&[AQuestion::TwoOutputsAtOneName]);
+        let stand_in = AStandInThatCounts::printing(&root, &colliding);
+        std::fs::write(&stand_in.it_waits, b"").expect("the render waits");
+        let job = root.a_job_the_render_worker_can_take(&stand_in.at);
+        area.start_the_supervisor();
+        submitted(&area, &job);
+        let hold = the_question_it_is_held_with(&area, &job, 1);
+        a_yes_to(&area, &hold, asked::THE_ROUTE_IS_THE_DESK);
+        once_this_many_renders_started(&area, &stand_in, &job, 1);
+
+        the_machine_goes_down(&mut area, &root);
+        std::fs::remove_file(&stand_in.it_waits).expect("the next render does not wait");
+        if the_file_is_replaced {
+            std::fs::write(root.at.join("kitchen.blend"), b"another stand-in for a .blend")
+                .expect("the file is replaced");
+        }
+        area.start_the_supervisor();
+        let mut questions = 1;
+        if the_file_is_replaced {
+            questions = 2;
+            let again = the_question_it_is_held_with(&area, &job, 2);
+            assert_eq!(stand_in.renders_of(&job), 1);
+            a_yes_to(&area, &again, asked::THE_ROUTE_IS_THE_DESK);
+        }
+        let note = the_note_once_it_has_ended(&area, &job);
+        assert_eq!(
+            (stand_in.renders_of(&job), the_questions_asked_about(&area, &job).len()),
+            (2, questions),
+            "replaced: {the_file_is_replaced}: {:?}",
+            note.fields.text(asked::THE_REASON_THE_MACHINE_RECORDED_FIELD)
+        );
+    }
+}
+
+/// **A job sent with *Render one frame first* on.** The check is asked about
+/// at its start, and *Continue anyway* renders it; *Render all* then renders
+/// the range with no second question about the same file (`Rendering` S16's
+/// second paragraph of 2026-12-22). **A range that would write nothing at all
+/// is asked about in its own right**, since the check spoke of one frame.
+#[test]
+fn a_yes_to_a_first_frame_check_stands_for_its_range_but_for_writing_nothing() {
+    let _deadline = TheTestsDeadline::started();
+    use smoozy_framing::framing::Fields;
+    use smoozy_framing::requests as asked;
+    use smoozy_job_files_machine::manifest::FrameRange;
+    let mut area = APackageArea::made();
+    let root = ARoot::recorded_in(&area);
+    let stand_in = AStandInThatCounts::printing(&root, &the_document_a_reading_prints());
+    area.start_the_supervisor();
+    for question in [AQuestion::TwoOutputsAtOneName, AQuestion::ItWritesNothing] {
+        stand_in.now_prints(&a_reading_that_raises(&[question]));
+        let check = root.a_job_the_render_worker_can_take_over(
+            &stand_in.at,
+            FrameRange::TheUsersParsedIntegers(vec![1]),
+        );
+        let range = root.a_job_the_render_worker_can_take(&stand_in.at);
+        submitted(&area, &check);
+        let held = asked_through_the_adapter(
+            &area,
+            &a_request_of(
+                asked::THE_JOB_RECORD_IS_WRITTEN_REQUEST,
+                Fields::none()
+                    .and(asked::THE_JOB_FIELD, range.as_text())
+                    .and(asked::THE_LABEL_FIELD, "Kitchen")
+                    .and(asked::THE_HELD_BEHIND_FIELD, check.as_text())
+                    .and(asked::THE_HOLD_REASON_FIELD, "the first-frame check"),
+            ),
+        );
+        assert_eq!(held.fields.text(asked::THE_QUEUE_STATE_FIELD), Some(asked::IT_IS_HELD));
+        let the_checks = the_question_it_is_held_with(&area, &check, 1);
+
+        // **The frame the check would save**, put where its reading says: the
+        // stand-in renders nothing, and a check with no frame drops its range
+        // (`Queue & History` H7).
+        let directory = root.at.join("job-records").join(check.as_text());
+        let reading = smoozy_job_files_machine::composing::TheReadingAndWhatFollows::read_back(
+            &std::fs::read(directory.join(
+                smoozy_job_files_machine::manifest::the_recorded_readings_file_name(1),
+            ))
+            .expect("the recorded reading"),
+        )
+        .expect("it reads back");
+        if let smoozy_job_files_machine::inventory::WhatTheInventoryIs::It(inventory) =
+            &reading.inventory
+        {
+            for entry in &inventory.entries {
+                let at = PathBuf::from(String::from_utf8(entry.predicted_path.clone()).unwrap());
+                std::fs::create_dir_all(at.parent().unwrap()).expect("its folder");
+                std::fs::write(&at, b"a frame").expect("the frame");
+            }
+        }
+
+        a_yes_to(&area, &the_checks, asked::THE_ROUTE_IS_THE_DESK);
+        the_note_once_it_has_ended(&area, &check);
+        assert_eq!(stand_in.renders_of(&check), 1, "{question:?}");
+        let mut asked_of_the_range = 0;
+        if question == AQuestion::ItWritesNothing {
+            // **`Queue & History` H7a let the range go with the check.**
+            asked_of_the_range = 1;
+            let its_own = the_question_it_is_held_with(&area, &range, 1);
+            assert_eq!(stand_in.renders_of(&range), 0);
+            a_yes_to(&area, &its_own, asked::THE_ROUTE_IS_THE_DESK);
+        } else {
+            let render_all = the_hold_it_is_under(&area, &range);
+            a_yes_to(&area, &render_all, asked::THE_ROUTE_IS_THE_PHONE);
+        }
+        let note = the_note_once_it_has_ended(&area, &range);
+        assert_eq!(
+            (stand_in.renders_of(&range), the_questions_asked_about(&area, &range).len()),
+            (1, asked_of_the_range),
+            "{question:?}: {:?}",
+            note.fields.text(asked::THE_REASON_THE_MACHINE_RECORDED_FIELD)
+        );
     }
 }

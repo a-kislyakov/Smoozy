@@ -1,5 +1,7 @@
 # Where the licence service runs — the hosts read against what it must do
 
+**The paid version was dropped on 2026-10-04. This document is kept as history.**
+
 What four candidate hosts' own documentation stated on **2026-08-16** about the things the licence component the Creator ruled for on 2026-08-16 (Fact 9) has to be able to do. An **input** to the stage, like [Lemon Squeezy](Lemon%20Squeezy%20—%20the%20licence%20service%20read%20against%20what%20Access%20needs.md) and [The computer itself](The%20computer%20itself%20—%20its%20name,%20its%20identity,%20and%20its%20clock.md): **nothing here is a decision, a plan or a recommendation. No host is chosen here.** `Licence service` chooses, later, against what is written below.
 
 Every claim carries a label: **documented**, **not stated**, or **disagreement**. Every documented claim carries the exact words, the address and the date read. A claim that could not be quoted is not here.

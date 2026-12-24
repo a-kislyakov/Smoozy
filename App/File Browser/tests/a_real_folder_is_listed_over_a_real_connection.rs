@@ -190,7 +190,7 @@ impl russh::server::Handler for Machine {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        _key: &russh::keys::PublicKey,
+        _key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         Ok(Auth::Accept)
     }
@@ -1080,7 +1080,7 @@ fn an_upload_request_written_before_the_app_closes_is_picked_up_in_a_fresh_sitti
             &mut request,
             &comparisons,
             already_exists::CollisionAnswer::Replace,
-            &mut std::iter::empty(),
+            &smoozy_file_browser::keep_both::TheNewNames::default(),
             &mut keeper,
             SystemTime::now(),
         )

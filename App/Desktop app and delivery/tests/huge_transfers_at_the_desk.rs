@@ -3252,6 +3252,7 @@ mod on_a_desk_with_a_socket_pair {
                 picked: vec![the_bytes_of(picked)],
                 run: a_run(),
             },
+            None,
             smoozy_desktop::downloading::TheCountIsShown {
                 job: None,
                 the_run: &the_run,
@@ -4779,7 +4780,8 @@ mod on_a_desk_with_a_socket_pair {
             panic!("CONTINUE DOWN: the request's record gives nothing to ask for again");
         };
         assert_eq!(destination, the_bytes_of(&chosen), "the same folder");
-        assert_eq!(picked, vec![the_bytes_of(&on_the_machine)], "the same pick");
+        assert_eq!(picked, vec![(the_bytes_of(&on_the_machine), b"three".to_vec())], "the same pick");
+        let picked = picked.into_iter().map(|(one, _)| one).collect();
         let point = APointLending::over(&machine).await;
         let mut ready = a_download_is_prepared(
             asked(destination, picked),
@@ -4829,6 +4831,71 @@ mod on_a_desk_with_a_socket_pair {
             "CONTINUE DOWN: the first request still offers {still:?} after Continue"
         );
         the_figures_held("CONTINUE, DOWN", missed);
+    }
+
+    /// **A download *Keep both* renamed, left over, goes on into its new
+    /// folder** (`Download` M8's paragraph of 2026-12-22): the file there is
+    /// skipped, the other lands beside it, and the folder it was set aside
+    /// from is left as it was. **And the request that carried it on can be
+    /// carried on in its turn.** Until that date *Resume* had nothing to ask
+    /// for.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_kept_both_download_left_over_goes_on_into_its_new_folder() {
+        use smoozy_desktop::downloading::{a_download_is_prepared_as, the_answer_is_applied};
+        use smoozy_desktop::surface::transfers::what_continue_downloads_again;
+        use smoozy_file_browser::already_exists::CollisionAnswer;
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("keep-both-resume-down");
+        let there = scratch.folder("machine/kitchen");
+        std::fs::create_dir_all(there.join("tex")).unwrap();
+        std::fs::write(there.join("a.png"), b"this week").unwrap();
+        std::fs::write(there.join("tex").join("new.png"), b"new").unwrap();
+        let chosen = scratch.folder("chosen");
+        std::fs::create_dir_all(chosen.join("kitchen")).unwrap();
+        std::fs::write(chosen.join("kitchen").join("a.png"), b"last week").unwrap();
+        let record = TheTimedRecord::at(&scratch.folder("record").join("smoozy.sqlite3"));
+        let (server_row, installation) = a_server_row_installed(&record);
+        let machine = Arc::new(AMachine { program, home: scratch.at.clone(), limit: 10, ..AMachine::default() });
+        let point = APointLending::over(&machine).await;
+        let the_run = Arc::new(TheRunsTransfers::for_this_run());
+        let asked = |picked: Vec<Vec<u8>>| WhatIsBeingDownloaded {
+            server_row: server_row.clone(),
+            installation: Some(installation.clone()),
+            destination: the_bytes_of(&chosen),
+            picked,
+            run: a_run(),
+        };
+        let again = |request: &str| {
+            let held = record.record.lock().expect("the record");
+            what_continue_downloads_again(held.connection(), &server_row, request)
+        };
+
+        let mut ready =
+            a_download_is_prepared(asked(vec![the_bytes_of(&there)]), &point.sessions, record.as_ref(), &NoJobIsKnown)
+                .await
+                .expect("prepared");
+        the_answer_is_applied(&mut ready, record.as_ref(), CollisionAnswer::KeepBoth).expect("written");
+        // **It was cut off after one file.**
+        let request = ready.request.record.as_text();
+        drop(ready);
+        std::fs::write(chosen.join("kitchen (2)").join("a.png"), b"this week").unwrap();
+
+        let (destination, picked) = again(&request).expect("the request says what it asks for");
+        assert_eq!(destination, the_bytes_of(&chosen));
+        assert_eq!(picked, [(the_bytes_of(&there), b"kitchen (2)".to_vec())]);
+        let (picked, arriving_as): (Vec<_>, Vec<_>) = picked.into_iter().unzip();
+        let mut ready =
+            a_download_is_prepared_as(asked(picked.clone()), Some(&arriving_as), &point.sessions, record.as_ref(), &NoJobIsKnown)
+                .await
+                .expect("prepared");
+        the_answer_is_applied(&mut ready, record.as_ref(), CollisionAnswer::SkipExisting).expect("written");
+        let its_own = again(&ready.request.record.as_text()).expect("this one can be carried on too");
+        assert_eq!(its_own.1, [(picked[0].clone(), arriving_as[0].clone())]);
+        the_download_runs(&mut ready, &point.sessions, &the_run, record.as_ref()).await;
+        assert_eq!(std::fs::read(chosen.join("kitchen (2)").join("tex").join("new.png")).expect("landed"), b"new");
+        assert_eq!(std::fs::read(chosen.join("kitchen").join("a.png")).unwrap(), b"last week");
+        assert!(!chosen.join("kitchen/tex/new.png").exists(), "nothing went into the folder it was set aside from");
     }
 
     /// **A file that grew on the server between a cut download and asking
@@ -6115,11 +6182,15 @@ mod on_a_desk_with_a_socket_pair {
         let press = |request: String| {
             let the_run = Arc::clone(&the_run);
             let record = Arc::clone(&record);
+            // **The two small files of this half are across** once the page has
+            // been told two more units ended than before it began — counted
+            // here, before the request is first polled. And the file pressed on
+            // is the large one by name: on a busy hosted runner a press came
+            // when its file could still finish (2026-12-23), as a small one
+            // more than half across can.
+            let told_before = record.moved.lock().expect("the moments").len();
             async move {
                 let mut pressed_on = None;
-                // **The two small files of this half are across** once the
-                // page has been told two more units ended than before it began.
-                let told_before = record.moved.lock().expect("the moments").len();
                 until(
                     "the large file moves alone",
                     Duration::from_secs(60),
@@ -6135,7 +6206,9 @@ mod on_a_desk_with_a_socket_pair {
                             && alone
                             && moving
                                 .as_ref()
-                                .is_some_and(|file| file.report.bytes_staged > 1_000_000);
+                                .is_some_and(|file| {
+                                    file.report.bytes_staged > 1_000_000 && file.path.ends_with(b"part_1.blend")
+                                });
                         if second {
                             pressed_on = moving.map(|file| file.path);
                         }
@@ -6235,13 +6308,14 @@ mod on_a_desk_with_a_socket_pair {
         the_request_goes_without_a_question(&mut ready, record.as_ref())
             .expect("the dispositions are written");
         let request = ready.request.record.as_text();
-        let (came_to, _) = tokio::join!(
+        let (came_to, stopped) = tokio::join!(
             the_download_runs(&mut ready, &point.sessions, &the_run, record.as_ref()),
             press(request.clone())
         );
+        let stopped = String::from_utf8_lossy(&stopped).into_owned();
         let endings: Vec<_> = the_endings(&record).into_iter().skip(before).collect();
         let staged = what_is_left_staged(&chosen);
-        println!("{said} DOWN: came to {came_to:?}; the endings {endings:?}; staged {staged:?}.");
+        println!("{said} DOWN: came to {came_to:?}; stopped on {stopped}; the endings {endings:?}; staged {staged:?}.");
         let fetched = 2;
         a_figure!(
             missed,
@@ -9712,4 +9786,287 @@ mod on_a_desk_with_a_socket_pair {
         the_figures_held("NOTE 5", the_walks_left_the_upload_its_seats("NOTE 5 AT 40 MS", &came, round_trip));
     }
 
+    /// **A small disk of its own**, attached without administrator rights and
+    /// let go of when the test ends.
+    #[cfg(target_os = "macos")]
+    struct ASmallDisk {
+        mount: PathBuf,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl ASmallDisk {
+        fn attached(scratch: &Scratch, megabytes: u32) -> Option<ASmallDisk> {
+            let image = scratch.at.join("disk.dmg");
+            let mount = scratch.folder("mount");
+            let made = std::process::Command::new("hdiutil")
+                .args(["create", "-size", &format!("{megabytes}m"), "-fs", "HFS+", "-volname", "smzy-full", "-ov"])
+                .arg(&image)
+                .output()
+                .is_ok_and(|made| made.status.success());
+            let attached = made
+                && std::process::Command::new("hdiutil")
+                    .args(["attach", "-nobrowse", "-mountpoint"])
+                    .arg(&mount)
+                    .arg(&image)
+                    .output()
+                    .is_ok_and(|attached| attached.status.success());
+            attached.then_some(ASmallDisk { mount })
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    impl Drop for ASmallDisk {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("hdiutil").args(["detach", "-force"]).arg(&self.mount).output();
+        }
+    }
+
+    /// **`Download` D6 and `Download` D7: a frame that does not fit is tried once, the row
+    /// says the folder is full, and it comes down once there is room for it**
+    /// — not once there is room for one byte. Until 2026-12-22 the same frame
+    /// filled the disk and was removed again, over and over, and the row said
+    /// nothing, since the look at the folder came after the removal.
+    #[cfg(target_os = "macos")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_auto_download_onto_a_full_disk_tries_once_and_carries_on_when_there_is_room() {
+        use smoozy_desktop::downloading::{a_held_download_folder_is_tried, the_trouble_this_download_met};
+        use smoozy_desktop::surface::transfers::TheDestinationTrouble;
+        const A_FRAME: usize = 20 * 1024 * 1024;
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("full-disk");
+        let outputs = scratch.folder("machine/job/output");
+        let mut frame_bytes = vec![0u8; A_FRAME];
+        the_pattern_at(1, &mut frame_bytes);
+        std::fs::write(outputs.join("frame_00001.png"), &frame_bytes).expect("the frame is written");
+        let Some(disk) = ASmallDisk::attached(&scratch, 40) else {
+            println!("SKIPPED: no disk image could be made here");
+            return;
+        };
+        // About 9 MB are left, less than the one frame.
+        let filler = disk.mount.join("filler.bin");
+        std::fs::write(&filler, vec![7u8; 30 * 1024 * 1024]).expect("the filler fits");
+
+        let record = TheTimedRecord::at(&scratch.folder("record").join("smoozy.sqlite3"));
+        let server_row = a_server_row_for(&record);
+        let machine = Arc::new(AMachine {
+            program,
+            home: scratch.at.clone(),
+            limit: 10,
+            children: Mutex::new(Vec::new()),
+            ..AMachine::default()
+        });
+        let point = APointLending::over(&machine).await;
+        let the_run = Arc::new(TheRunsTransfers::for_this_run());
+        let run = a_run();
+        let job = Identity::issue(IdentityKind::Job).expect("random bytes");
+        let door: &dyn TheRecordADownloadWrites = record.as_ref();
+        let mut arrangement = the_arrangement_is_made_at_submission(
+            &mut TheArrangementsKeeper { record: door },
+            true,
+            WhatTheSubmissionChose {
+                job: job.clone(),
+                server_row: server_row.clone(),
+                destination: the_bytes_of(&disk.mount),
+                narrowing: TheNarrowing::Everything,
+            },
+        )
+        .expect("the arrangement is made");
+        let entries = [ANarrowedEntry { predicted_path: b"frame_00001.png".to_vec(), frame: Some(1) }];
+        let order = TheOrder::The(TheAttemptsOrder::as_the_attempt_record_carries_it(vec![1]));
+        let folder = the_bytes_of(&outputs);
+        let mut running = TheArrangementsRun::fresh();
+        let mut queue = TheFetchQueue::at_a_server();
+        let mut probing = TheProbesCadence::fresh();
+        running.a_connection_began();
+        running.the_ending_arrived(smoozy_queue_history::ending::Ending::Finished);
+        let in_hand = || WhatIsInHand {
+            the_job_output_folder: &folder,
+            narrowed_entries: &entries,
+            the_whole_may_grow: false,
+            the_entries_the_narrowing_excludes: &[],
+            order: &order,
+            the_jobs_label: None,
+            the_first_frame_pair: None,
+            the_pairs_other_half_fetched: &[],
+            window: TheWindow {
+                the_desired_state_is_on: true,
+                a_connection_to_the_server_stands: true,
+                the_attempts_window_is_open: true,
+            },
+            the_placed_copies: None,
+            the_four_values_of_the_placed_copies: &[],
+            arrangements_walking_this_server: 1,
+        };
+        one_turn_of_an_arrangement(&mut running, &point.sessions, door, &mut queue, &mut arrangement, in_hand())
+            .await
+            .expect("the ending walk ran");
+        assert_eq!(queue.owed(), 1);
+
+        // **Each attempt is a transfer of its own** (`Download` P3).
+        let attempts = || {
+            let held = record.record.lock().expect("the record");
+            held.connection()
+                .query_row("SELECT count(*) FROM transfer_record", [], |row| row.get::<_, i64>(0))
+                .expect("counted")
+        };
+        macro_rules! a_pass {
+            () => {{
+                let mut owing = [AnArrangementOwingFetches {
+                    running: &mut running,
+                    queue: &mut queue,
+                    probing: &mut probing,
+                    arrangement: &mut arrangement,
+                    in_hand: in_hand(),
+                }];
+                the_owed_fetches_come_down(&mut owing, &point.sessions, &the_run, door, &run, Duration::from_secs(4))
+                    .await
+                    .fetched
+            }};
+        }
+        macro_rules! the_folder_is_tried_after {
+            ($seconds:expr) => {
+                a_held_download_folder_is_tried(
+                    &mut AnArrangementOwingFetches {
+                        running: &mut running,
+                        queue: &mut queue,
+                        probing: &mut probing,
+                        arrangement: &mut arrangement,
+                        in_hand: in_hand(),
+                    },
+                    Instant::now() + Duration::from_secs($seconds),
+                )
+            };
+        }
+        let said = || the_trouble_this_download_met(&job.as_text());
+
+        assert_eq!((a_pass!(), a_pass!()), (0, 0));
+        assert_eq!(attempts(), 1, "the frame that does not fit was fetched more than once");
+        assert_eq!(said(), Some(TheDestinationTrouble::TheVolumeIsFull));
+
+        // **Room for a byte is not room for the frame.**
+        the_folder_is_tried_after!(61);
+        assert_eq!(a_pass!(), 0);
+        assert_eq!((attempts(), said()), (1, Some(TheDestinationTrouble::TheVolumeIsFull)));
+
+        std::fs::remove_file(&filler).expect("the user makes room");
+        the_folder_is_tried_after!(90);
+        assert_eq!(said(), Some(TheDestinationTrouble::TheVolumeIsFull), "tried again inside its 60 seconds");
+        the_folder_is_tried_after!(130);
+        assert_eq!(said(), None);
+        assert_eq!(a_pass!(), 1, "the frame did not come down once there was room");
+        assert_eq!(attempts(), 2);
+        let landed = std::fs::read_dir(&disk.mount)
+            .expect("listed")
+            .flatten()
+            .map(|one| one.path().join("frame_00001.png"))
+            .find(|one| one.is_file())
+            .expect("the frame landed in the job's folder");
+        assert!(std::fs::read(landed).expect("read") == frame_bytes, "the frame did not land whole");
+    }
+
+    /// **`Download` P3: an auto-download file that failed goes to a later
+    /// pass, never straight back into the same one.** A frame the server will
+    /// not let be read is tried once a pass, the frame after it comes down,
+    /// and it comes down itself at the first pass after it can be read. Until
+    /// 2026-12-22 it was tried again at once, ahead of the frames after it,
+    /// for as long as the pass lasted.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_auto_download_file_that_failed_waits_for_a_later_pass() {
+        use std::os::unix::fs::PermissionsExt;
+        let _deadline = TheTestsDeadline::started();
+        let program = the_server_or_say_so!();
+        let scratch = Scratch::new("failed-frame");
+        let outputs = scratch.folder("machine/job/output");
+        let chosen = scratch.folder("chosen");
+        let closed = outputs.join("frame_00001.png");
+        for frame in 1..=3 {
+            std::fs::write(outputs.join(format!("frame_{frame:05}.png")), b"a frame").expect("written");
+        }
+        let may_be_read = |yes: bool| {
+            let mode = if yes { 0o600 } else { 0o000 };
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        may_be_read(false);
+
+        let record = TheTimedRecord::at(&scratch.folder("record").join("smoozy.sqlite3"));
+        let server_row = a_server_row_for(&record);
+        let machine = Arc::new(AMachine { program, home: scratch.at.clone(), limit: 10, ..AMachine::default() });
+        let point = APointLending::over(&machine).await;
+        let the_run = Arc::new(TheRunsTransfers::for_this_run());
+        let run = a_run();
+        let door: &dyn TheRecordADownloadWrites = record.as_ref();
+        let mut arrangement = the_arrangement_is_made_at_submission(
+            &mut TheArrangementsKeeper { record: door },
+            true,
+            WhatTheSubmissionChose {
+                job: Identity::issue(IdentityKind::Job).expect("random bytes"),
+                server_row: server_row.clone(),
+                destination: the_bytes_of(&chosen),
+                narrowing: TheNarrowing::Everything,
+            },
+        )
+        .expect("the arrangement is made");
+        let entries: Vec<ANarrowedEntry> = (1..=3)
+            .map(|frame| ANarrowedEntry {
+                predicted_path: format!("frame_{frame:05}.png").into_bytes(),
+                frame: Some(frame),
+            })
+            .collect();
+        let order = TheOrder::The(TheAttemptsOrder::as_the_attempt_record_carries_it(vec![1, 2, 3]));
+        let folder = the_bytes_of(&outputs);
+        let mut running = TheArrangementsRun::fresh();
+        let mut queue = TheFetchQueue::at_a_server();
+        let mut probing = TheProbesCadence::fresh();
+        running.a_connection_began();
+        running.the_ending_arrived(smoozy_queue_history::ending::Ending::Finished);
+        let in_hand = || WhatIsInHand {
+            the_job_output_folder: &folder,
+            narrowed_entries: &entries,
+            the_whole_may_grow: false,
+            the_entries_the_narrowing_excludes: &[],
+            order: &order,
+            the_jobs_label: None,
+            the_first_frame_pair: None,
+            the_pairs_other_half_fetched: &[],
+            window: TheWindow {
+                the_desired_state_is_on: true,
+                a_connection_to_the_server_stands: true,
+                the_attempts_window_is_open: true,
+            },
+            the_placed_copies: None,
+            the_four_values_of_the_placed_copies: &[],
+            arrangements_walking_this_server: 1,
+        };
+        one_turn_of_an_arrangement(&mut running, &point.sessions, door, &mut queue, &mut arrangement, in_hand())
+            .await
+            .expect("the ending walk ran");
+        assert_eq!(queue.owed(), 3);
+        let attempts = || {
+            let held = record.record.lock().expect("the record");
+            held.connection()
+                .query_row("SELECT count(*) FROM transfer_record", [], |row| row.get::<_, i64>(0))
+                .expect("counted")
+        };
+        macro_rules! a_pass {
+            () => {{
+                let mut owing = [AnArrangementOwingFetches {
+                    running: &mut running,
+                    queue: &mut queue,
+                    probing: &mut probing,
+                    arrangement: &mut arrangement,
+                    in_hand: in_hand(),
+                }];
+                the_owed_fetches_come_down(&mut owing, &point.sessions, &the_run, door, &run, Duration::from_secs(4))
+                    .await
+                    .fetched
+            }};
+        }
+        assert_eq!((a_pass!(), attempts()), (2, 3), "each frame once, the closed one too");
+        assert_eq!(queue.owed(), 1, "it is still owed");
+        assert_eq!((a_pass!(), attempts()), (0, 4), "once more at the next pass");
+        may_be_read(true);
+        assert_eq!((a_pass!(), attempts()), (1, 5));
+        assert_eq!(queue.owed(), 0);
+    }
 }

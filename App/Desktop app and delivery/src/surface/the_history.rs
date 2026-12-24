@@ -523,6 +523,8 @@ const THE_CHECK_WAS_MADE_WITH_ANOTHER_BLENDER: &str =
     "This file's dependency check was made with a different Blender version.";
 const THE_CHECK_CARRIED_A_REPLACED_MARK: &str =
     "Files were changed after the dependency check.";
+const SIMPLIFY_WAS_ON: &str = "Simplify was on.";
+const THE_FRAMES_WILL_NOT_MATCH: &str = "The frames will not match the file as it was saved.";
 const CARRIES_ON_FROM: &str = "Resumes";
 const SUBMITTED_WITH_NO_SCENE_NAMED: &str = "Submitted with no scene named.";
 const BLENDER_RENDERED_LEAD: &str = "Blender rendered";
@@ -1530,6 +1532,9 @@ pub struct BesideTheRecord {
     /// ([`crate::record::previews::a_main_copy_is_on_its_way`]). The Creator's
     /// note 9 on the 0.4.0 test copy.
     pub the_picture_is_on_its_way: bool,
+    /// **Every main copy it held was cleared by age**
+    /// ([`crate::record::previews::every_main_copy_was_cleared`]).
+    pub the_picture_was_cleared: bool,
     pub the_outcomes_kept: Vec<(
         u32,
         crate::presentation::the_machines_own_words::Stream,
@@ -1564,6 +1569,8 @@ impl BesideTheRecord {
             the_copies_held: crate::record::previews::every_copy_held_for(connection, job)
                 .unwrap_or_default(),
             the_picture_is_on_its_way: crate::record::previews::a_main_copy_is_on_its_way(connection, job)
+                .unwrap_or(false),
+            the_picture_was_cleared: crate::record::previews::every_main_copy_was_cleared(connection, job)
                 .unwrap_or(false),
         }
     }
@@ -1745,7 +1752,11 @@ pub fn the_entry_beside_a_reading(
             // *Rendered* group below.
             progress: None,
             readings: Vec::new(),
-            marks: the_marks_on(record, beside.the_earlier_entry_stands),
+            marks: with_the_simplify_mark(
+                the_marks_on(record, beside.the_earlier_entry_stands),
+                record,
+                beside.the_setup.as_ref(),
+            ),
             writes: Vec::new(),
             every_folder: None,
             held: Vec::new(),
@@ -1765,6 +1776,7 @@ pub fn the_entry_beside_a_reading(
                 the_figure_reads_against,
                 figure,
                 beside.the_picture_is_on_its_way && the_server_stands,
+                beside.the_picture_was_cleared,
             ),
             downloading: None,
             telegram: None,
@@ -2128,8 +2140,7 @@ fn in_seconds(at: std::time::SystemTime) -> Option<String> {
 fn the_status_line(ending: AnEnding, at_frame: Option<i64>, rendered_for: Option<&str>) -> Vec<APart> {
     let mut said = vec![APart::value(ending.said())];
     match ending {
-        // *Finished — 240 frames in 5 hours 8 minutes*, less the count, which
-        // is the frames the job asked for and is the kept setup's.
+        // *Finished — 5h 08m*; the frames asked for are the kept setup's row.
         AnEnding::Finished => {
             if let Some(how_long) = rendered_for {
                 said.push(APart::said(FINISHED_LEAD, how_long.to_string(), ""));
@@ -2167,14 +2178,47 @@ fn with_the_short_count(
     said
 }
 
+/// ***Simplify was on. The frames will not match the file as it was saved.***
+/// — where the job was sent with Simplify on (`Specs/Queue & History`,
+/// Creator-stated 2026-08-12), in the drawing's place: after the file's own
+/// marks and before the earlier job's. **A file saved with Simplify on and
+/// sent untouched draws none**: its frames do match it. A setup that was not
+/// kept, or will not read back, draws none.
+fn with_the_simplify_mark(
+    mut marks: Vec<AMarkOnTheEntry>,
+    record: &LocalJobRecord,
+    the_setup: Option<&crate::record::job_records::TheKeptSetup>,
+) -> Vec<AMarkOnTheEntry> {
+    use crate::record::job_records::TheKeptSetup;
+    use smoozy_queue_history::record::AMark;
+    let Some(TheKeptSetup::Kept(payload)) = the_setup else { return marks };
+    let sent = &payload.simplify;
+    if sent.use_simplify.unwrap_or(!sent.is_empty()) {
+        let at = record
+            .the_marks()
+            .iter()
+            .take_while(|mark| {
+                matches!(mark, AMark::AFileTheJobNeedsWasDisturbed(_) | AMark::TheDependencyCheckAtSubmission(_))
+            })
+            .count();
+        marks.insert(
+            at,
+            AMarkOnTheEntry {
+                said: SIMPLIFY_WAS_ON,
+                parts: vec![APart::words(THE_FRAMES_WILL_NOT_MATCH)],
+                way: None,
+                bold: 0,
+            },
+        );
+    }
+    marks
+}
+
 /// **The marks — Design, *The marks*: each shown only when it is true, and
 /// every one of them stays on the entry into history.**
 ///
-/// **Six of Design's seven are here and one is absent for a stated reason.**
-/// *Simplify was on* is an answer of the kept setup, which record version 23
-/// has no column for; drawing it from nothing would say Simplify was on for
-/// every job or for none. *(The seventh, `Queue & History` N23's driver mark,
-/// joined at held-job piece B, 2026-10-12.)*
+/// **Six of Design's seven are here**; *Simplify was on* is read off the kept
+/// setup and joins them in [`with_the_simplify_mark`].
 ///
 /// **The way to the earlier entry is offered where that entry still stands**
 /// — `Queue & History` N20, since the 38's piece 2. The press hands back this
@@ -2359,8 +2403,8 @@ fn the_marks_on(record: &LocalJobRecord, the_earlier_entry_stands: bool) -> Vec<
 ///
 /// **`Queue & History` E12a: what the job was asked to render on is stated
 /// whatever the ending**, from the record's own ask, which is written at every
-/// submission and needs no kept setup. **Design words it nowhere but the
-/// drawing's *Cycles on the GPU***, which is one value in one face; the engine
+/// submission and needs no kept setup. **The drawing had *Cycles on the
+/// GPU***, one value in one face, until 2026-12-23; the engine
 /// and the device are two answers that can each be the user's or the file's,
 /// so they are two rows, and the second takes the settings page's own label.
 /// **It is the ask and never what did the work** — that is the *Rendered*
@@ -2840,9 +2884,10 @@ pub(crate) fn for_how_long(rendered: std::time::Duration) -> String {
 /// - **Where no frame finished there is no picture, and one line sits where it
 ///   was** — an ending short of a clean finish with no figure, which is
 ///   `Queue & History` N6's *finished no frame*.
-/// - **Where frames finished and no copy is held** — cleared by age, or one
-///   the machine could not make — **nothing is drawn**. Design has no words
-///   for a picture that is not held, and none are invented here.
+/// - **Where the copies were cleared by age, the same line says so**
+///   (`Design/Queue & History § A preview on its way`, 2026-12-23).
+/// - **Where frames finished and no copy was ever held** — one the machine
+///   could not make, say — **nothing is drawn**.
 /// - **Except where one is on its way** (`coming`: a fetch of a main copy is
 ///   owed, and its server stands) — **a box at the picture's place**, with no
 ///   frame and no words (`Design/Queue & History § A preview on its way`;
@@ -2854,6 +2899,7 @@ pub(crate) fn the_preview_on(
     ending: AnEnding,
     figure: Option<i64>,
     coming: bool,
+    it_was_cleared: bool,
 ) -> Option<crate::surface::the_queue::ThePreview> {
     use smoozy_queue_history::acting::previews::{the_heading_over_the_picture, TheHeadingOverThePicture};
     if let Some(held) = held.filter(|held| held.is_held()) {
@@ -2872,6 +2918,7 @@ pub(crate) fn the_preview_on(
             which: LAST_COMPLETE,
             follows: false,
             nothing_to_show: false,
+            it_was_cleared: false,
             coming: false,
             frames_held: crate::surface::the_queue::the_frames_held(every_copy_held),
         });
@@ -2884,8 +2931,9 @@ pub(crate) fn the_preview_on(
     }
     let finished_no_frame =
         matches!(ending, AnEnding::Failed | AnEnding::Stopped | AnEnding::GivenUp) && figure.is_none();
-    finished_no_frame.then(|| crate::surface::the_queue::ThePreview {
+    (finished_no_frame || it_was_cleared).then(|| crate::surface::the_queue::ThePreview {
         nothing_to_show: true,
+        it_was_cleared,
         ..Default::default()
     })
 }
@@ -6629,6 +6677,50 @@ console.log("the line under the name: " + words(history.querySelector("p.qdsub")
         assert_eq!(marks[2].parts[0], APart::said("", "3", FILES_MAY_HAVE_BEEN_DELETED_FROM));
     }
 
+    /// ***Simplify was on* sits on the job sent with it** — the reading of
+    /// 2026-12-22, row 2: promised since 2026-08-12 and never drawn. Read off
+    /// the kept setup, in Queue and History alike, between the file's marks and
+    /// the earlier job's.
+    #[test]
+    fn a_job_sent_with_simplify_says_so_and_no_other_does() {
+        use crate::record::job_records::TheKeptSetup;
+        use smoozy_render_settings::file_half::BlenderIdentity;
+        use smoozy_render_settings::payload::{compose, Composition};
+        use smoozy_render_settings::store::{SceneEntries, SimplifyEntries};
+        let server = Identity::issue(smoozy_state::identities::IdentityKind::LocalServer).unwrap();
+        let mut record = crate::record::deletions::tests::a_record_in_history(&server, "Kitchen");
+        record.dependency_check =
+            Some(smoozy_queue_history::record::DependencyCheckAtSubmission::NoStandingAtAll);
+        record.submitted_with_no_scene_named = true;
+        let marks = |simplify: SimplifyEntries| -> Vec<&'static str> {
+            let answers = SceneEntries { simplify, ..Default::default() };
+            let payload = compose(Composition {
+                version_pick: &BlenderIdentity {
+                    path: "/root/smoozy/blender/blender-5.2.2/blender".to_string(),
+                    version: smoozy_server_setup::blender::Version { major: 5, minor: 2, patch: 2 },
+                },
+                scene: None,
+                answers: &answers,
+                standing: None,
+                stale: false,
+            });
+            let beside = BesideTheRecord { the_setup: Some(TheKeptSetup::Kept(payload)), ..BesideTheRecord::default() };
+            let marks = the_entry_for(&record, &beside, false, true).entry.marks;
+            for mark in marks.iter().filter(|mark| mark.said == SIMPLIFY_WAS_ON) {
+                assert_eq!(mark.parts, vec![APart::words("The frames will not match the file as it was saved.")]);
+            }
+            marks.into_iter().map(|mark| mark.said).collect()
+        };
+        let on = SimplifyEntries { use_simplify: Some(true), ..Default::default() };
+        assert_eq!(
+            marks(on.clone()),
+            [NOTHING_CHECKED_THIS_FILES_DEPENDENCIES, "Simplify was on.", SUBMITTED_WITH_NO_SCENE_NAMED]
+        );
+        let without = [NOTHING_CHECKED_THIS_FILES_DEPENDENCIES, SUBMITTED_WITH_NO_SCENE_NAMED];
+        assert_eq!(marks(SimplifyEntries::default()), without, "the file's own Simplify matches the file");
+        assert_eq!(marks(SimplifyEntries { use_simplify: Some(false), subdivision_render: Some(2), ..on }), without);
+    }
+
     /// **The marks — Design, *The marks*: each shown only when it is true.**
     #[test]
     fn the_marks_are_composed_from_the_record_and_each_is_shown_only_when_true() {
@@ -8858,6 +8950,22 @@ console.log(JSON.stringify({
         let held = preview(&made, true).preview.expect("the picture");
         assert!(!held.coming);
         assert_eq!(held.frame, "4");
+
+        // **Cleared by age, and the entry says so** — the reading of
+        // 2026-12-22, row 5: until then the picture went without a word.
+        previews::the_copy_is_cleared(&connection, &job, 4, std::path::Path::new("/previews/a.png")).unwrap();
+        for stands in [true, false] {
+            let entry = preview(&made, stands);
+            let cleared = entry.preview.clone().expect("the line where the picture was");
+            assert!(cleared.nothing_to_show && cleared.it_was_cleared && !cleared.coming);
+            let said = format!("{:?}", the_entry_is_said(Event::about(About::TheRun, THE_HISTORY_SAYS), Some(&entry)));
+            assert!(said.contains("Preview cleared after 30\\u{a0}days."), "{said}");
+            assert!(!said.contains("No frames finished."), "{said}");
+        }
+        previews::a_derivative_is_owed(&connection, &job, 5, "op-5", None, true, 0, None).unwrap();
+        assert!(preview(&made, true).preview.is_some_and(|preview| preview.coming), "a newer one is on its way");
+        previews::the_copy_was_published(&connection, &job, 5, None, "op-5", std::path::Path::new("/previews/b.png"), at).unwrap();
+        assert_eq!(preview(&made, true).preview.expect("the picture").frame, "5", "a picture held is drawn");
 
         let gone = a_job();
         previews::a_derivative_is_owed(&connection, &gone.job, 1, "op-1", None, true, 0, None).unwrap();

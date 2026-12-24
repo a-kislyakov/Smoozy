@@ -11,6 +11,7 @@
 use std::time::{Duration, SystemTime};
 
 use crate::blender::Version;
+use crate::readings::WhoseItIs;
 
 /// **B10: Row 103 — the search is a whole-disk file search for Blender's
 /// executable name, crossing filesystems, plus one asking-run per candidate
@@ -64,6 +65,113 @@ pub fn the_candidates(found: Vec<String>, smoozys_own_blender_area: Option<&str>
         .into_iter()
         .filter(|path| path != area && !path.starts_with(&inside_the_staging_folder))
         .collect()
+}
+
+/// **The accounts on a server besides root and the login**, less those that can
+/// become root ([`GROUPS_THAT_CAN_BECOME_ROOT`]), and its groups —
+/// B10's paragraph of 2026-12-22, read from
+/// [`crate::readings::WHO_IS_ON_THIS_SERVER`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TheAccountsThere {
+    the_login: u32,
+    others: Vec<AnotherAccount>,
+    /// Each group's number and the names listed in it.
+    groups: Vec<(u32, Vec<String>)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AnotherAccount {
+    name: String,
+    number: u32,
+    group: u32,
+    can_log_in: bool,
+}
+
+/// **Shells that end at once**, which is how an account is kept from logging
+/// in (`nologin(8)`; the rest are the clause's own assumption).
+const SHELLS_THAT_END_AT_ONCE: [&str; 5] = ["nologin", "false", "sync", "halt", "shutdown"];
+
+/// **The groups whose members can become root.** Such an account gains nothing
+/// by what this rule stops, and on a rented server it is the user's own other
+/// login. The names are the clause's own assumption.
+const GROUPS_THAT_CAN_BECOME_ROOT: [&str; 3] = ["sudo", "wheel", "admin"];
+
+impl TheAccountsThere {
+    /// Read from the command's own output, or nothing where it does not hold
+    /// the login's number and at least one account.
+    pub fn read_from(said: &str) -> Option<TheAccountsThere> {
+        let (the_login, rest) = said.split_once("smoozy-accounts")?;
+        let (accounts, groups) = rest.split_once("smoozy-groups")?;
+        let the_login = the_login.trim().parse().ok()?;
+        let accounts: Vec<AnotherAccount> = accounts
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.trim().split(':');
+                let name = fields.next()?.to_string();
+                let number = fields.nth(1)?.parse().ok()?;
+                let group = fields.next()?.parse().ok()?;
+                let shell = fields.nth(2).unwrap_or_default();
+                let program = shell.rsplit('/').next().unwrap_or_default();
+                Some(AnotherAccount {
+                    name,
+                    number,
+                    group,
+                    can_log_in: !SHELLS_THAT_END_AT_ONCE.contains(&program),
+                })
+            })
+            .collect();
+        if accounts.is_empty() {
+            return None;
+        }
+        let can_become_root = |account: &AnotherAccount| {
+            groups.lines().any(|line| {
+                let fields: Vec<&str> = line.trim().split(':').collect();
+                fields.first().is_some_and(|name| GROUPS_THAT_CAN_BECOME_ROOT.contains(name))
+                    && (fields.get(2).and_then(|number| number.parse().ok()) == Some(account.group)
+                        || fields
+                            .get(3)
+                            .is_some_and(|names| names.split(',').any(|name| name == account.name)))
+            })
+        };
+        Some(TheAccountsThere {
+            the_login,
+            others: accounts
+                .into_iter()
+                .filter(|account| account.number != 0 && account.number != the_login && !can_become_root(account))
+                .collect(),
+            groups: groups
+                .lines()
+                .filter_map(|line| {
+                    let mut fields = line.trim().split(':');
+                    let number = fields.nth(2)?.parse().ok()?;
+                    let names = fields.next().unwrap_or_default();
+                    Some((number, names.split(',').map(str::to_string).collect()))
+                })
+                .collect(),
+        })
+    }
+
+    /// **Whether another account could have put this there or changed it.**
+    /// `the_owner_is_asked` is false inside Smoozy's own Blender area alone.
+    pub fn one_of_them_could_change(&self, it: &WhoseItIs, the_owner_is_asked: bool) -> bool {
+        if the_owner_is_asked && self.others.iter().any(|account| account.number == it.owner) {
+            return true;
+        }
+        // A link's own permissions are not who may write to anything.
+        if it.it_is_a_link() {
+            return false;
+        }
+        let everyone = it.mode & 0o002 != 0 && self.others.iter().any(|account| account.can_log_in);
+        let its_group = it.mode & 0o020 != 0
+            && self.others.iter().any(|account| {
+                account.group == it.group
+                    || self
+                        .groups
+                        .iter()
+                        .any(|(number, names)| *number == it.group && names.contains(&account.name))
+            });
+        everyone || its_group
+    }
 }
 
 /// One candidate the search found, with what it answered.

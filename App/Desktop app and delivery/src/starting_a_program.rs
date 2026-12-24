@@ -21,6 +21,8 @@
 //! one).
 
 use std::ffi::OsStr;
+#[cfg(any(windows, test))]
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// **A program to start, with no console window on Windows.** Use it wherever
@@ -34,6 +36,68 @@ pub fn without_a_window(program: impl AsRef<OsStr>) -> Command {
         command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     }
     command
+}
+
+/// **`Keys` G6: the SSH key tool, ready to run.** On macOS and Linux it is the
+/// bare name, looked for on `PATH`. **On Windows it is a full path**
+/// ([`where_the_key_tool_is`]), because a bare name is looked for in the
+/// program's own folder first there. *Not found* where there is none, which is
+/// what a bare name answers.
+pub fn the_key_tool() -> std::io::Result<Command> {
+    #[cfg(windows)]
+    {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let own = std::env::current_exe().ok().and_then(|at| at.parent().map(PathBuf::from));
+        let never: Vec<PathBuf> = own.into_iter().chain(std::env::current_dir().ok()).collect();
+        where_the_key_tool_is(
+            the_system_folder().as_deref(),
+            &std::env::split_paths(&path).collect::<Vec<_>>(),
+            &never,
+        )
+        .map(without_a_window)
+        .ok_or_else(|| std::io::ErrorKind::NotFound.into())
+    }
+    #[cfg(not(windows))]
+    Ok(without_a_window(smoozy_keys::generation::THE_TOOL))
+}
+
+/// **Where Windows' key tool is**: the system folder's OpenSSH first, then the
+/// folders on `PATH` in their order — **never one of `never`**, the program's
+/// own folder and the current one, and never a folder not written in full,
+/// which would be read from the current one.
+#[cfg(any(windows, test))]
+fn where_the_key_tool_is(
+    the_system_folder: Option<&Path>,
+    on_the_path: &[PathBuf],
+    never: &[PathBuf],
+) -> Option<PathBuf> {
+    // Two spellings of one folder are one folder.
+    let as_the_disk_has_it = |folder: &Path| folder.canonicalize().unwrap_or_else(|_| folder.into());
+    let never: Vec<PathBuf> = never.iter().map(|folder| as_the_disk_has_it(folder)).collect();
+    the_system_folder
+        .map(|folder| folder.join("OpenSSH"))
+        .into_iter()
+        .chain(on_the_path.iter().cloned())
+        .filter(|folder| folder.is_absolute() && !never.contains(&as_the_disk_has_it(folder)))
+        .map(|folder| folder.join("ssh-keygen.exe"))
+        .find(|tool| tool.is_file())
+}
+
+/// Windows' own system folder, as `GetSystemDirectoryW` names it.
+#[cfg(windows)]
+fn the_system_folder() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let mut named = [0u16; 1024];
+    // SAFETY: the buffer is this function's own, and its length is the one given.
+    let length = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            named.as_mut_ptr(),
+            named.len() as u32,
+        )
+    } as usize;
+    // Nought is a failure; more than the buffer is the size it would need.
+    (length > 0 && length < named.len())
+        .then(|| PathBuf::from(std::ffi::OsString::from_wide(&named[..length])))
 }
 
 #[cfg(test)]
@@ -344,6 +408,63 @@ mod tests {
             here = above.clone();
         }
         false
+    }
+
+    /// **`Keys` G6 as added 2026-12-22, over stand-in folders**: the system's
+    /// own tool first, then `PATH`, and one lying beside the program or in the
+    /// current folder is never taken, however `PATH` names that folder.
+    #[test]
+    fn the_key_tool_is_never_the_one_beside_the_program() {
+        let root = crate::scratch_folders::a_folder(format!("smoozy-key-tool-{}", std::process::id()));
+        let folder = |name: &str| {
+            let at = root.join(name);
+            fs::create_dir_all(&at).expect("a folder");
+            at
+        };
+        let holding = |name: &str| {
+            let at = folder(name);
+            fs::write(at.join("ssh-keygen.exe"), b"a stand-in").expect("a tool");
+            at
+        };
+        let (system, bare_system) = (folder("System32"), folder("a system with none"));
+        let the_systems = holding("System32/OpenSSH").join("ssh-keygen.exe");
+        let (beside, current, gits) = (holding("Downloads"), holding("current"), holding("Git"));
+        let never = [beside.clone(), current.clone()];
+        let path = [
+            PathBuf::from(""),
+            PathBuf::from("."),
+            PathBuf::from("Downloads"),
+            beside.clone(),
+            root.join("Git/../Downloads"),
+            current,
+            folder("nothing here"),
+            gits.clone(),
+        ];
+
+        let taken = |system: Option<&Path>, path: &[PathBuf]| super::where_the_key_tool_is(system, path, &never);
+        assert_eq!(taken(Some(&system), &path), Some(the_systems));
+        assert_eq!(taken(Some(&bare_system), &path), Some(gits.join("ssh-keygen.exe")));
+        assert_eq!(taken(None, &path), Some(gits.join("ssh-keygen.exe")));
+        assert_eq!(taken(Some(&bare_system), &path[..7]), None, "none at all");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// **No code that is built into the application starts the tool by its bare
+    /// name** but [`super::the_key_tool`].
+    #[test]
+    fn the_key_tool_is_started_in_one_place() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        every_rust_file_under(&source, &mut files);
+        let by_its_name: Vec<_> = files
+            .iter()
+            .filter(|file| !file.ends_with("starting_a_program.rs"))
+            .filter(|file| {
+                let working = the_working_half(&fs::read_to_string(file).expect("a source file"));
+                working.contains("without_a_window(THE_TOOL)") || working.contains("without_a_window(\"ssh-keygen\")")
+            })
+            .collect();
+        assert!(by_its_name.is_empty(), "{by_its_name:?}");
     }
 
     /// **The working half skips each test module and only that**, with braces

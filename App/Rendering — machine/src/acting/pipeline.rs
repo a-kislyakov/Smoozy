@@ -169,7 +169,14 @@ pub trait TheWorkersOwnSteps {
     /// **Step 5**: the supervisor issues the hold identity, writes the hold
     /// record and journals it. `None` where the supervisor is not answering
     /// — **which is P3, and no identity is composed here.**
-    fn ask_the_supervisor_to_place_the_hold(&mut self, reason: &str) -> Option<Identity>;
+    ///
+    /// **The file goes with the question** — the four values step 3 read —
+    /// because the answer stands for that file and no other (S16).
+    fn ask_the_supervisor_to_place_the_hold(
+        &mut self,
+        reason: &str,
+        the_file: Option<&SourceReading>,
+    ) -> Option<Identity>;
 
     /// **Step 6, `Job files and outputs` C7**: the one walk of the job output
     /// folder.
@@ -417,6 +424,9 @@ pub struct TheAttempt<'a> {
     /// does, this is `None` on every manifest ever written, and step 4 takes
     /// the reading for the settings half even where the manifest's map stands.
     pub the_manifests_settings_half: Option<&'a RecordedReading>,
+    /// **S16: every *yes* the user has given to a hold at this job's render
+    /// start**, as the supervisor read them off the hold records.
+    pub the_yeses_given: &'a [smoozy_job_files_machine::holds::AYes],
 }
 
 /// **Where this attempt's job output folder comes from** — `Job files and
@@ -1148,7 +1158,13 @@ where
             // branch here that judges a hold against nothing.
             return None;
         };
-        let holds = smoozy_job_files_machine::holds::what_holds_this_job(map, inventory, side);
+        // **S16: what the user has already said *yes* to is not asked again**,
+        // for the same file.
+        let holds = smoozy_job_files_machine::holds::what_is_still_to_be_asked(
+            smoozy_job_files_machine::holds::what_holds_this_job(map, inventory, side),
+            attempt.the_yeses_given,
+            settled.the_identity_read_at_step_three.as_ref(),
+        );
         if holds.is_empty() {
             return None;
         }
@@ -1159,9 +1175,11 @@ where
         // print of the list, which no reader could name, so a held entry
         // offered only *Cancel*.)*
         let reason = smoozy_job_files_machine::holds::the_hold_reason_for(&holds);
-        let _ = attempt;
         Some(
-            match self.steps.ask_the_supervisor_to_place_the_hold(&reason) {
+            match self.steps.ask_the_supervisor_to_place_the_hold(
+                &reason,
+                settled.the_identity_read_at_step_three.as_ref(),
+            ) {
                 Some(hold) => WhereTheAttemptEnded::AHoldWasPlaced { hold },
                 // **P3**, and no branch here composes an identity.
                 None => WhereTheAttemptEnded::NoHoldWasPlacedAndReconciliationTakesIt,
@@ -2091,7 +2109,11 @@ mod tests {
         fn write_the_recorded_reading(&mut self, composed: &TheReadingAndWhatFollows) {
             self.readings_written.push(composed.clone());
         }
-        fn ask_the_supervisor_to_place_the_hold(&mut self, reason: &str) -> Option<Identity> {
+        fn ask_the_supervisor_to_place_the_hold(
+            &mut self,
+            reason: &str,
+            _the_file: Option<&SourceReading>,
+        ) -> Option<Identity> {
             self.hold_reasons.push(reason.to_string());
             self.hold.clone()
         }
@@ -2248,6 +2270,8 @@ mod tests {
         /// outputs` P23).
         known_folder: Option<&'static str>,
         the_servers_fallback_folder: Option<&'static str>,
+        /// **S16**: every *yes* given about the job.
+        yeses: Vec<smoozy_job_files_machine::holds::AYes>,
     }
 
     impl ARun {
@@ -2264,6 +2288,7 @@ mod tests {
                 optix: WhatTheLoaderFound::TheLibrary,
                 known_folder: Some("/ephemeral/smoozy/jobs/j1"),
                 the_servers_fallback_folder: None,
+                yeses: Vec::new(),
             }
         }
     }
@@ -2356,6 +2381,7 @@ mod tests {
                 the_machines_clock: &clock,
                 the_manifests_reading: it.manifests_reading.as_ref(),
                 the_manifests_settings_half: None,
+                the_yeses_given: &it.yeses,
             })
         };
         machine.the_last_text_placed = std::fs::read_to_string(&material_at).unwrap_or_default();
@@ -3042,6 +3068,79 @@ mod tests {
             "{}",
             machine.hold_reasons[0]
         );
+    }
+
+    /// **S16: a *yes* stands for the file it was given about and for the
+    /// conditions it named.** The same file and nothing new is rendered with
+    /// no question; a file changed since, or one condition more, is asked
+    /// about again, and the question names every condition that stands.
+    #[test]
+    fn a_yes_stands_for_its_file_and_its_conditions_and_for_no_others() {
+        use smoozy_job_files_machine::holds::{
+            the_conditions_a_hold_reason_names, AYes, WhatHoldsTheJob,
+        };
+        let colliding = || {
+            a_printed_reading(
+                vec![
+                    a_node_destination("Beauty", "Image", "//nodes/beauty/"),
+                    a_node_destination("Second", "Image", "//nodes/beauty/"),
+                ],
+                &[(1, true)],
+            )
+        };
+        let as_it_stands = answers().four_values.expect("the four values are read");
+        let the_yes = |conditions: &[WhatHoldsTheJob], the_file: SourceReading| AYes {
+            conditions: conditions.to_vec(),
+            the_file,
+        };
+        let two_at_one_name = WhatHoldsTheJob::TwoDestinationsAimedAtOneNameInOnePlace;
+
+        let mut machine = answers();
+        let mut it = ARun::ordinary();
+        it.reading = AReadingThat::prints(colliding());
+        it.yeses = vec![the_yes(&[two_at_one_name], as_it_stands.clone())];
+        let (went, _) = run_it(&mut machine, &it);
+        assert!(
+            matches!(went.ended, WhereTheAttemptEnded::TheRenderWasLaunched(_)),
+            "the user has said yes to this already: {:?}",
+            went.ended
+        );
+        let mut started = launched(went);
+        started.child.kill().ok();
+        started.child.wait().ok();
+        assert!(machine.hold_reasons.is_empty());
+
+        let changed_since = SourceReading {
+            change_time: as_it_stands.change_time - 1,
+            ..as_it_stands.clone()
+        };
+        for (yes, why) in [
+            (
+                the_yes(&[two_at_one_name], changed_since),
+                "the file has changed since",
+            ),
+            (
+                the_yes(
+                    &[WhatHoldsTheJob::ADestinationCannotBeBroughtUnderTheJobsFolder],
+                    as_it_stands,
+                ),
+                "the user never saw this condition",
+            ),
+        ] {
+            let mut machine = answers();
+            it.yeses = vec![yes];
+            let (went, _) = run_it(&mut machine, &it);
+            assert!(
+                matches!(went.ended, WhereTheAttemptEnded::AHoldWasPlaced { .. }),
+                "{why}: {:?}",
+                went.ended
+            );
+            assert_eq!(
+                the_conditions_a_hold_reason_names(&machine.hold_reasons[0]),
+                Some(vec![two_at_one_name]),
+                "{why}"
+            );
+        }
     }
 
     /// **`Job files and outputs` H5's first bullet, from the other side:
@@ -4159,6 +4258,7 @@ mod tests {
                     the_machines_clock: &clock,
                     the_manifests_reading: None,
                     the_manifests_settings_half: None,
+                    the_yeses_given: &[],
                 })
             };
             let words = start.words.borrow().clone();
@@ -4395,6 +4495,7 @@ mod tests {
                 the_machines_clock: &clock,
                 the_manifests_reading: None,
                 the_manifests_settings_half: None,
+                the_yeses_given: &[],
             })
         };
         let words = start.words.borrow().clone();

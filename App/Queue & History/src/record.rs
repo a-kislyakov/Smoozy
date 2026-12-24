@@ -1425,6 +1425,11 @@ pub(crate) mod tests {
         assert_eq!(asked.how_many_before(30), Some(3));
         assert_eq!(asked.how_many_before(7), Some(4));
         assert_eq!(asked.how_many_before(40), None);
+        // **A frame asked for twice** is in the order twice, and what came
+        // before it is what came before the first of them (2026-12-23).
+        let twice = TheFramesAsked::from_the_order(&[5, 5, 9]).unwrap();
+        assert_eq!(twice.the_order(), [5, 5, 9]);
+        assert_eq!((twice.how_many_before(5), twice.how_many_before(9), twice.how_many_before(1)), (Some(0), Some(2), None));
 
         // **`Job files and outputs` I9a's two-view job: no count, whatever the
         // ending.**

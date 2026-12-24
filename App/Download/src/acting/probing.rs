@@ -18,12 +18,9 @@
 //! and **nothing in this module classifies anything.**
 //!
 //! **That adapter cannot be reached from here** — its crate depends on the
-//! feature modules and supplies their adapters — **and it implements this
-//! seam for nothing**, so [`WritesTheProbe`] has no producer in this
-//! workspace. *(Corrected 2026-09-07: this said the adapter was unbuilt for
-//! these acts. F1 to F5, F7 and F9 are built in that crate at its
-//! `platform/files.rs`; what is missing is the implementation of this seam
-//! over them, and F6 and F8 are named by nothing there.)* What is built
+//! feature modules and supplies their adapters. **Its implementation of this
+//! seam is `smoozy_desktop::downloading`'s, since 2026-12-22**; until then
+//! there was none, so no condition was ever raised or withdrawn. What is built
 //! here is the whole sequence around it: the order, the removal that runs
 //! whatever the write did, the reading of the outcome, and the cadence.
 //!
@@ -61,12 +58,14 @@
 //! probe wrote is removed either way**, so the probe still leaves behind at
 //! most what it found and D7's cost line is unchanged.
 //!
-//! # No amount decides anything, here least of all
+//! # The write is needed, and so is room for the next file
 //!
 //! **D3: a full volume never reads zero** — 1,068 KB on the genuinely full
-//! one — so no threshold exists, and **only a write attempt establishes that a
-//! refusal is over** (`Desktop app and delivery` F5, F6). **No free-space
-//! reading is taken anywhere in this module and no figure is consulted.**
+//! one — so nothing here reads *full* from a figure, and **only a write attempt
+//! establishes that a refusal is over** (`Desktop app and delivery` F5, F6).
+//! **What a byte cannot establish is that the next file fits** (D7's bullet of
+//! 2026-12-22), so the writer is asked that too, after the byte is written.
+//! **No reading is taken in this module**: the seam answers yes or no.
 //!
 //! **Markers used in this file that belong to another document, each with the
 //! document it belongs to.** `Desktop app and delivery` F1, F5, F6, F7, F8, F9,
@@ -74,7 +73,7 @@
 //! `Server protocol and transfers` §7, C16, C17, S1, S28. `State, identity and
 //! recovery` §1.3.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::destination::{
     what_the_probe_said, TheProbesStep, WhatTheAdapterSaid, WhatTheCreationDid, WhatTheProbeSaid,
@@ -86,8 +85,7 @@ use crate::destination::{
 ///
 /// **The far side is `Desktop app and delivery`'s platform file adapter** and
 /// every answer is that document's own outcome class, never an error this
-/// crate would have to classify. **No implementation of this trait exists
-/// outside this crate's own tests** ([`crate::arriving_later`]).
+/// crate would have to classify.
 pub trait WritesTheProbe {
     /// **The arrangement's own staging directory created inside the
     /// destination folder where it is absent.** A directory that already
@@ -110,6 +108,11 @@ pub trait WritesTheProbe {
         the_probes_own_path: &[u8],
         bytes: &[u8],
     ) -> Result<(), WhatTheAdapterSaid>;
+
+    /// **Whether the next owed file fits where it is staged** (D7's bullet of
+    /// 2026-12-22). Yes where the size or the room cannot be read, so the write
+    /// alone then decides.
+    fn the_next_file_fits(&mut self, the_staging_directory: &[u8]) -> bool;
 
     /// **What the probe made, removed at once** — and a refusal here is not the
     /// probe's answer.
@@ -163,6 +166,7 @@ pub fn one_probe<W: WritesTheProbe + ?Sized>(
     let probe_path = the_probes_own_path(the_staging_directory);
     let mut what_the_creation_did = None;
     let mut the_real_write_succeeded = false;
+    let mut the_next_file_fits = false;
     for step in THE_PROBE {
         match step {
             TheProbesStep::CreateTheStagingDirectoryWhereItIsAbsent => {
@@ -179,6 +183,9 @@ pub fn one_probe<W: WritesTheProbe + ?Sized>(
                     the_real_write_succeeded = writer
                         .write_at_least_one_byte(&probe_path, &THE_ONE_BYTE)
                         .is_ok();
+                }
+                if the_real_write_succeeded {
+                    the_next_file_fits = writer.the_next_file_fits(the_staging_directory);
                 }
             }
             // **On every path out**, so a probe that made a directory and then
@@ -206,19 +213,23 @@ pub fn one_probe<W: WritesTheProbe + ?Sized>(
     what_the_probe_said(
         the_directory_was_made_or_already_stood,
         the_real_write_succeeded,
+        the_next_file_fits,
     )
 }
 
 /// **D7's cadence, held as the state one arrangement's probing needs between
 /// two probes.**
 ///
-/// **There is no clock, no scheduler and no registration here**, the same way
-/// there is none in the watch: what this answers is how long to wait and
-/// whether to probe at all, and the waiting is the caller's inside the
-/// sequence it is already running.
+/// **There is no scheduler and no registration here**, the same way there is
+/// none in the watch: what this answers is whether a probe is due and whether
+/// to probe at all, and the waiting is the caller's inside the sequence it is
+/// already running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TheProbesCadence {
     the_condition_stands: bool,
+    /// When the condition was raised, then when each probe ended — D7's pause
+    /// is measured from here.
+    the_pause_began: Option<Instant>,
 }
 
 /// What one turn of the cadence came to.
@@ -247,7 +258,24 @@ impl TheProbesCadence {
     /// declared at D5 with its reason: on this side the free-space half is
     /// forbidden.
     pub fn a_condition_was_raised(&mut self) {
+        if !self.the_condition_stands {
+            self.the_pause_began = Some(Instant::now());
+        }
         self.the_condition_stands = true;
+    }
+
+    /// **D7: whether the pause since the condition was raised, or since the
+    /// last probe ended, is over.**
+    pub fn a_probe_is_due(&self, now: Instant) -> bool {
+        self.the_condition_stands
+            && self
+                .the_pause_began
+                .is_none_or(|began| now.saturating_duration_since(began) >= THE_PROBES_PAUSE)
+    }
+
+    /// **D7: the next pause is measured from the end of this probe.**
+    pub fn a_probe_ended(&mut self, at: Instant) {
+        self.the_pause_began = Some(at);
     }
 
     /// Whether the condition stands, which is what the queue's own hold reads.
@@ -294,6 +322,8 @@ mod tests {
     struct ADisk {
         the_directory_refuses: Option<WhatTheAdapterSaid>,
         the_write_refuses: Option<WhatTheAdapterSaid>,
+        /// The next file is larger than the room left.
+        the_next_file_is_too_large: bool,
         /// **The directory was already standing when the probe asked**, which
         /// is the case a transfer interrupted before the condition was raised
         /// leaves behind.
@@ -328,6 +358,9 @@ mod tests {
             self.written
                 .push((the_probes_own_path.to_vec(), bytes.len()));
             Ok(())
+        }
+        fn the_next_file_fits(&mut self, _the_staging_directory: &[u8]) -> bool {
+            !self.the_next_file_is_too_large
         }
         fn remove_what_the_probe_made(
             &mut self,
@@ -510,7 +543,39 @@ mod tests {
         assert!(!cadence.a_condition_stands());
     }
 
-    /// **D3: no amount decides anything and no free-space reading is taken.**
+    /// **D7's bullet of 2026-12-22: room for a byte is not room for the next
+    /// file**, so the condition stands and what the probe made still goes.
+    #[test]
+    fn a_probe_whose_byte_fits_and_whose_next_file_does_not_leaves_the_condition_standing() {
+        let mut cadence = TheProbesCadence::fresh();
+        cadence.a_condition_was_raised();
+        let mut nearly_full = ADisk { the_next_file_is_too_large: true, ..ADisk::default() };
+        assert!(matches!(
+            cadence.one_turn(&mut nearly_full, STAGING),
+            WhatTheProbesTurnCameTo::ItRan { said: WhatTheProbeSaid::StillUnwritable, .. }
+        ));
+        assert!(cadence.a_condition_stands());
+        assert_eq!((nearly_full.written.len(), nearly_full.removed.len()), (1, 2));
+    }
+
+    /// **D7: a minute from the raising, then a minute from each probe's end.**
+    #[test]
+    fn a_probe_is_due_a_minute_after_the_raising_and_after_the_last_probe() {
+        let mut cadence = TheProbesCadence::fresh();
+        let now = Instant::now();
+        assert!(!cadence.a_probe_is_due(now + THE_PROBES_PAUSE * 9), "nothing stands");
+        cadence.a_condition_was_raised();
+        assert!(!cadence.a_probe_is_due(now + THE_PROBES_PAUSE / 2));
+        let later = now + THE_PROBES_PAUSE * 2;
+        assert!(cadence.a_probe_is_due(later));
+        cadence.a_probe_ended(later);
+        assert!(!cadence.a_probe_is_due(later + THE_PROBES_PAUSE / 2));
+        // **Raised again while it stands moves nothing.**
+        cadence.a_condition_was_raised();
+        assert!(cadence.a_probe_is_due(later + THE_PROBES_PAUSE));
+    }
+
+    /// **D3: no reading is taken in this module**, only asked of the writer.
     /// The rule is kept by there being no such call in this module at all.
     #[test]
     fn no_reading_of_an_amount_is_taken_anywhere_in_this_module() {

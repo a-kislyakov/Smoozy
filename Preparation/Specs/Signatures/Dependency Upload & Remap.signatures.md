@@ -54,3 +54,8 @@
 2026-11-17 — Claude Opus 5.5, builder — note 7 on the 0.4.0 test copy: the check panel's *Uploaded before as a dependency* line dropped, Creator-stated.
 
 2026-11-30 — Gemini 4 Carbon at high (agy), builder — wants 7 and 8 of the product review: *Uploading and Remapping*, the *may not fit* warning once the total is known and full-disk row wording. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — the security fixes: two limits on what the check's upload sends: never SSH keys or Smoozy's own data, and a file in a hidden folder or among programs' own data waits for the next press. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code), build runner — The sentence on what waits for the next press names hidden files too. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Where the count of files left out is shown, and that Files gives the warning about a fixed file. No auditor has seen it.

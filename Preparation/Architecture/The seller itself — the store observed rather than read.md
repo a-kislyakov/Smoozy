@@ -1,5 +1,7 @@
 # The seller itself — the store observed rather than read
 
+**The paid version was dropped on 2026-10-04. This document is kept as history.**
+
 *What the Creator's own Lemon Squeezy store did on 2026-08-17 when three of the questions Licence service (`Preparation/Architecture/Licence service.md`, withdrawn) §15 records as unresolved — items 5, 6 and 9 — were put to it with a test-mode API key, together with the account inventory taken before and after.*
 
 An **input** to the stage, like [The rented machine](The%20rented%20machine.md), [Batch A](Batch%20A%20—%20the%20shape%20throwaway.md), [Six machines](Six%20machines%20—%20the%20container,%20the%20webhook%20and%20the%20ready%20action.md) and [The host itself](The%20host%20itself%20—%20the%20licence%20platform%20run%20rather%20than%20read.md): nothing here is a decision or a plan. Rule 1's plain-English rule is suspended here, per the stage's exception.

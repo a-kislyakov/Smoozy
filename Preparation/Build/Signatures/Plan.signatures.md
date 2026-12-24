@@ -38,3 +38,5 @@
 2026-11-01 — Claude Opus 5.5 (Claude Code), the plan pass for Want 1 of the twenty-sixth notes — Step 11: the Windows certificate is SignPath Foundation's; signing in the public repository after acceptance, the manifest from the signed file, the Creator's approval per release. No auditor has seen it.
 2026-12-21 — GPT-6 (Codex) — Revised the Keys milestone for explicit selection, removal, re-adding keys and the one-time upgrade.
 2026-12-21 — GPT-6 (Codex) — Added the manual check and its test cases to Delivery.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — struck the three waits on the Creator; dated lines on the one repository, the numbering and Mac signing.

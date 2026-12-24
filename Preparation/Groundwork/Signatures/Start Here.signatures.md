@@ -56,3 +56,5 @@
 - 2026-11-29 — GPT-6.2 Sol at medium (Codex) — moved the stage log word for word and added the live checklist and website pointer.
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Linked the generated document map.
 2026-12-01 — Gemini 4 Neon (High, Antigravity) — Narrowed the document-map line to preparation and application documents so `Map.md` carries no `Website/` links into the public source.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — the heading says four folders; Design is no longer said to be on the mockup seams.

@@ -60,7 +60,7 @@ Those two carry a trap. Neither can be tested properly before the shape exists, 
 
 **The Telegram facts come before the Telegram work**, not during it. Open Threads says so outright for the two that hold that module up, and if either fails the module goes back to a different promise rather than being reinterpreted.
 
-**Then the shape.** One document, before any other, settling what runs where: the app on the user's computer, whatever sits on each rented server, the piece of Telegram that lives there too, and the licence service that sits away from the user's computer. It also settles **what the other architecture documents will be**, because until that is decided there is nowhere for an answer to go.
+**Then the shape.** One document, before any other, settling what runs where: the app on the user's computer, whatever sits on each rented server, the piece of Telegram that lives there too~~, and the licence service that sits away from the user's computer~~. *(Struck 2026-12-22: the licence service was withdrawn on 2026-10-04.)* It also settles **what the other architecture documents will be**, because until that is decided there is nowhere for an answer to go.
 
 **Then the spine, then the modules.** The spine is the few documents everything else leans on — what each piece remembers and what survives what, how the pieces talk, how the six things Smoozy holds are kept safe, how the app is built and updated. Our redirect promise lands in one of them. The module documents come last and most will be short, because the spine will already have answered them.
 

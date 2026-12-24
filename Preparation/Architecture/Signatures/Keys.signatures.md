@@ -67,3 +67,11 @@
 2026-12-04 — GPT-6 (Codex) — Recorded direct creation and the application’s existing reveal route for displayed key paths.
 2026-12-21 — GPT-6 (Codex) — Replaced folder discovery and ownership checks with the saved list. Recorded version 70, passphrase cleanup and the common removal path.
 2026-12-21 — Claude Opus 5.5 — Moved U1b, word for word, from the top of the document into 4.1 beside U1 and U1a, where clauses are read.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after S7, a load the passphrase helper never took part in. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after G6, where Windows' key tool is taken from, with its sources. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — in T2a, the dialog's words before the probe, a press made early, and an empty reading not kept. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — R1a: the name is the file's. G11 and N1 to N3 withdrawn; G7's fallback is `smoozy`. No auditor has seen it.

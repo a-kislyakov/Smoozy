@@ -6591,6 +6591,13 @@ async fn the_ready_run_alone<C: AHeldConnection>(
     run.driven(elevation, asked_for, telegram, asker, stop).await
 }
 
+/// **`Server Setup` R1 item 3's probe on its own**, for W3's install row
+/// before a run is opened. A probe that establishes nothing reads as not
+/// there, as the run itself takes it.
+pub async fn the_unpack_tool_is_there<C: AHeldConnection>(sessions: &ThisServersSessions<C>) -> bool {
+    readings::probe_the_unpack_tool(&mut the_readings_channel(sessions, None)).await.the_tool_is_there()
+}
+
 /// **`Server Setup` W3's first row: whether the ready action, composed now,
 /// carries driver work or a restart.** Added 2026-09-27, the eighth-pass fix
 /// for W3's warning.
@@ -9089,6 +9096,9 @@ struct TheRunsHeld {
     /// Run-held like the rest, and let go when the run ends or the next one
     /// begins. Added 2026-10-18, the Creator's fourteenth notes, piece U.
     the_builds_figures: Vec<(String, TheBuildsFigures)>,
+    /// **The user's own build going up, or landed** — kept past the run's end
+    /// with [`Self::ended`], until the next run there begins. Added 2026-12-23.
+    the_builds_uploads: Vec<(String, TheBuildsUpload)>,
     /// **The run each server's driving last told the screen, kept from the
     /// run's end until the next run begins there** — so the card can keep the
     /// steps as the run left them, its last step marked as the run's own last
@@ -9110,6 +9120,14 @@ struct TheRunsHeld {
     /// action's start until the next run there begins, like [`Self::ended`].
     /// Added 2026-11-17, the Creator's notes 2 and 3 on the 0.4.0 test copy.
     telegram_follows: Vec<(String, Option<TheSetupAsRead>)>,
+}
+
+/// **Where the upload of the user's own build stands**, for the Set up card's
+/// step (`Server Setup` Y7b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TheBuildsUpload {
+    Going(TheStepsCount),
+    Landed,
 }
 
 /// **What the Set up card says of the build a run downloads and unpacks.**
@@ -9263,6 +9281,7 @@ fn a_run_is_begun_in(held: &mut TheRunsHeld, server: &str, kind: SetupKind) {
     held.asked_to_stop.retain(|one| one != server);
     held.a_render_was_running.retain(|one| one != server);
     held.the_builds_figures.retain(|(one, _)| one != server);
+    held.the_builds_uploads.retain(|(one, _)| one != server);
     held.the_line_stopped.retain(|(one, _)| one != server);
 }
 
@@ -10074,6 +10093,39 @@ pub fn the_builds_figures_on(server: &str) -> Option<TheBuildsFigures> {
         .iter()
         .find(|(one, _)| one == server)
         .map(|(_, kept)| kept.clone())
+}
+
+/// **The user's own build is going up, or has landed, or did not** — kept for
+/// the card while the run is driven, and whether it moved. Nothing where the
+/// upload failed: the run's record says that on its own step.
+pub fn the_builds_upload_stands(server: &str, stands: Option<TheBuildsUpload>) -> bool {
+    let Ok(mut held) = the_runs_this_copy_is_driving().lock() else {
+        return false;
+    };
+    if !held.driving.iter().any(|(one, _)| one == server) {
+        return false;
+    }
+    let was = held.the_builds_uploads.iter().find(|(one, _)| one == server).map(|(_, stands)| *stands);
+    if was == stands {
+        return false;
+    }
+    held.the_builds_uploads.retain(|(one, _)| one != server);
+    held.the_builds_uploads.extend(stands.map(|stands| (server.to_string(), stands)));
+    true
+}
+
+/// Where the upload of the user's own build to `server` stands.
+pub fn the_builds_upload_on(server: &str) -> Option<TheBuildsUpload> {
+    let held = the_runs_this_copy_is_driving().lock().ok()?;
+    held.the_builds_uploads.iter().find(|(one, _)| one == server).map(|(_, stands)| *stands)
+}
+
+/// **The bytes an upload of one file has staged**, from the run's own
+/// transfers — nothing between files, so the figure never falls back.
+fn the_bytes_gone_up(upload: &crate::downloading::ARequestUnderWay) -> Option<u64> {
+    let going = upload.moving.iter().map(|file| file.report.bytes_staged);
+    let landed = upload.landed.iter().map(|(_, bytes)| *bytes);
+    going.chain(landed).reduce(|one, two| one.saturating_add(two))
 }
 
 // ── `Server Setup` Y7a: what a run printed, kept on the desktop ─────────────
@@ -12783,6 +12835,7 @@ impl<R: tauri::Runtime> SendsTheUsersArchiveUp for TheUploadRoute<R> {
         landing: String,
     ) -> ItsOwnFuture<'_, Result<(), String>> {
         Box::pin(async move {
+            self.the_card_is_told(Some(TheBuildsUpload::Going(self.how_far(0))));
             let folder = std::env::temp_dir().join(format!("smoozy-build-{landing}"));
             std::fs::create_dir_all(&folder)
                 .map_err(|why| format!("Could not prepare the upload on this computer: {why}."))?;
@@ -12796,6 +12849,7 @@ impl<R: tauri::Runtime> SendsTheUsersArchiveUp for TheUploadRoute<R> {
             };
             let _ = std::fs::remove_file(&link);
             let _ = std::fs::remove_dir(&folder);
+            self.the_card_is_told(went.is_ok().then_some(TheBuildsUpload::Landed));
             went
         })
     }
@@ -12812,6 +12866,19 @@ fn a_symbolic_link(to: &std::path::Path, at: &std::path::Path) -> std::io::Resul
 }
 
 impl<R: tauri::Runtime> TheUploadRoute<R> {
+    /// **The bytes so far beside the file's size**, where it can be read.
+    fn how_far(&self, so_far: u64) -> TheStepsCount {
+        let whole = std::fs::metadata(&self.chosen).ok().map(|file| file.len());
+        TheStepsCount { so_far: whole.map_or(so_far, |whole| so_far.min(whole)), whole }
+    }
+
+    /// **The Set up card's *Upload your build* step**, told where it moved.
+    fn the_card_is_told(&self, stands: Option<TheBuildsUpload>) {
+        if the_builds_upload_stands(&self.server, stands) {
+            crate::surface::set_up::the_run_under_way_is_told(&self.app, &self.server);
+        }
+    }
+
     async fn the_link_goes_up(&self, staging_area: String, link: std::path::PathBuf) -> Result<(), String> {
         use tauri::Manager;
         let not_started = || "The upload could not start.".to_string();
@@ -12869,14 +12936,26 @@ impl<R: tauri::Runtime> TheUploadRoute<R> {
         };
         let request = ready.request.record.clone();
         let door = std::sync::Arc::new(door);
-        let came_to = crate::uploading::the_upload_runs(
+        let going_up = crate::uploading::the_upload_runs(
             ready,
             &self.point,
             the_run.inner(),
             door.clone(),
             &NothingNeighboursABuild,
-        )
-        .await;
+        );
+        tokio::pin!(going_up);
+        let named = request.as_text();
+        let mut each_second = tokio::time::interval(std::time::Duration::from_secs(1));
+        let came_to = loop {
+            tokio::select! {
+                came_to = &mut going_up => break came_to,
+                _ = each_second.tick() => {
+                    if let Some(so_far) = the_run.what_is_under_way().get(&named).and_then(the_bytes_gone_up) {
+                        self.the_card_is_told(Some(TheBuildsUpload::Going(self.how_far(so_far))));
+                    }
+                }
+            }
+        };
         // The source link goes when this send ends. Nothing still waiting
         // under this request can succeed by being resumed afterwards.
         let mut saved = Err("The upload's result could not be saved.".to_string());
@@ -13304,6 +13383,9 @@ pub async fn the_users_build_is_installed<C: AHeldConnection>(
         .the_runs_state()
         .await
         .and_then(|state| state.the_staging_area);
+    // **The card draws the run's steps while the build goes up**, before the
+    // first of them begins.
+    run.the_screen_is_told(asker, None).await;
     let went_up = match staging {
         Some(staging) => {
             sender
@@ -13318,7 +13400,7 @@ pub async fn the_users_build_is_installed<C: AHeldConnection>(
         let recorded = crate::surface::set_up::what_a_failed_build_send_says(&said);
         run.the_failed_step_is_recorded(Step::Readings, &recorded).await;
         return WhereTheSetUpGot::TheRunEnded {
-            at: run.where_it_stands().await,
+            at: run.where_it_stands_as_the_screen_is_told(asker).await,
             ending: TheRunsEnding::TheBuildCouldNotBeSent { said },
         };
     }

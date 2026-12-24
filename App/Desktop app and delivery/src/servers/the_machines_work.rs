@@ -72,15 +72,10 @@
 //!   the cursor advances past the events it names (`Queue & History` C2) —
 //!   so it survives a restart and stands until the user's *Dismiss*. That
 //!   bullet is struck rather than removed because it named an owed item.
-//! - **`Servers` W41a's running-time request is not made, and the reason is
-//!   now only the second one.** Until 2026-09-21 its request name and its
-//!   answer's fields were spelled only in the machine's own runtime library,
-//!   whose acting half is built for the machine alone and which this crate —
-//!   which must also build for Windows — cannot reach at all. **They are in
-//!   `smoozy-framing` now**, so this side can name them, and the last test in
-//!   this file is what says so. **What still holds the request back is that no screen of this
-//!   piece's reads the figure**, which is `Desktop app and delivery`'s own work
-//!   and not this file's.
+//! - **`Servers` W41a's running-time request is not made.** `Servers`
+//!   withdrew it, with the figure it fetched, on 2026-12-22: no spec promises
+//!   the figure and no screen shows it. The request's names stay in
+//!   `smoozy-framing`, and the last test in this file reads them.
 //! - **Taking a submission's leftovers as a debt at a later connection
 //!   (`Rendering` S4b) is not here.** It is not one of step 7's clauses.
 //!
@@ -5574,7 +5569,8 @@ pub(crate) async fn a_streams_bytes_within<C: AHeldConnection>(
     to: u64,
     limit: std::time::Duration,
 ) -> Result<Vec<u8>, String> {
-    use crate::servers::sessions::ONE_READING_OF_A_STREAM_TAKES;
+    use crate::servers::sessions::{a_stream_is_not_too_long, ONE_READING_OF_A_STREAM_TAKES};
+    a_stream_is_not_too_long(from, to)?;
     let mut read = Vec::new();
     let mut at = from;
     loop {
@@ -10091,6 +10087,19 @@ pub(crate) mod tests {
             600,
             Some(61),
         );
+        // **And how many it asked for, off the same record** — 2026-12-22.
+        JobRecords::over(&record.0)
+            .the_read_is_filled_in(
+                &members[0],
+                &smoozy_queue_history::record::WhatTheReadProduced {
+                    the_frames: smoozy_queue_history::record::TheFramesTheReadFound {
+                        asked: smoozy_queue_history::record::TheFramesAsked::from_the_order(&(1..=240).collect::<Vec<i64>>()),
+                        they_cannot_be_counted: false,
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         let posts = what_these_endings_post(&record, &server, &[members[0].clone()]);
         assert_eq!(
             posts.len(),
@@ -10101,7 +10110,26 @@ pub(crate) mod tests {
         assert_eq!(posts[0].headline(), "Product spins \u{00B7} Side view failed");
         assert_eq!(
             posts[0].the_second_line(),
-            "at frame\u{00A0}61 \u{00B7} the big box"
+            "at frame\u{00A0}61 of\u{00A0}240 \u{00B7} the big box"
+        );
+        // **A range that starts elsewhere names the frame alone** — 2026-12-23.
+        let elsewhere = a_confirmed_record(&record, &server, "Clay").job;
+        it_ended(&record, &elsewhere, TheOutcomeAsWritten::Failed, 600, Some(1061));
+        JobRecords::over(&record.0)
+            .the_read_is_filled_in(
+                &elsewhere,
+                &smoozy_queue_history::record::WhatTheReadProduced {
+                    the_frames: smoozy_queue_history::record::TheFramesTheReadFound {
+                        asked: smoozy_queue_history::record::TheFramesAsked::from_the_order(&(1001..=1240).collect::<Vec<i64>>()),
+                        they_cannot_be_counted: false,
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            what_these_endings_post(&record, &server, &[elsewhere])[0].the_second_line(),
+            "at frame\u{00A0}1061 \u{00B7} the big box"
         );
 
         it_ended(
@@ -13150,6 +13178,14 @@ pub(crate) mod tests {
         let read = a_streams_bytes_within(&point.sessions, false, b"/a/stream", 0, length, limit).await;
         assert!(began.elapsed() > limit, "the premise: the whole read takes longer than the limit");
         assert_eq!(read.map(|bytes| bytes.len() as u64), Ok(length));
+
+        // **A length no job prints is not begun** (`Server protocol and
+        // transfers` §1.1 item 2, 2026-12-23), whole or by either route.
+        let too_long = smoozy_server_protocol::subsystem::THE_MOST_ONE_STREAM_HOLDS + 1;
+        let opens = machine.what_happened().len();
+        assert!(a_streams_bytes_within(&point.sessions, false, b"/a/stream", 0, too_long, limit).await.is_err());
+        assert!(point.sessions.a_streams_bytes(false, b"/a/stream", 7, too_long + 7).await.is_err());
+        assert_eq!(machine.what_happened().len(), opens, "nothing was asked of the server");
 
         *machine.an_open_takes.lock().unwrap() = limit + Duration::from_millis(200);
         assert_eq!(

@@ -1643,6 +1643,7 @@ pub async fn a_whole_job_is_downloaded_to(
     let request = Identity::issue(IdentityKind::Operation).map_err(|_| "no randomness")?;
     let mut ready = downloading::a_download_is_counted_and_prepared(
         asked,
+        None,
         downloading::TheCountIsShown { job: None, the_run: &the_run, request, named },
         sessions,
         desk.record.as_ref(),

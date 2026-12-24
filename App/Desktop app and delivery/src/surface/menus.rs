@@ -495,10 +495,11 @@ pub fn the_quit_box(transfers: bool, setups: bool) -> Event {
 /// Linux draws the password sentence.
 pub fn the_update_box(version: &str, running: bool, setups: bool, system: TheUpdateBoxSystem) -> Event {
     let prose = |s: &str| Said::Prose(Prose::new(s));
-    let heading_end = if system == TheUpdateBoxSystem::Windows {
-        words::IS_AVAILABLE_TO_INSTALL
-    } else {
+    // Only the Mac has downloaded it by now (Z33).
+    let heading_end = if system == TheUpdateBoxSystem::Mac {
         words::IS_READY_TO_INSTALL
+    } else {
+        words::IS_AVAILABLE_TO_INSTALL
     };
     let mut event = Event::about(Subject::TheRun, THE_UPDATE_BOX)
         .saying("beforeVersion", prose(words::BEFORE_THE_NEW_VERSION))
@@ -704,8 +705,9 @@ fn the_going_with(
 // Only About needs the licence texts and the last completed check's time.
 //
 // **The third, from 2026-11-09 (Z33, the twenty-eighth notes, note 4)**, is
-// *Smoozy 2.5.0 is available.* on Windows and *is ready.* elsewhere, with *Install now…* which opens
-// the update box ([`the_update_box`]), where what installing does is said.
+// *Smoozy 2.5.0 is available.* on Windows and Linux and *is ready.* on a Mac,
+// where alone it is downloaded by then, with *Install now…* which opens the
+// update box ([`the_update_box`]), where what installing does is said.
 // It had a held form while jobs ran (Z31), and on Mac and Windows said
 // *Restarts to install.*; both went, since nothing installs on its own. Its
 // press is [`the_update_box_is_answered`], which reaches the run's one check
@@ -795,7 +797,7 @@ pub(crate) mod words {
     /// and transfers` B10b, `Desktop app and delivery` E10a's note of
     /// 2026-11-09.
     pub const THE_UPDATE_SERVICE_DID_NOT_RESPOND: &str =
-        "The update service did not respond. Try again in a few minutes.";
+        "The update service did not respond.";
     /// **A found update could not be installed, by the step it stopped at**
     /// (Design *Updating*; the four questions, Sol's S5).
     pub const DOWNLOAD_FAILED: &str = "Update download failed.";
@@ -918,7 +920,7 @@ fn status_is_said(event: Event, reads: WhatAboutReads) -> Event {
         }
         TheReading::Checking => about = about.saying("checking", prose(words::CHECKING)),
         TheReading::ANewerVersion { version } => {
-            let version_state = if cfg!(target_os = "windows") { words::IS_AVAILABLE } else { words::IS_READY };
+            let version_state = if cfg!(target_os = "macos") { words::IS_READY } else { words::IS_AVAILABLE };
             about = about
                 .saying("beforeTheNewVersion", prose(words::BEFORE_THE_NEW_VERSION))
                 .saying("newVersion", Said::Value(Verbatim::new(version.clone())))
@@ -1660,7 +1662,7 @@ for (const [system, bar] of Object.entries(bars)) {
             prose("Smoozy")
         );
         assert_eq!(new.said.get("newVersion").cloned(), value("0.2.0"));
-        let new_version_words = if cfg!(target_os = "windows") { "is available." } else { "is ready." };
+        let new_version_words = if cfg!(target_os = "macos") { "is ready." } else { "is available." };
         assert_eq!(new.said.get("isReady").cloned(), prose(new_version_words));
         assert_eq!(new.said.get("afterReady"), None, "About promises a restart");
         // **Z33: *Install now…* on every system**, where a route exists.
@@ -1688,7 +1690,7 @@ for (const [system, bar] of Object.entries(bars)) {
         assert_eq!(no_answer.said.get("reading").cloned(), value("fail"));
         assert_eq!(
             no_answer.said.get("couldNotReach").cloned(),
-            prose("The update service did not respond. Try again in a few minutes.")
+            prose("The update service did not respond.")
         );
 
         let never = about_reads(TheReading::ThisCopyNeverChecks, Some(at));
@@ -2266,7 +2268,7 @@ for (const [system, bar] of Object.entries(bars)) {
             assert_eq!(flat(&at("checking")["line"]), plain(words::CHECKING));
 
             // The third: ready, and nothing promised after it (Z33).
-            let new_version_words = if cfg!(target_os = "windows") { words::IS_AVAILABLE } else { words::IS_READY };
+            let new_version_words = if cfg!(target_os = "macos") { words::IS_READY } else { words::IS_AVAILABLE };
             let ready = format!("{} 0.2.0 {}", plain(words::BEFORE_THE_NEW_VERSION), plain(new_version_words));
             assert_eq!(lines("new"), serde_json::json!(["new"]), "{width}");
             assert_eq!(flat(&at("new")["bold"]), ready, "{width}");
@@ -2320,7 +2322,8 @@ for (const [system, bar] of Object.entries(bars)) {
                 assert_eq!(one["fits"], true, "{width} {state}: the update box does not fit: {one}");
                 assert_eq!(one["boxes"], 1, "{width} {state}: one box at a time");
                 assert_eq!(one["passwordFields"], 0, "{width} {state}: Smoozy must never ask for a password");
-                let heading = if state == "boxWindows" { "Smoozy 0.2.0 is available" } else { "Smoozy 0.2.0 is ready to install" };
+                // Only the Mac has downloaded it before the box (2026-12-22).
+                let heading = if state == "boxWindows" || state == "boxLinux" { "Smoozy 0.2.0 is available" } else { "Smoozy 0.2.0 is ready to install" };
                 assert_eq!(flat(&one["heading"]), heading, "{width} {state}");
                 assert_eq!(flat(&one["link"]), plain(words::WHATS_NEW), "{width} {state}");
                 assert_eq!(one["linkAtTheEdge"], true, "{width} {state}: What's new is not at the box's text edge: {one}");

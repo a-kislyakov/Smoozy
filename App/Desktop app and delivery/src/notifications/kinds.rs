@@ -30,8 +30,7 @@
 //! - *Product spins finished* over *4 scenes, 480 frames in 3 hours 14 minutes ·
 //!   Vast 5060*, **and the scene count is what tells a batch from a single job**
 //! - *Kitchen — final v3 failed* over *at frame 61 of 240 · RunPod 4090*
-//! - *Kitchen — clay abandoned* over *after two interruptions, at frame 132 of
-//!   240 · Old 4080*
+//! - *Kitchen — clay interrupted* over *at frame 132 of 240 · Old 4080*
 //! - *Old 4080 disconnected* over *Retrying automatically.*
 //! - *Vast 5060 is idle* over *No jobs for 30 minutes.*
 //!
@@ -56,10 +55,10 @@
 //! carries what the job's own local record holds once it is filled in**: the
 //! duration (the note's two machine-clock moments), the frame a failed job was
 //! on (`Queue & History` N6), and for a batch the count of its members. **The
-//! frames a job asked for are on no record on this side** — they are the
-//! file's own wherever the user typed no range — so *240 frames* and *of 240*
-//! are left out, and each site says so. The server's label is a value and
-//! travels beside the prose, on [`crate::notifications::APost::on`].
+//! frames the job asked for joined them on 2026-12-22**, off the record's own
+//! count (record version 35, the one History draws); where it holds none the
+//! line leaves them out. The server's label is a value and travels beside the
+//! prose, on [`crate::notifications::APost::on`].
 //!
 //! **Markers used in this file that belong to another document, each with the
 //! document it belongs to.** `State, identity and recovery` D5, F28.
@@ -147,6 +146,11 @@ pub struct AJobsRecordedEnding {
     /// it — the same figure History's entry draws, and never one reckoned by
     /// adding one to another.
     pub at_frame: Option<i64>,
+    /// The frames the job asked for, where the record can count them.
+    pub frames: Option<u64>,
+    /// **Whether the first of them is frame 1.** *At frame 1061 of 240* says
+    /// nothing, so the total follows a frame only here (2026-12-23).
+    pub from_frame_one: bool,
     /// Files written and files owed, where the ending carried a count.
     pub files: Option<(u64, u64)>,
 }
@@ -163,6 +167,8 @@ pub struct AGroupMember {
     pub ending: Option<Ending>,
     pub started: Option<Reading<()>>,
     pub ended: Option<Reading<()>>,
+    /// The frames this member asked for, where the record can count them.
+    pub frames: Option<u64>,
     /// Files written and files owed, where the ending carried a count.
     pub files: Option<(u64, u64)>,
 }
@@ -194,18 +200,16 @@ pub fn what_this_ending_posts(
             kind: Kind::AJobFailedOrWasGivenUp,
             said: what_an_ending_says(ended.ending),
             // **Design's second line for these two is figures and nothing
-            // else** — *at frame 61 of 240 · RunPod 4090*, and *after two
-            // interruptions, at frame 132 of 240 · Old 4080*. **What the
-            // record holds is the frame**, and that part is said. **The frame
-            // total is the frames the job asked for**, which is the file's own
-            // wherever the user typed no range and is on no record on this
-            // side; **the interruption count is not said either**, the note's
-            // attempt count and re-run marks not being the same figure as
-            // Design's *interruptions* by any clause. Both parts are left out
-            // rather than reckoned. The server is [`crate::notifications::APost::on`].
-            body: match ended.at_frame {
-                Some(frame) => Prose::new(format!("at frame {frame}")),
-                None => Prose::new(""),
+            // else** — *at frame 61 of 240 · RunPod 4090*. **Each figure is the
+            // record's**, and the total is left out where it holds none or the
+            // range starts elsewhere than frame 1. The
+            // server is [`crate::notifications::APost::on`].
+            body: match (ended.at_frame, ended.frames.filter(|_| ended.from_frame_one)) {
+                (Some(frame), Some(all)) => {
+                    Prose::new(format!("at frame\u{00A0}{frame} of\u{00A0}{all}"))
+                }
+                (Some(frame), None) => Prose::new(format!("at frame {frame}")),
+                (None, _) => Prose::new(""),
             },
         }),
         // **T10: a job the user stopped is deliberately not among the four**,
@@ -222,19 +226,19 @@ pub fn what_this_ending_posts(
                     // **Design's second line here is *240 frames in 6 hours 2
                     // minutes · RunPod 4090*** — two figures, *"because those
                     // are the two a user wants before deciding whether to go and
-                    // look"*, and the server label. **The duration is the
-                    // record's** and is said. **The frame count is the frames
-                    // the job asked for**, which is on no record on this side,
-                    // so that part and the word joining it to the duration are
-                    // left out. The server is [`crate::notifications::APost::on`].
+                    // look"*, and the server label. Both are the record's, and
+                    // one it does not hold is left out. The server is
+                    // [`crate::notifications::APost::on`].
                     // **The shortfall first**, where fewer files were written
                     // than the job owed (`Design/Desktop app and delivery`,
                     // 2026-12-18).
-                    body: Prose::new(with_dots(
-                        a_short_count(ended.files)
-                            .into_iter()
-                            .chain(how_long_it_rendered(ended.started.as_ref(), ended.ended.as_ref())),
-                    )),
+                    body: Prose::new({
+                        let took = how_long_it_rendered(ended.started.as_ref(), ended.ended.as_ref());
+                        match a_short_count(ended.files) {
+                            Some(short) => with_dots(std::iter::once(short).chain(took)),
+                            None => what_in_how_long(ended.frames.map(some_frames), took),
+                        }
+                    }),
                 });
             }
         }
@@ -259,8 +263,8 @@ pub fn what_this_ending_posts(
                 // batch's own: from the first member's start to the last
                 // member's end**, on the one machine's clock — a reading of
                 // the records, never a sum of members. The frames are the
-                // frames each job asked for and are on no record here, so that
-                // part is left out. The server is
+                // members' own together, left out unless every record holds
+                // its count. The server is
                 // [`crate::notifications::APost::on`].
                 body: Prose::new(the_batchs_figures(the_groups_members)),
             });
@@ -298,7 +302,7 @@ pub fn how_long_it_rendered(
 
 /// **A batch's own figures: how many scenes, and how long from the first
 /// start to the last end** — Design's *4 scenes, 480 frames in 3 hours 14
-/// minutes*, less the frames.
+/// minutes*. **The frames are said only where every member's are known.**
 ///
 /// **Where a member did not finish, the headline has the fraction and this
 /// line what became of the rest**; where files are missing they are counted
@@ -317,10 +321,14 @@ fn the_batchs_figures(members: &[AGroupMember]) -> String {
     let files = the_batchs_short_count(members);
     if every_member_finished(members) {
         let scenes = some_scenes(members.len());
-        return match (files, took) {
-            (None, Some(took)) => format!("{scenes} in {took}"),
-            (files, took) => with_dots(std::iter::once(scenes).chain(files).chain(took)),
+        if files.is_some() {
+            return with_dots(std::iter::once(scenes).chain(files).chain(took));
+        }
+        let scenes = match members.iter().map(|member| member.frames).sum::<Option<u64>>() {
+            Some(frames) => format!("{scenes}, {}", some_frames(frames)),
+            None => scenes,
         };
+        return what_in_how_long(Some(scenes), took);
     }
     let how_many = |ending: Ending, said: &str| {
         let count = members.iter().filter(|member| member.ending == Some(ending)).count();
@@ -345,6 +353,18 @@ fn every_member_finished(members: &[AGroupMember]) -> bool {
 
 fn some_scenes(how_many: usize) -> String {
     crate::typography::a_figure_with_its_unit(how_many, if how_many == 1 { "scene" } else { "scenes" })
+}
+
+fn some_frames(how_many: u64) -> String {
+    crate::typography::a_figure_with_its_unit(how_many, if how_many == 1 { "frame" } else { "frames" })
+}
+
+/// ***240 frames in 6 hours 2 minutes***, or whichever half is known.
+fn what_in_how_long(what: Option<String>, took: Option<String>) -> String {
+    match (what, took) {
+        (Some(what), Some(took)) => format!("{what} in {took}"),
+        (what, took) => what.or(took).unwrap_or_default(),
+    }
 }
 
 fn with_dots(parts: impl IntoIterator<Item = String>) -> String {
@@ -551,6 +571,8 @@ mod tests {
             started: None,
             ended: None,
             at_frame: None,
+            frames: None,
+            from_frame_one: true,
             files: None,
         }
     }
@@ -561,6 +583,7 @@ mod tests {
             ending,
             started: None,
             ended: None,
+            frames: None,
             files: None,
         }
     }
@@ -907,11 +930,63 @@ mod tests {
         }
     }
 
+    /// **The frames the job asked for, from its own record** — the reading of
+    /// 2026-12-22, row 1: Design has said *240 frames in 6 hours 2 minutes*,
+    /// *4 scenes, 480 frames in 3 hours 14 minutes* and *at frame 61 of 240*
+    /// since 2026-08-23 and no notification carried a count.
+    #[test]
+    fn the_frames_a_job_asked_for_are_said_and_left_out_where_the_record_holds_none() {
+        let job = a_job();
+        let body = |ended: &AJobsRecordedEnding, members: &[AGroupMember]| {
+            what_this_ending_posts(ended, members)[0].body.as_str().to_string()
+        };
+        let finished = AJobsRecordedEnding {
+            started: Some(on_the_machine(1_000)),
+            ended: Some(on_the_machine(1_000 + 6 * 3_600 + 2 * 60)),
+            frames: Some(240),
+            ..ended(&job, None, Ending::Finished)
+        };
+        assert_eq!(body(&finished, &[]), "240\u{00A0}frames in 6\u{00A0}hours 2\u{00A0}minutes");
+        assert_eq!(
+            body(&AJobsRecordedEnding { frames: Some(1), ..finished.clone() }, &[]),
+            "1\u{00A0}frame in 6\u{00A0}hours 2\u{00A0}minutes"
+        );
+        assert_eq!(body(&AJobsRecordedEnding { ended: None, ..finished.clone() }, &[]), "240\u{00A0}frames");
+        // The shortfall takes the count's place.
+        assert_eq!(
+            body(&AJobsRecordedEnding { files: Some((240, 480)), ..finished.clone() }, &[]).replace('\u{00A0}', " "),
+            "240 of 480 files written \u{00B7} 6 hours 2 minutes"
+        );
+        for ending in [Ending::Failed, Ending::GivenUp] {
+            let short = AJobsRecordedEnding { at_frame: Some(61), frames: Some(240), ..ended(&job, None, ending) };
+            assert_eq!(body(&short, &[]), "at frame\u{00A0}61 of\u{00A0}240");
+            // Frames 1001–1240: until 2026-12-23 it read *at frame 1061 of 240*.
+            let elsewhere = AJobsRecordedEnding { at_frame: Some(1061), from_frame_one: false, ..short };
+            assert_eq!(body(&elsewhere, &[]), "at frame\u{00A0}1061");
+        }
+
+        let group = a_group();
+        let mut members: Vec<AGroupMember> = (0..4)
+            .map(|_| AGroupMember {
+                started: Some(on_the_machine(0)),
+                ended: Some(on_the_machine(3 * 3_600 + 14 * 60)),
+                frames: Some(120),
+                ..member(&a_job(), Some(Ending::Finished))
+            })
+            .collect();
+        let last = ended(&members[3].job, Some(&group), Ending::Finished);
+        assert_eq!(
+            body(&last, &members),
+            "4\u{00A0}scenes, 480\u{00A0}frames in 3\u{00A0}hours 14\u{00A0}minutes"
+        );
+        members[1].frames = None;
+        assert_eq!(body(&last, &members), "4\u{00A0}scenes in 3\u{00A0}hours 14\u{00A0}minutes");
+    }
+
     /// **The second line carries the figures the job's record holds, and an
     /// absent one is left out rather than written as nought** — the 38's piece
     /// 1, over Design's *240 frames in 6 hours 2 minutes*, *at frame 61 of
-    /// 240* and *4 scenes, 480 frames in 3 hours 14 minutes*, less the frames
-    /// a job asked for, which no record on this side holds.
+    /// 240* and *4 scenes, 480 frames in 3 hours 14 minutes*.
     ///
     /// **This is the line that fails if the second line goes back to empty**,
     /// which is what every ending posted until this piece, and if a missing

@@ -159,7 +159,17 @@ impl TheCheckReachesTheRecord for OverOneConnection<'_> {
 /// asks them: the four values of a placed copy and the digest of one are
 /// `Dependency Upload & Remap` Q5's routes, reached by the sending and by the
 /// machine's digest, neither of which this file drives (this file's head).
+///
+/// **What never leaves this computer is not there to any of these readings**
+/// (`Dependency Upload & Remap` F27's paragraph of 2026-12-22), so no look
+/// finds it, whichever route asked: a folder that stays lists nothing, a file
+/// that stays has no stored name, and neither is ever read.
 pub struct TheUsersOwnComputer;
+
+/// Whether [`crate::what_never_leaves`] keeps this place.
+fn it_stays_here(at: &[u8]) -> bool {
+    a_path(at).is_some_and(|path| crate::what_never_leaves::it_never_leaves(&path))
+}
 
 /// `Design/Dependency Upload & Remap § A slow local read on macOS`.
 /// Windows and Linux keep their existing reads without a timer or focus request.
@@ -172,6 +182,9 @@ pub(crate) fn local_read<T>(path: &[u8], folder: bool, read: impl FnOnce() -> T)
 
 impl Readings for TheUsersOwnComputer {
     fn the_local_files_content_identity(&self, file: &StoredLocation) -> Option<ContentIdentity> {
+        if it_stays_here(file.as_bytes()) {
+            return None;
+        }
         local_read(file.as_bytes(), false, || smoozy_dependencies::adapter::TheUsersOwnDisk.the_local_files_content_identity(file))
     }
 
@@ -192,6 +205,9 @@ impl Readings for TheUsersOwnComputer {
     }
 
     fn enumerate_folder(&self, folder: &[u8]) -> FolderListing {
+        if it_stays_here(folder) {
+            return FolderListing::of(Vec::new());
+        }
         local_read(folder, true, || smoozy_dependencies::adapter::TheUsersOwnDisk.enumerate_folder(folder))
     }
 
@@ -200,10 +216,16 @@ impl Readings for TheUsersOwnComputer {
     }
 
     fn the_stored_name_reading(&self, path: &[u8]) -> StoredNameAnswer {
+        if it_stays_here(path) {
+            return StoredNameAnswer::NotThere;
+        }
         local_read(path, false, || smoozy_dependencies::adapter::TheUsersOwnDisk.the_stored_name_reading(path))
     }
 
     fn the_sources_prefix_digest(&self, source: &StoredLocation, up_to: u64) -> Option<Digest> {
+        if it_stays_here(source.as_bytes()) {
+            return None;
+        }
         local_read(source.as_bytes(), false, || smoozy_dependencies::adapter::TheUsersOwnDisk.the_sources_prefix_digest(source, up_to))
     }
 }
@@ -516,6 +538,12 @@ pub fn the_rows_of_one_reading(
             reference: reference.recorded.clone(),
         };
         let mut answer = the_answer_held_for(known, &key);
+        // **An answer naming what never leaves is no answer**, however it was
+        // reached before (`Dependency Upload & Remap` F27's paragraph of
+        // 2026-12-22): the reference is looked for again, and is not found.
+        if answer.resolution.as_ref().is_some_and(|found| it_stays_here(found.to.location().as_bytes())) {
+            answer.resolution = None;
+        }
         // **`Dependency Upload & Remap` K4's last limb: what this reading
         // carried the reference as**, written afresh by every reading, so the
         // remap's pairs are composed from the record at submission in any run
@@ -1092,6 +1120,7 @@ pub async fn the_check_runs<M>(
 where
     M: TheMachineAFileIsReadOn + Send,
 {
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     let key = keyed(&sitting.server, &sitting.file);
 
     // **One sitting per file at a time**: a second press joins the first,
@@ -1927,6 +1956,7 @@ where
     D: Readings,
 {
     use crate::surface::the_dependency_check::WhyItCouldNotBeRead;
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     let key = keyed(&sitting.server, &sitting.file);
     // **Each reading reads the four values afresh**: a file the reading above it
     // named may have been replaced on the server since (Sol's fresh look,
@@ -2393,6 +2423,7 @@ fn the_chosen_folder_is_added_in_one_hold(
     record: &dyn TheCheckReachesTheRecord,
     readings: &dyn Readings,
 ) -> WhatADecisionCameTo {
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     let Some(folder) = the_chosen_folder_is_taken(held, key) else {
         return WhatADecisionCameTo::NothingToTake;
     };
@@ -2424,6 +2455,7 @@ pub fn the_chosen_folder_is_added(
     readings: &dyn Readings,
     told: &dyn Fn(),
 ) -> WhatADecisionCameTo {
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     let Ok(Some(folder)) = held.lock().map(|mut held| the_chosen_folder_is_taken(&mut held, key)) else {
         return WhatADecisionCameTo::NothingToTake;
     };
@@ -2822,6 +2854,7 @@ pub fn a_decision_that_looks_is_taken(
     record: &dyn TheCheckReachesTheRecord,
     readings: &dyn Readings,
 ) -> WhatADecisionCameTo {
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     let found = match decision {
         ADecision::Locate(path) => {
             let Ok(in_hand) = held.lock().map(|held| the_locate_takes_its_rows(&held, key, row, path)) else {
@@ -2857,6 +2890,7 @@ pub fn a_decision_is_taken(
     record: &dyn TheCheckReachesTheRecord,
     readings: &dyn Readings,
 ) -> WhatADecisionCameTo {
+    crate::what_never_leaves::the_listed_keys_are_read(record);
     if decision == ADecision::AddTheChosenSearchFolder {
         return the_chosen_folder_is_added_in_one_hold(held, key, record, readings);
     }
@@ -3503,6 +3537,100 @@ mod tests {
         );
         let held = held.lock().expect("the run");
         assert!(held.checks_running.is_empty() && held.files_being_read.is_empty());
+    }
+
+    /// **`Dependency Upload & Remap` F27's paragraph of 2026-12-22: what never
+    /// leaves this computer reads as not found by every look** — the recorded
+    /// place, plain and relative and through a link, a set, a folder, the
+    /// search, and an answer the record already holds. An ordinary picture
+    /// beside them is found.
+    #[cfg(unix)]
+    #[test]
+    fn what_never_leaves_this_computer_reads_as_not_found() {
+        let folder = AFolder::made("never-leaves");
+        crate::what_never_leaves::a_stand_in_home(&folder.at);
+        folder.holds("project/scene.blend", b"blend");
+        folder.holds("project/tex/a.png", b"a picture");
+        folder.holds(".ssh/id_stand_in", b"a stand-in key");
+        folder.holds(".ssh/only_searched.png", b"a stand-in key");
+        folder.holds(".ssh/frame_1001.png", b"one");
+        folder.holds(".ssh/cache/one.vdb", b"one");
+        folder.holds("Smoozy's data/local-record.sqlite3", b"a stand-in record");
+        let listed = folder.holds("project/listed_key", b"a stand-in key");
+        std::os::unix::fs::symlink(folder.at.join(".ssh/id_stand_in"), folder.at.join("project/tex/link.png")).expect("a link");
+        let record = a_record(&folder);
+        crate::record::key_rows::add(
+            record.connection(),
+            &smoozy_keys::rows::KeyRow::entering(
+                Identity::issue(IdentityKind::LocalKey).expect("randomness"),
+                listed,
+                None,
+                None,
+            )
+            .expect("a key row"),
+        )
+        .expect("the key is listed");
+        let sitting = a_sitting_of(&folder, "project/scene.blend");
+        let held = Mutex::new(WhatTheRunHolds::default());
+        // **The answer an earlier check wrote down** for one of them.
+        TheDependencyRecord::over(record.connection())
+            .the_answers_are_written(&[LocatedAnswer {
+                key: LocatedAnswerKey {
+                    holding_file: sitting.holding.clone(),
+                    reference: RecordedLocation::as_the_reading_carried_it(b"//../.ssh/id_stand_in"),
+                },
+                resolution: Some(Resolution {
+                    to: ResolvedTo::AWholeLocation(StoredLocation::as_the_system_returned_it(
+                        &folder.bytes(".ssh/id_stand_in"),
+                    )),
+                    how: HowResolved::TheRecordedLocationItself,
+                }),
+                set_aside: false,
+                rejected_guess: None,
+                included: false,
+                read_as: Vec::new(),
+            }])
+            .expect("it is written");
+        let kept: Vec<(Kind, Vec<u8>)> = vec![
+            (Kind::Image, b"//../.ssh/id_stand_in".to_vec()),
+            (Kind::Font, folder.bytes(".ssh/id_stand_in")),
+            (Kind::Image, b"//../.ssh/frame_<UDIM>.png".to_vec()),
+            (Kind::FluidCacheFolder, b"//../.ssh/cache".to_vec()),
+            (Kind::FluidCacheFolder, b"//../.ssh".to_vec()),
+            (Kind::Image, b"//tex/link.png".to_vec()),
+            (Kind::Image, b"//listed_key".to_vec()),
+            (Kind::Image, b"//../Smoozy's data/local-record.sqlite3".to_vec()),
+            (Kind::Image, b"//moved/only_searched.png".to_vec()),
+        ];
+        let mut references: Vec<ReadReference> =
+            kept.iter().map(|(kind, recorded)| a_reference(*kind, recorded)).collect();
+        references[2].source = Some("TILED".to_string());
+        references.push(a_reference(Kind::Image, b"//tex/a.png"));
+        let mut machine = AScriptedMachine::default();
+        machine.documents.insert(folder.bytes("project/scene.blend"), Some(a_document(references)));
+        the_searched_folder_list::write(
+            record.connection(),
+            &SearchedFolderList { folders: vec![folder.at.to_string_lossy().into_owned().into_bytes()] },
+        )
+        .expect("the list is written");
+        let _ = run(the_check_runs(
+            &mut machine,
+            &OverOneConnection(record.connection()),
+            &TheUsersOwnComputer,
+            &held,
+            &sitting,
+            &|| {},
+        ));
+        let held = held.lock().expect("the run");
+        let rows = &held.sittings[&keyed(&sitting.server, &sitting.file)].rows;
+        for one in rows {
+            let recorded = String::from_utf8_lossy(one.row.references[0].as_bytes()).into_owned();
+            let expected = if recorded == "//tex/a.png" { RowState::FoundOnYourComputer } else { RowState::NotFound };
+            assert_eq!(one.state, expected, "{recorded}");
+            assert!(one.proposal.is_none(), "{recorded} is put forward");
+        }
+        // Two recordings of one file are one row, so the references are counted.
+        assert_eq!(rows.iter().map(|one| one.row.references.len()).sum::<usize>(), kept.len() + 1);
     }
 
     /// **A server that never answers the check's first request** — the

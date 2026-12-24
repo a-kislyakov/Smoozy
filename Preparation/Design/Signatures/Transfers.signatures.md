@@ -104,3 +104,4 @@
 2026-12-17 — Claude Opus 5.5 (Claude Code), builder — *The header, 2026-12-17* (UI review, batch C).
 
 2026-12-18 — Claude Opus 5.5 (Claude Code) — Recorded the render completion review's changes.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The question before a download, in full; uploads blue and downloads green; a finished upload's *Show in Files*; the red *Stop*; the retry line's control struck. No auditor has seen it.

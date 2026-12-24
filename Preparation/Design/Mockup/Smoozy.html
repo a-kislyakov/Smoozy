@@ -415,6 +415,9 @@ body { display: flex; flex-direction: column; }
 .files.offline .flist, .files.offline .fbar { opacity: .55; }
 .files.offline .mini, .files.offline .ib, .files.offline .crumbs a, .files.offline .frow { pointer-events: none; }
 .files.offline .mini, .files.offline .ib { opacity: .45; }
+/* A folder read before the line went still opens. */
+.files.offline .crumbs .mini.held, .files.offline .frow.held { pointer-events: auto; }
+.files.offline .crumbs .mini.held { opacity: 1; }
 
 /* Modals — legitimate here: the user asked and is standing waiting for the answer */
 /* A box sits above every panel (.sheetwrap, 20) by this one rule, so no
@@ -3247,6 +3250,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Drawn again 2026-10-24: each proposed name's copy icon sits beside it. */
 #botcreate .tg-nm .mono { flex: none; }
 #botcreate .tg-nm .ib + .mini { margin-left: 4px; }
+/* Is this you? The answers stand beside the question and take no height of
+   their own, so the box does not move when it replaces the waiting line. */
+.botyou { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.botyou .msub { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.botyou .mini { margin-block: -5px; }
 .botstartlink { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .botstartlink a { min-width: 0; overflow-wrap: anywhere; color: var(--accent); }
 #botcopyresult { margin-top: 5px; }
@@ -3377,7 +3385,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ffunit .ffpic { width: 52px; }
 /* While it waits, the picture sits in the question box beside the question
    and its two answers; the side column's copy is not drawn then. */
-.jwheld.ffask { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.jwheld.ffask { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .jwheld.ffask > .ffpic { flex: 2 0 52px; max-width: 40%; }
 .jwheld.ffask .ffq { display: flex; flex-direction: column; gap: 9px; flex: 3 0 0%; min-width: min-content; }
 
@@ -4006,6 +4014,8 @@ body.resizing { cursor: col-resize; user-select: none; }
   .mtop { --as-act: 138px; }
   .mtop .cbtn { gap: 5px; }
 }
+/* A key's name keeps to one line; a longer one is read whole on hover. */
+.ky-line .ky-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An unusable key's name stays readable; the red reason says what is wrong,
    and Not used yet is the grey of the muted words beside it. */
 .ky-row.ky-gone .ky-name { opacity: 1; }
@@ -4108,8 +4118,8 @@ over its gap. Each line is marked third builder in the stylesheet. -->
     <path d="M1.6 4.3c0-.7.5-1.2 1.2-1.2h3.3c.4 0 .8.2 1 .5l.8 1.1h5.3c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H2.8c-.7 0-1.2-.5-1.2-1.2V4.3z"/>
   </symbol>
   <symbol id="i-file" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
-    <path d="M3.6 1.8h5.6L13 5.5v8.7a.9.9 0 0 1-.9.9H3.6a.9.9 0 0 1-.9-.9V2.7a.9.9 0 0 1 .9-.9z"/>
-    <path d="M9.1 2v3.4h3.4"/>
+    <path d="M9.2 1.9H4.1a1 1 0 0 0-1 1v10.2a1 1 0 0 0 1 1h7.8a1 1 0 0 0 1-1V5.6z"/>
+    <path d="M9.2 1.9v2.7a1 1 0 0 0 1 1h2.7"/>
   </symbol>
   <!-- A .blend is a solid cube filling the whole box: the one file the user acts
        on differently, and the only icon that is not a page. -->
@@ -4142,7 +4152,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
        History clock's circle drawn the other way round and without its hands
        (the Creator's twenty-eighth notes, note 9). -->
   <symbol id="i-refresh" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.8"/><path d="M13.6 2.9v3h-3"/>
+    <path d="M13.1 9.8a5.4 5.4 0 1 1-1.3-5.6l1.8 1.7"/><path d="M13.6 2.6v3.3h-3.3"/>
   </symbol>
   <symbol id="i-download" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
     <path d="M8 2.4v8.1"/><path d="M4.8 7.3 8 10.5l3.2-3.2"/><path d="M2.6 10.6v2.1a.9.9 0 0 0 .9.9h9a.9.9 0 0 0 .9-.9v-2.1"/>
@@ -4152,13 +4162,13 @@ over its gap. Each line is marked third builder in the stylesheet. -->
     <path d="M1.9 12.4c0 .5.4.9.9.9h5.4"/><path d="M11.9 9.2v4.4"/><path d="M9.7 11.4h4.4"/>
   </symbol>
   <symbol id="i-rename" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2.4 11.1 10.6 2.9a1.4 1.4 0 0 1 2 2l-8.2 8.2-2.6.6z"/><path d="M9.2 4.3 11.7 6.8"/>
+    <path d="M2.5 13.5l.7-2.8 7.6-7.6a1.48 1.48 0 0 1 2.1 2.1l-7.6 7.6z"/><path d="M9.4 4.5l2.1 2.1"/>
   </symbol>
   <symbol id="i-cut" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="4" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><path d="M5.3 10.6 12.4 2.6"/><path d="M10.7 10.6 3.6 2.6"/>
   </symbol>
   <symbol id="i-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
-    <rect x="5.5" y="5.5" width="8.2" height="8.2" rx="1.1"/><path d="M10.5 2.3H3.4a1.1 1.1 0 0 0-1.1 1.1v7.1"/>
+    <rect x="5.6" y="5.6" width="8.1" height="8.1" rx="1.4"/><path d="M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9"/>
   </symbol>
   <symbol id="i-paste" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
     <path d="M5.6 3.1H4a1 1 0 0 0-1 1v8.8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.1a1 1 0 0 0-1-1h-1.6"/>
@@ -4183,16 +4193,16 @@ over its gap. Each line is marked third builder in the stylesheet. -->
     <path d="M2.4 4.2h11.2"/><path d="M2.4 8h11.2"/><path d="M2.4 11.8h7"/>
   </symbol>
   <symbol id="i-history" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8"/><path d="M2.4 2.9v3h3"/><path d="M8 5.3V8l2 1.4"/>
+    <path d="M2.9 9.8a5.4 5.4 0 1 0 1.3-5.6L2.4 5.9"/><path d="M2.4 2.6v3.3h3.3"/><path d="M8 5.2V8l2 1.2"/>
   </symbol>
   <symbol id="i-transfers" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4.6 12.6V3.9"/><path d="M2.2 6.3l2.4-2.4L7 6.3"/><path d="M11.4 3.4v8.7"/><path d="M13.8 9.7l-2.4 2.4L9 9.7"/>
   </symbol>
-  <!-- A wrench, not a gear and certainly not a circle with rays: at sixteen
-       pixels a gear's teeth close up into a disc, and a disc with rays is a sun.
-       The silhouette here is an open-jaw spanner, which stays a spanner small. -->
-  <symbol id="i-settings" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round">
-    <path d="M12.9 2.3a3.5 3.5 0 0 0-4.5 4.4L2.9 12.2a1.7 1.7 0 0 0 2.4 2.4l5.5-5.5a3.5 3.5 0 0 0 4.4-4.5l-2.2 2.2-1.9-.6-.6-1.9z"/>
+  <!-- Sliders, not a gear: at sixteen pixels a gear's teeth close up into a
+       disc. Until 2026-12-23 it was a wrench, which is the status mark for a
+       server being set up and stands in the same sidebar. -->
+  <symbol id="i-settings" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+    <path d="M2.4 5h5.2"/><path d="M11.6 5h2"/><path d="M2.4 11h2"/><path d="M8.4 11h5.2"/><circle cx="9.6" cy="5" r="1.9"/><circle cx="6.4" cy="11" r="1.9"/>
   </symbol>
   <!-- An image is a landscape frame, never a portrait page. -->
   <symbol id="i-image" viewBox="0 0 16 16">
@@ -4201,10 +4211,10 @@ over its gap. Each line is marked third builder in the stylesheet. -->
     <path d="M2.6 12.4l3.7-4.5 2.6 3.1 1.9-2 2.6 3.4z" fill="currentColor"/>
   </symbol>
   <symbol id="i-archive" viewBox="0 0 16 16">
-    <path d="M3.6 1.8h5.6L13 5.5v8.7a.9.9 0 0 1-.9.9H3.6a.9.9 0 0 1-.9-.9V2.7a.9.9 0 0 1 .9-.9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-    <path d="M9.1 2v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-    <rect x="5.9" y="7.6" width="2.6" height="4.6" rx=".5" fill="currentColor"/>
-    <path d="M5.9 2.2h1.3v1.3H5.9zM7.2 3.5h1.3v1.3H7.2zM5.9 4.8h1.3v1.3H5.9zM7.2 6.1h1.3v1.3H7.2z" fill="currentColor"/>
+    <path d="M9.2 1.9H4.1a1 1 0 0 0-1 1v10.2a1 1 0 0 0 1 1h7.8a1 1 0 0 0 1-1V5.6z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M9.2 1.9v2.7a1 1 0 0 0 1 1h2.7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <rect x="5.6" y="8.2" width="2.6" height="3.9" rx=".6" fill="currentColor"/>
+    <path d="M5.6 2.6h1.3v1.3H5.6zM6.9 3.9h1.3v1.3H6.9zM5.6 5.2h1.3v1.3H5.6zM6.9 6.5h1.3v1.3H6.9z" fill="currentColor"/>
   </symbol>
 </svg>
 
@@ -4351,7 +4361,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="sv-rename">Renaming one in place</option>
           <option value="sv-remove">Removing one with work on it</option>
           <option value="sv-rmnone">…with nothing known about its work</option>
-          <option value="sv-removeall">Deleting all servers</option>
+          <option value="sv-removeall">Removing all servers</option>
           <option value="sv-ident">Its identity changed</option>
           <option value="sv-keyed">Connected, and its key is gone</option>
           <option value="sv-both">Disconnected, and its key is gone too</option>
@@ -4405,6 +4415,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="h-stop">A job the user stopped</option>
           <option value="h-gave">A job that was given up</option>
           <option value="h-gone">Files on your computer, the folder gone</option>
+          <option value="h-cleared">A preview cleared after 30&#160;days</option>
           <option value="h-pv1">History&#8217;s preview: a frame with one View Layer</option>
           <option value="h-pv">…a frame with several, the list open</option>
           <option value="h-pvfew">…stepped back to a frame with fewer than the one before</option>
@@ -4481,6 +4492,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="set-bot-copyfail">Start: the bot name could not be copied</option>
           <option value="set-botcheck">…while Smoozy asks the bot</option>
           <option value="set-bot-ok">…and the bot answered</option>
+          <option value="set-bot-you">…and someone pressed Start</option>
           <option value="set-bot-start">…and Start was pressed</option>
         </optgroup>
         <optgroup label="On the phone">
@@ -4497,6 +4509,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="tg-check">Waiting on you</option>
           <option value="tg-checkcancel">&#8230;Cancel job asks in place</option>
           <option value="tg-checkstop">Stop while a first-frame check renders</option>
+          <option value="tg-asks">A job stopped as its render starts</option>
           <option value="tg-fail">A job that failed</option>
           <option value="tg-ask">Asking it something</option>
           <option value="tg-slash">Typing / lists the bot&#8217;s commands</option>
@@ -4615,6 +4628,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="dep-sending">…while the check&#8217;s files are uploading</option>
           <option value="ow-comp">A scene that pulls in another</option>
           <option value="ow-comp2">…with both scenes ticked</option>
+          <option value="ow-shared">A compositor shared with another scene</option>
           <option value="ow-vid">A job writing one video file</option>
           <option value="ow-vidfr">&#8230;a video and frames from a File Output node</option>
           <option value="ow-none">A job that will write nothing</option>
@@ -4655,7 +4669,7 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <option value="su-cpu">A GPU job that ran on the CPU</option>
           <option value="su-quiet">Jobs ran and none of them said</option>
           <option value="su-none">Nothing has rendered here yet</option>
-          <option value="su-no-blender">Set up, with no Blender found</option>
+          <option value="su-no-blender">Setup not finished, with no Blender found</option>
           <option value="su-nothing">A setup that had nothing to do</option>
           <option value="su-optixoff">A Blender the server&#8217;s driver is too old for</option>
           <option value="su-drvold">&#8230;on a server whose driver Smoozy can&#8217;t update</option>
@@ -4818,13 +4832,13 @@ over its gap. Each line is marked third builder in the stylesheet. -->
           <li data-ts="live"><b class="mono">textures/wood_oak.png</b> <span class="stm">uploading now &#8212; partial upload discarded</span></li>
           <li data-ts="live"><b class="mono">textures/bark_rough.png</b> <span class="stm">uploading now &#8212; partial upload discarded</span></li>
           <li data-ts="wait" hidden><b>31&#160;files already there</b> <span class="stm">kept</span></li>
-          <li data-ts="wait" hidden><b>57 will not be uploaded</b> <span class="stm">not started</span></li>
+          <li data-ts="wait" hidden><b>57&#160;files unfinished</b></li>
         </ul>
         <p class="msub" data-ts="wait" hidden>Nothing uploading now &#8212; nothing is&nbsp;discarded.</p>
         <div class="mrow">
           <span class="grow"></span>
           <button type="button" class="btn quiet" data-close="tstop">Keep uploading</button>
-          <button type="button" class="btn">Stop</button>
+          <button type="button" class="btn danger">Stop</button>
         </div>
       </div>
     </div>
@@ -5123,7 +5137,9 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
 
       <!-- A new version found, on every system. Nothing installs on its own,
            so the line asks nothing; Install now… opens the update box, which
-           says what installing does. Until 2026-11-09 Mac and Windows read
+           says what installing does. On Windows and Linux it reads "is
+           available.", since the download follows Install now (2026-12-22).
+           Until 2026-11-09 Mac and Windows read
            "Restarts to install.", Linux had its own line, and a held form
            waited while jobs ran (the twenty-eighth notes, note 4). -->
       <p class="msub" data-ab="new" hidden><b>Smoozy 2.5.0 is&nbsp;ready.</b></p>
@@ -5165,7 +5181,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
           Later (Sol's S3 in the four questions). ══ -->
   <div class="modal top about upd" id="updbox" hidden>
     <div class="mbox" data-offer>
-      <h3>Smoozy 2.5.0 is ready to&nbsp;install</h3>
+      <h3>Smoozy 2.5.0 is <span id="upd-has-it">ready to&nbsp;install</span></h3>
       <a class="ab-link upd-new" href="https://github.com/a-kislyakov/Smoozy/releases/tag/v2.5.0" target="_blank" rel="noopener noreferrer">What&#8217;s new</a>
       <p class="msub">Installing restarts&nbsp;Smoozy.<span data-ub="running" hidden> Jobs keep rendering on their servers. Uploads and downloads in progress&nbsp;stop. Auto-downloads resume on the next connection. Other transfers do&nbsp;not.</span><span data-ub="setup" hidden> Server setups in progress&nbsp;stop.</span></p>
       <p class="msub" data-ub="linux" hidden>Your system asks for your computer password to&nbsp;install.</p>
@@ -5198,7 +5214,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
   <div class="modal top about" id="quitbox" hidden>
     <div class="mbox">
       <h3>Quit&nbsp;Smoozy?</h3>
-      <p class="msub"><span>Uploads and downloads in progress&nbsp;stop.</span> <span>Server setups in progress&nbsp;stop.</span> <span>Jobs keep rendering on their&nbsp;servers.</span></p>
+      <p class="msub"><span>Uploads and downloads in progress&nbsp;stop.</span> <span>Only auto-downloads resume when you&nbsp;reconnect.</span> <span>Server setups in progress&nbsp;stop.</span> <span>Jobs keep rendering on their&nbsp;servers.</span></p>
       <div class="mact">
         <button type="button" class="btn quiet" data-close>Cancel</button>
         <button type="button" class="btn" data-close>Quit</button>
@@ -5396,7 +5412,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
       <span class="nic">S</span>
       <span class="ntx">
         <span class="ntt">Kitchen &#8212; clay interrupted</span>
-        <span class="ntb">after two interruptions, at frame 132 of 240 &#183; Old 4080</span>
+        <span class="ntb">at frame 132 of 240 &#183; Old 4080</span>
       </span>
     </div>
 
@@ -5476,10 +5492,10 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
                 for the act, so one thing has one name in both places. ══ -->
         <div class="tg-msg">
           <span class="tg-who" data-sq="&#x1F7E5;">RunPod 4090</span>
-          <div class="tg-job"><i>Kitchen &#8212; final</i> &#183; Interior</div>
+          <div class="tg-job"><i>Kitchen &#8212; final</i></div>
+          <!-- Until 2026-12-23 this named the View Layer and had a This frame line, with its samples; the server sends neither. VRAM and Free disk are the window's own names, from the same day (they read GPU memory and Disk free). -->
           <div class="tg-line"><span class="tg-k">Rendering</span><span>frame 148 of 240 &#183; <b>62%</b></span></div>
-          <div class="tg-line"><span class="tg-k">This frame</span><span>View Layer 2 of 2 &#183; 812 of 2048&#160;samples</span></div>
-          <div class="tg-line"><span class="tg-k">GPU memory</span><span>18.2 of 24&#160;GB &#183; Disk free: 61&#160;GB</span></div>
+          <div class="tg-line"><span class="tg-k">VRAM</span><span>18.2 of 24&#160;GB &#183; Free disk: 61&#160;GB</span></div>
           <div class="tg-line"><span class="tg-k">Uptime</span><span>4&#160;hours 12&#160;minutes</span></div>
           <!-- Send last frame sits beside Stop while the job renders and has a
                finished frame, and sends its newest (2026-10-31, the runner's
@@ -5489,13 +5505,13 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
             <button type="button" class="tg-b" data-go="tg-live">Send last frame</button>
             <button type="button" class="tg-b tgstop">Stop this job</button>
           </div>
-          <!-- The updated line is written by the machine, which receives no
-               user time zone — so it is a complete UTC date and 24-hour time
-               with seconds, UTC said visibly, and Smoozy does no cross-clock
-               age arithmetic. The stale line is the only evidence a dead
-               machine leaves, and a bare clock time cannot even say which
-               day it stopped. -->
-          <p class="tg-at">Updated 12 Aug 2026, 14:22:07 UTC</p>
+          <!-- An age the phone counts up by itself, as on the job's message
+               (Architecture Telegram C2a, 2026-11-13; drawn so 2026-12-23,
+               until then a UTC date and time). Smoozy works out no age, and
+               it goes on growing if the server stops, which is the only
+               evidence a dead machine leaves. An app that cannot count shows
+               the moment in UTC. -->
+          <p class="tg-at">Updated 4&#160;seconds ago</p>
         </div>
 
         <!-- The same message on a container, where the server's own uptime
@@ -5506,14 +5522,13 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
           <span class="tg-who" data-sq="&#x1F7E7;">Vast 5060</span>
           <div class="tg-job"><i>Product spins &#8212; Scene 02</i></div>
           <div class="tg-line"><span class="tg-k">Rendering</span><span>frame 31 of 120 &#183; <b>26%</b></span></div>
-          <div class="tg-line"><span class="tg-k">This frame</span><span>604 of 1024&#160;samples</span></div>
-          <div class="tg-line"><span class="tg-k">GPU memory</span><span>9.4 of 16&#160;GB &#183; Disk free: 212&#160;GB</span></div>
+          <div class="tg-line"><span class="tg-k">VRAM</span><span>9.4 of 16&#160;GB &#183; Free disk: 212&#160;GB</span></div>
           <div class="tg-line"><span class="tg-k">Uptime</span><span class="tg-gone">unavailable</span></div>
           <div class="tg-btns">
             <button type="button" class="tg-b" data-go="tg-live">Send last frame</button>
             <button type="button" class="tg-b tgstop">Stop this job</button>
           </div>
-          <p class="tg-at">Updated 12 Aug 2026, 14:22:05 UTC</p>
+          <p class="tg-at">Updated 9&#160;seconds ago</p>
         </div>
 
         <!-- 2026-11-09, the Creator's twenty-eighth notes, note 18: each job has
@@ -5590,8 +5605,8 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
           <span class="tg-who" data-sq="&#x1F7EA;">Overnight box</span>
           <div>Idle for 30&nbsp;minutes.</div>
           <!-- The same kept-current message as above, in its idle state, so
-               its moment takes the same complete UTC form. -->
-          <p class="tg-at">Updated 12 Aug 2026, 14:21:40 UTC</p>
+               its moment is the same age. -->
+          <p class="tg-at">Updated 12&#160;seconds ago</p>
         </div>
 
         <!-- ══ The tail changes with the state. Everything above it is the
@@ -5762,7 +5777,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
           <div class="tg-msg tg-warn">
             <span class="tg-who" data-sq="&#x1F7E5;">RunPod 4090</span>
             <div class="tg-job"><i>Kitchen &#8212; final</i></div>
-            <div><span class="fdot"></span>Failed at frame 148 of 240. Blender quit with an&nbsp;error.</div>
+            <div><span class="fdot"></span>Failed at frame 148 of 240. Blender exited with an&nbsp;error.</div>
             <div style="margin-top:4px">147&#160;frames on the&nbsp;server.</div>
             <div class="tg-btns">
               <button type="button" class="tg-b">Send Output log</button>
@@ -5772,7 +5787,7 @@ Fra:1 Mem:9.84G | Time:01:12.44 | Scene, Interior | Path Tracing Sample 96/2048<
             </div>
             <p class="tg-at">14:23:02</p>
           </div>
-          <p class="tg-said" style="margin:-4px 0 9px 2px">The other three endings, worded: <i>Errors log is empty</i> &#183; <i>Output log incomplete</i> &#183; <i>No output was&nbsp;recorded</i>. The button appears wherever there is text to send, in full or in part, and nowhere else. <b>Of these three it appears on the second only.</b> The first is said only where the Output log holds no words either, so no button comes with it; where Output has words, the message offers <i>Send Output log</i> and says nothing of&nbsp;Errors.</p>
+          <p class="tg-said" style="margin:-4px 0 9px 2px">The other three endings, worded: <i>Errors log is empty</i> &#183; <i>Output log incomplete</i> &#183; <i>Output log not&nbsp;recorded.</i>. The button appears wherever there is text to send, in full or in part, and nowhere else. <b>Of these three it appears on the second only.</b> The first is said only where the Output log holds no words either, so no button comes with it; where Output has words, the message offers <i>Send Output log</i> and says nothing of&nbsp;Errors.</p>
           <!-- Changed 2026-10-31 to follow Architecture Telegram E2 as narrowed
                the same day (the live Telegram pass, fault 7): "Of these three
                it appears on the first two" held while the Errors sentence
@@ -5818,6 +5833,25 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <p class="tg-said" style="margin:-4px 0 9px 2px">The log arrives folded to its first lines; its arrow opens it. <i>Copy last line</i> copies the log&#8217;s last line. The block is drawn shortened; it holds all 62&#160;lines. The other two cases, worded: <i>Output log, in full.</i> with no file &#183; <i>Output log, last 62&#160;lines. Full log over 50&nbsp;MB, too large to send. Open it in Smoozy on your&nbsp;computer.</i> with no&nbsp;file.</p>
         </div>
 
+        <!-- tg-asks: a job stopped at the start of its render, asking (2026-12-23;
+             Specs/Telegram, A machine waiting on the user; Architecture
+             Telegram A3). Its start is cut to one line and the question is a
+             new message, with a sound, which is the job's message from then
+             on. The words and the two answers are the app's (q-marks), and
+             neither press asks again. -->
+        <div data-t21="tg-asks" hidden>
+          <div class="tg-msg" data-nostop><span class="tg-who" data-sq="&#x1F7E5;">RunPod 4090</span> &#183; <i>Kitchen — final</i> &#183; Started.</div>
+          <div class="tg-msg" data-nostop>
+            <span class="tg-who" data-sq="&#x1F7E5;">RunPod 4090</span>
+            <div class="tg-job"><i>Kitchen — final</i></div>
+            <div>Needs your answer.</div>
+            <div>Two of this job&#8217;s outputs write to the same file. One will overwrite the&nbsp;other.</div>
+            <div class="tg-btns"><button type="button" class="tg-b tgstop">Stop this job</button><button type="button" class="tg-b">Continue anyway</button></div>
+            <p class="tg-at">14:22:32</p>
+          </div>
+          <p class="tg-said" style="margin:-4px 0 9px 2px">The other two reasons, worded: <i>This job writes no files. Rendering it costs server time and saves&nbsp;nothing.</i> &#183; <i>Part of this job&#8217;s output is written outside its folder. Those files are not&nbsp;downloaded.</i> After a press the message says <i>Answered &#8220;Continue&nbsp;anyway&#8221;.</i> and goes on as the job&#8217;s&nbsp;message.</p>
+        </div>
+
         <!-- tg-unsent: a message the server could not send. After three tries,
              each made while other messages from the same server did reach
              Telegram, the server sends this in its place and moves on, and
@@ -5833,6 +5867,27 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <p class="tg-at">02:14:09</p>
           </div>
           <p class="tg-said" style="margin:-4px 0 9px 2px">Sent in place of one the server tried three times to send while its other messages got through. The job&#8217;s entry in Smoozy still has its&nbsp;ending.</p>
+          <!-- Three more the bot sends of what was not done, drawn 2026-12-23:
+               commands that came too late (Architecture Telegram F3d), a
+               server the shared note had no room for (B14), and a server whose
+               record of events was cut before the bot read it. -->
+          <div class="tg-msg">
+            <span class="tg-who" data-sq="&#x1F7E7;">Vast 5060</span>
+            <div>Skipped commands older than one&nbsp;minute:</div>
+            <div>- /stop</div>
+            <div>Send them again if you still need&nbsp;them.</div>
+            <p class="tg-at">08:30:12</p>
+          </div>
+          <div class="tg-msg">
+            <span class="tg-who" data-sq="&#x1F7EA;">Overnight box</span>
+            <div>Not added: the pinned message is full. This server won&#8217;t answer /status until there is&nbsp;room.</div>
+            <p class="tg-at">08:30:40</p>
+          </div>
+          <div class="tg-msg">
+            <span class="tg-who" data-sq="&#x1F7E5;">RunPod 4090</span>
+            <div>Some messages about this server&#8217;s jobs were not&nbsp;sent.</div>
+            <p class="tg-at">08:31:05</p>
+          </div>
         </div>
 
         <!-- The two things the user asks for rather than taps. Neither needs
@@ -5902,7 +5957,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 Pause queue from the phone (Specs/Telegram, Pause and resume a
                 server's queue; Architecture Telegram R13b). Two servers can
                 take it, so it asks Which server?, one button each; with one it
-                acts at once. It reads no reply, as /status does. The answer
+                acts at once. Sent as a reply to a message from a server,
+                it acts on that server without asking (2026-11-30). The answer
                 opens with the server, as every message does. ══ -->
         <div data-tgd="tg-pause" hidden>
           <div class="tg-msg me">/pause</div>
@@ -5932,9 +5988,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <span class="tg-pic"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-label="Rendered frame with transparency"><rect width="320" height="180" fill="url(#chk)"/><ellipse cx="160" cy="157" rx="42" ry="6" fill="#000000" opacity=".22"/><rect x="138" y="58" width="44" height="98" rx="10" fill="#3e6b8a"/><rect x="150" y="38" width="20" height="24" rx="4" fill="#355d78"/><rect x="148" y="27" width="24" height="13" rx="3" fill="#c9a24a"/><rect x="143" y="84" width="34" height="36" rx="3" fill="#e8e2d4"/><rect x="146" y="64" width="6" height="84" rx="3" fill="#ffffff" opacity=".18"/></svg></span>
             <span class="tg-who" data-sq="&#x1F7E7;">Vast 5060</span>
             <div class="tg-job"><i>Product spins &#8212; Scene 02</i> &#183; Frame 30 &#183; Not colour-accurate</div>
-            <div class="tg-btns">
-              <button type="button" class="tg-b tgstop">Stop this job</button>
-            </div>
+            <!-- No Stop under a sent picture since 2026-11-09 (Architecture Telegram C1b); taken off here 2026-12-23. -->
             <p class="tg-at">14:22:31</p>
           </div>
         </div>
@@ -6249,7 +6303,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <span class="rqm mono">31 / 88</span>
             </div>
             <div class="bar"><i style="width:35%"></i></div>
-            <p class="rqs amber2 rqretry"><span><b>Reconnecting…</b> retrying in 12s.</span><button type="button" class="lnk">Show in Finder</button></p>
+            <p class="rqs amber2 rqretry"><span><b>Reconnecting…</b> retrying in 12s.</span></p>
             <p class="rqs"><span class="badge sm b3"></span>To Hetzner box &#183; 0.8 of 2.3&#160;GB</p>
             <!-- The file in flight keeps its bar where it stood, but the bar
                  is not what says this is a pause — the words are: a transfer
@@ -6380,7 +6434,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 <span class="rqtag dn"><i class="dir">&#8595;</i>Download</span>
                 <span class="rqn">Hallway — final · 240&#160;files</span>
                 <span class="rqs"><span class="badge sm b1"></span>From RunPod 4090 &#183; into <span class="mono">~/Renders/hallway</span> &#183; 04:19</span>
-                <button type="button" class="mini">Files on your computer</button>
+                <button type="button" class="mini">Show in Finder</button>
                 <span class="rqm mono e-ok">done</span>
               </div>
             </div>
@@ -6392,9 +6446,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="req transfer-upload done" data-server="Hetzner box" data-badge="b3">
               <div class="rqh">
                 <span class="rqtag up"><i class="dir">&#8593;</i>Upload</span>
-                <span class="rqn"><span class="mono">hallway_0001.png</span> and 41&#160;more into <span class="mono">hallway/</span></span>
+                <span class="rqn"><span class="mono">hallway_0001.png</span> and 41&#160;more into <span class="mono">hallway/</span> &#8212; did not finish</span>
                 <span class="rqs"><span class="badge sm b3"></span>To Hetzner box &#183; 15:02</span>
-                <span class="rqm mono e-fail">did not finish &#8212; 41 of 42</span>
+                <span class="rqm mono e-fail">41 / 42</span>
               </div>
             </div>
           </details>
@@ -6694,6 +6748,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  while Smoozy is waiting there is no Done to press. Cancel
                  stays in both — a user must always be able to leave. -->
             <p class="msub" data-bo="wait"><span class="ckdot"></span>Waiting for you to press&nbsp;Start.</p>
+            <!-- Creator, 2026-12-23: whoever presses Start first is not taken
+                 for the user. Smoozy names them and asks; No keeps waiting. -->
+            <div class="botyou" data-bo="you" hidden><p class="msub" role="status"><b>@alex_k</b> pressed Start. Is this&nbsp;you?</p><span class="cbtns"><button type="button" class="mini" data-go="set-bot-start">Yes</button><button type="button" class="mini" data-go="set-bot-ok">No</button></span></div>
             <p class="msub" data-bo="done" hidden><b>The bot replied.</b> Telegram is set&nbsp;up. Connected to <span>@alex_k</span>.</p>
             <div class="mact">
               <button type="button" class="btn quiet" data-close>Cancel</button>
@@ -7042,7 +7099,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 </div>
                 <div class="statusline" data-ff="sim" hidden>
                   <span class="sdot busy"></span>
-                  <span class="stx"><b>Rendering</b> — started 2&#160;minutes ago</span>
+                  <span class="stx"><b>Rendering</b> &#183; 2m</span>
                 </div>
                 <div class="grp" data-ff="sim" hidden>
                   <div class="prog"><div class="pline">
@@ -7052,7 +7109,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 </div>
                 <div class="statusline" data-ff="run">
                   <span class="sdot busy"></span>
-                  <span class="stx" data-running-again><b>Rendering</b> — started 2&#160;hours 41&#160;minutes ago</span>
+                  <span class="stx" data-running-again><b>Rendering</b> &#183; 2h&#160;41m</span>
                 </div>
                 <!-- The first-frame check's pair. Same slot as the held job's
                      Stop / Continue anyway, different words, because the two
@@ -7068,11 +7125,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 </div>
                 <div class="statusline" data-ff="wait" hidden>
                   <span class="sdot" style="background:var(--idle)"></span>
-                  <span class="stx"><b>Waiting</b> — submitted 12&#160;minutes ago</span>
+                  <span class="stx"><b>Waiting</b></span>
                 </div>
                 <div class="statusline" data-ff="drv" hidden>
                   <span class="sdot"></span>
-                  <span class="stx"><b>Waiting for driver update</b> — submitted 12&#160;minutes ago</span>
+                  <span class="stx"><b>Waiting for driver update</b></span>
                 </div>
                 <!-- A job held for the driver update: the held job's box, with
                      nothing to answer, so no buttons — only what it waits for
@@ -7120,6 +7177,15 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <span class="note">Nothing has rendered yet.</span>
                   </div>
                 </div>
+                <!-- The third thing that holds a job at its start, drawn 2026-12-23; the app and the spec had it. -->
+                <div class="jwheld" data-qv="marks" hidden>
+                  <p><b>Part of this job’s output is written outside its folder.</b> Those files are not&nbsp;downloaded.</p>
+                  <div class="row">
+                    <button type="button" class="btn quiet">Stop this job</button>
+                    <button type="button" class="mini">Continue anyway</button>
+                    <span class="note">Nothing has rendered yet.</span>
+                  </div>
+                </div>
 
                 <div class="grp" data-ff="run" data-again-figures>
                   <div class="prog">
@@ -7128,15 +7194,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                          the frame number sits still. The label is what stops that
                          reading as a glitch: it names the frame and the layer. Where
                          Blender does not give the View Layer's name — every version after
-                         4.5 — it says which of how many instead. -->
-                    <!-- 2026-10-16, owed piece 9 of Build step 10c: this read
-                         "View Layer 2 of 2", while the file this job renders
-                         lists five View Layers from frame 120 on (the preview's
-                         own list below), so at frame 148 the count is five. -->
+                         4.5, this job's among them — it names the frame alone (Architecture
+                         Queue & History B3a; until 2026-12-23 it read View Layer 2 of 5). -->
                     <div class="pline">
                       <span class="pl">Rendering now</span>
-                      <span class="pv mono">Frame 148/240</span>
-                      <span class="pn">View Layer 2 of 5</span>
+                      <span class="pv mono">Frame 148</span>
                       <!-- The sample figure is qualified because on a tiled frame it
                            is the tile's and not the frame's: the number restarts
                            inside each tile, so unqualified it is false at every tile
@@ -7186,7 +7248,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                          going down at 61 and the render starting again, and that is
                          the entry a user comes back to weeks later wondering why a
                          render took two days. -->
-                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 61. The server went down at 09:14 and started the job again at 09:31.</span></p>
+                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 61.</span></p>
                     <!-- The sixth. Its wording changes once the read fills the scene
                          in, and the mark stays — otherwise a history entry cannot
                          answer whether the user chose that scene or Blender did. -->
@@ -7281,7 +7343,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <div class="fact"><dt>Frames</dt><dd class="mono uu" data-e18off="q-typed">1&#8211;240, step 1 <span class="was" data-ff="run held">file: 1&#8211;120, step 1</span></dd><dd class="mono uu" data-e18="q-typed" hidden>1-60,121-300 <span class="was">file: 1&#8211;120, step 1</span></dd></div>
                     <div class="fact"><dt>Resolution</dt><dd class="mono ff" data-ff="run held drv">100% <span class="res">3840 &#215; 2160</span></dd><dd class="mono" data-ff="wait" hidden><span class="dashv">&#8212;</span> <span class="res">size not known</span></dd></div>
                     <div class="fact"><dt>Samples</dt><dd class="mono uu">512 <span class="was" data-ff="run held">file: 2048</span></dd></div>
-                    <div class="fact"><dt>Engine</dt><dd class="ff" data-ff="run held drv">Cycles on the GPU</dd><dd data-ff="wait" hidden><span class="dashv">&#8212;</span></dd></div>
+                    <div class="fact"><dt>Engine</dt><dd class="ff" data-ff="run held drv">Cycles</dd><dd data-ff="wait" hidden><span class="dashv">&#8212;</span></dd></div>
+                    <div class="fact"><dt>Renders on</dt><dd class="ff" data-ff="run held drv">GPU</dd><dd data-ff="wait" hidden><span class="dashv">&#8212;</span></dd></div>
                     <div class="fact" data-ff="run held drv"><dt>Camera</dt><dd class="ff">Camera_Main</dd></div>
                     <!-- The real folder name: the job identity plus a bounded
                          rendering of the label. It was drawn as "kitchen-final/",
@@ -7432,8 +7495,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <span class="adlt">Download frames as they render</span>
                   </div>
                   <button type="button" class="narrowb" data-go="fmt-q">EXR and PNG<span class="chev">&#9662;</span></button>
-                  <p class="bar-note" data-ff="run">288 of 600 downloaded</p>
-                  <p class="bar-note" data-ff="held" hidden>3 of 720 downloaded</p>
+                  <p class="bar-note" data-ff="run">288 of 600 files downloaded</p>
+                  <p class="bar-note" data-ff="held" hidden>3 of 720 files downloaded</p>
                 </div>
                 <!-- What the job reports to Telegram, changed while it is in Queue:
                      the Render Settings foot's own control, under Downloading,
@@ -7466,7 +7529,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="catchmodal">Keep the notice</button>
-              <button type="button" class="btn" data-close="qdropped">Dismiss</button>
+              <button type="button" class="btn danger" data-close="qdropped">Dismiss</button>
             </div>
           </div>
         </div>
@@ -7815,15 +7878,15 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   <span class="sdot" style="background:var(--bad)" data-hv="fail disk"></span>
                   <span class="sdot" style="background:var(--ink3)" data-hv="unk" hidden></span>
                   <span class="sdot" style="background:var(--bad)" data-hv="nofr" hidden></span>
-                  <span class="stx" data-hv="fail disk"><b>Failed</b> at frame 61, after 2&#160;hours 32&#160;minutes</span>
+                  <span class="stx" data-hv="fail disk"><b>Failed</b> at frame 60 after 2h&#160;32m</span>
                   <span class="stx" data-hv="unk" hidden><b class="unkw">Ending unknown</b> — submitted 4 Aug 21:40</span>
-                  <span class="stx" data-hv="nofr" hidden><b>Failed</b> at frame 1, after 4&#160;minutes</span>
+                  <span class="stx" data-hv="nofr" hidden><b>Failed</b> after 4m</span>
                   <span class="sdot" style="background:var(--ok)" data-hv="ok" hidden></span>
                   <span class="sdot" style="background:var(--idle)" data-hv="stop" hidden></span>
                   <span class="sdot" style="background:var(--busy-fill)" data-hv="gave" hidden></span>
-                  <span class="stx" data-hv="ok" hidden><b>Finished</b> — 240&#160;frames in 5&#160;hours 8&#160;minutes</span>
-                  <span class="stx" data-hv="stop" hidden><b>Stopped</b> at frame 89, after 47&#160;minutes</span>
-                  <span class="stx" data-hv="gave" hidden><b>Interrupted</b> at frame 133, after 1&#160;hour 12&#160;minutes</span>
+                  <span class="stx" data-hv="ok" hidden><b>Finished</b> — 5h&#160;08m</span>
+                  <span class="stx" data-hv="stop" hidden><b>Stopped</b> at frame 88 after 47m</span>
+                  <span class="stx" data-hv="gave" hidden><b>Interrupted</b> at frame 132 after 1h&#160;12m</span>
                 </div>
 
                 <!-- No frame figure, so nothing to start from: the second control
@@ -8083,7 +8146,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <p class="mk1"><i></i><span><b>Dependencies were not checked</b> before submission.</span></p>
                     <p class="mk1"><i></i><span><b>Simplify was on.</b> The frames will not match the file as it was saved.</span></p>
                     <p class="mk1"><i></i><span><b>Resumes Kitchen &#8212; final v2</b>, which ended at frame 30. <a href="#" data-go="h">That job</a></span></p>
-                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 45. The server went down at 00:52 and started the job again at 01:09.</span></p>
+                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 45.</span></p>
                     <p class="mk1"><i></i><span><b>Submitted with no scene named.</b> Blender rendered <b>Interior</b>, the file&#8217;s active scene.</span></p>
                     <!-- The seventh (the Creator's ruling of 2026-10-11): a job held
                          for the driver update and let go after the update missed
@@ -8096,14 +8159,14 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 <div class="grp" data-hv="ok" hidden>
                   <h3>About this job</h3>
                   <div class="mks">
-                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 61. The server went down at 01:07 and started the job again at 01:24.</span></p>
+                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 61.</span></p>
                   </div>
                 </div>
 
                 <div class="grp" data-hv="gave" hidden>
                   <h3>About this job</h3>
                   <div class="mks">
-                    <p class="mk1"><i></i><span><b>Interrupted twice</b> &#8212; re-run from frame 44, then from frame 106.</span></p>
+                    <p class="mk1"><i></i><span><b>Interrupted and retried</b> from frame 44.</span></p>
                   </div>
                 </div>
 
@@ -8114,7 +8177,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                     <div class="fact"><dt>Frames</dt><dd class="mono ff" data-e18off="h-typed">1&#8211;240, step 1</dd><dd class="mono uu" data-e18="h-typed" hidden>1-60,121-300 <span class="was">file: 1&#8211;240, step 1</span></dd></div>
                     <div class="fact"><dt>Resolution</dt><dd class="mono ff">100% <span class="res">3840 &#215; 2160</span></dd></div>
                     <div class="fact"><dt>Samples</dt><dd class="mono uu">4096 <span class="was">file: 512</span></dd></div>
-                    <div class="fact"><dt>Engine</dt><dd class="ff">Cycles on the GPU</dd></div>
+                    <div class="fact"><dt>Engine</dt><dd class="ff">Cycles</dd></div>
+                    <div class="fact"><dt>Renders on</dt><dd class="ff">GPU</dd></div>
                     <!-- This is the entry a user comes back to weeks later, when
                          the machine is gone and the folder name is the only way
                          to match what the entry says against what is on their
@@ -8142,6 +8206,13 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                 <div class="grp" data-hv="nofr" hidden>
                   <h3>Frame preview</h3>
                   <p class="silent">No frames finished.</p>
+                </div>
+
+                <!-- A preview cleared by age says so where the picture was (2026-12-23;
+                     Specs/Queue & History, A job's frame preview). -->
+                <div class="grp" data-t21="h-cleared" hidden>
+                  <h3>Frame preview</h3>
+                  <p class="silent">Preview cleared after 30&#160;days.</p>
                 </div>
 
                 <div class="grp" data-hv="fail disk ok stop gave">
@@ -8600,7 +8671,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <button type="button" class="more svmore" aria-label="More">&#8943;</button>
             </span>
             <span class="svunder">
-              <span class="svextra"><span class="svkeynote">Out of date. Not updated: could not read its job&#160;list.</span></span>
+              <span class="svextra"><span class="svkeynote">Smoozy on this server is out of date. Not updated: could not check for running&#160;jobs.</span></span>
             </span>
           </div>
 
@@ -8694,15 +8765,16 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <!-- A key WITH a passphrase and no public key file beside it, drawn
                2026-10-16 (owed piece 9 of Build step 10c) from the words the
                app already shows (Desktop app and delivery, src/surface/keys.rs).
-               Nothing on this computer gives its fingerprint or its name without
-               the passphrase, so the row shows its path alone. It is unusable,
+               Nothing on this computer gives its fingerprint without the
+               passphrase, so the row shows its name and its path. It is unusable,
                dimmed like any unusable key, with the same two ways out; the
                sentence does not call the key broken, because it is not. No copy
                control: there is no public half to copy. -->
           <div class="ky-row ky-gone" data-ky="nopub" hidden>
             <span class="ky-main">
+              <span class="ky-name">coreweave_ed25519</span>
               <span class="ky-where"><button type="button" class="lnkb mono ky-path" title="Show in folder">/Volumes/Work/keys/coreweave_ed25519</button></span>
-              <span class="ky-why"><span class="fdot"></span>This key has a passphrase. Its public key file (.pub) is missing. Can&#8217;t be checked without one.</span>
+              <span class="ky-why"><span class="fdot"></span>This key has a passphrase. Its public key file (.pub) is missing. Put its .pub file in the same folder to check&nbsp;it.</span>
               <span class="ky-ways">
                 <button type="button" class="mini">Locate…</button>
                 <button type="button" class="mini">Choose a replacement…</button>
@@ -8826,7 +8898,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           <div class="mbox">
             <h3>Details</h3>
             <div class="ky-details" id="mock-key-details"></div>
-            <div class="mact"><button type="button" class="btn" data-close="keydetails">Done</button></div>
+            <div class="mact"><button type="button" class="btn" data-close="keydetails">Close</button></div>
           </div>
         </div>
 
@@ -8835,9 +8907,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <h3>New key</h3>
             <div class="ky-form" data-ky="form">
               <label class="ky-fl" for="kname">Name</label>
-              <span class="ky-fi"><span class="ky-fk" id="kname">Studio MacBook Pro</span>
-                <span class="ky-nt">Use your provider&#8217;s&nbsp;name.</span>
-              </span>
+              <span class="ky-fi"><span class="ky-fk" id="kname">Your provider&#8217;s name</span></span>
 
               <label class="ky-fl" for="kpass">Passphrase</label>
               <span class="ky-fi"><span class="ky-fk" id="kpass">optional</span></span>
@@ -9041,7 +9111,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <p class="msub">Open connections will stay open.</p>
             <div class="mact">
               <button type="button" class="btn quiet" data-close="keyrm">Cancel</button>
-              <button type="button" class="btn" data-close="keyrm">Remove from Smoozy</button>
+              <button type="button" class="btn danger" data-close="keyrm">Remove</button>
             </div>
           </div>
         </div>
@@ -9237,7 +9307,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="svsc">Retry</button>
-              <button type="button" class="btn">Remove anyway</button>
+              <button type="button" class="btn danger">Remove anyway</button>
             </div>
           </div>
         </div>
@@ -9303,18 +9373,18 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
           </div>
         </div>
 
-        <!-- Delete all servers: Remove's box for every server. The warning
+        <!-- Remove all servers: Remove's box for every server. The warning
              shows only where some server's own box would warn; each server is
              then removed as Leave it running removes it. -->
         <div class="modal over-window" id="svremoveall" hidden>
           <div class="mbox">
-            <h3>Delete all servers?</h3>
+            <h3>Remove all servers?</h3>
             <p class="msub">Removes every server from Smoozy. Nothing on the servers changes.</p>
             <p class="mwarn hard"><b>Jobs were last seen on <span class="mono">2</span>&#160;servers. They keep running there.</b></p>
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="svremoveall">Cancel</button>
-              <button type="button" class="btn danger" data-close="svremoveall">Delete all servers</button>
+              <button type="button" class="btn danger" data-close="svremoveall">Remove all servers</button>
             </div>
           </div>
         </div>
@@ -9467,7 +9537,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
               <div class="ctx">
                 <button type="button" class="hd">Connect all servers</button>
                 <hr>
-                <button type="button" class="dg" data-go="sv-removeall">Delete all servers</button>
+                <button type="button" class="dg" data-go="sv-removeall">Remove all servers</button>
               </div>
             </div>
 
@@ -9493,8 +9563,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <button type="button" class="lnkb" data-key-picker="new" data-ky-picked="some">New key…</button>
           </div>
           <div class="ky-list picking">
-            <div class="ky-row ky-line" data-ky-picked="some"><span class="ky-namecell"><svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM8 8h7M12.5 8v2.5M14.5 8v1.5"/></svg><span class="ky-name">RunPod</span></span><span class="ky-count">2&#160;servers</span><span class="ky-fpcell"><span class="ky-fp mono">qYt4x1Lp</span></span><span class="ky-addcell"><button type="button" class="mini choose ky-tile-add" data-key-picker="use">Use</button></span></div>
-            <div class="ky-row ky-line" data-ky-picked="some"><span class="ky-namecell"><svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM8 8h7M12.5 8v2.5M14.5 8v1.5"/></svg><span class="ky-name">Studio MacBook Pro</span></span><span class="ky-count none">Not used yet</span><span class="ky-fpcell"><span class="ky-fp mono">8vBn2QwE</span></span><span class="ky-addcell"><button type="button" class="mini choose ky-tile-add" data-key-picker="use">Use</button></span></div>
+            <div class="ky-row ky-line" data-ky-picked="some"><span class="ky-namecell"><svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M7.8 8h6.6v2.6M11.4 8v2"/></svg><span class="ky-name">RunPod</span></span><span class="ky-count">2&#160;servers</span><span class="ky-fpcell"><span class="ky-fp mono">qYt4x1Lp</span></span><span class="ky-addcell"><button type="button" class="mini choose ky-tile-add" data-key-picker="use">Use</button></span></div>
+            <div class="ky-row ky-line" data-ky-picked="some"><span class="ky-namecell"><svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M7.8 8h6.6v2.6M11.4 8v2"/></svg><span class="ky-name">Studio MacBook Pro</span></span><span class="ky-count none">Not used yet</span><span class="ky-fpcell"><span class="ky-fp mono">8vBn2QwE</span></span><span class="ky-addcell"><button type="button" class="mini choose ky-tile-add" data-key-picker="use">Use</button></span></div>
             <div class="ky-none ky-pickempty" data-ky-picked="none" hidden><p>No SSH keys yet</p><div class="ky-pickacts"><button type="button" class="btn quiet" data-key-picker="new">New key…</button><button type="button" class="btn quiet">Add existing key…</button></div></div>
           </div>
           <div class="ky-pickfoot"><span class="grow"></span><button type="button" class="btn quiet" data-key-picker="cancel">Cancel</button></div>
@@ -9544,8 +9614,8 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                    2026-10-26. The steps claim only what ran. -->
               <div class="sucard" id="sunoblender" hidden>
                 <div class="sustat">
-                  <span class="sdot" style="background:var(--ok)"></span>
-                  <span class="stx"><b>Set up</b></span>
+                  <span class="sdot" style="background:var(--busy-fill)"></span>
+                  <span class="stx"><b>Setup not finished</b></span>
                   <span class="grow"></span>
                   <span class="sunote">set up 6 Aug at 14:02</span>
                 </div>
@@ -9553,8 +9623,9 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   <li>Check what is installed <span class="stm stm-ok">done</span></li>
                   <li>Run the final check <span class="stm stm-ok">done</span></li>
                 </ul>
+                <p class="sunote amber">No Blender installed.</p>
                 <div class="suout"><button type="button" class="mini" data-go="su-outlog">Server output</button></div>
-                <div class="stgrow"><button type="button" class="mini" data-go="su-run">Set up again</button></div>
+                <div class="stgrow"><button type="button" class="btn" data-go="su-add">Install Blender…</button></div>
               </div>
 
               <div class="sucard" id="suok">
@@ -9916,7 +9987,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   <li>Restart the server</li>
                   <li>Check the driver works</li>
                 </ol>
-                <p class="sunote">Other installs on this server wait until this one finishes. Cancel setup keeps what is installed.</p>
+                <p class="sunote">Other setup operations on this server wait until this one finishes. Cancel setup keeps what is installed.</p>
                 <div class="stgrow"><button type="button" class="btn quiet">Cancel setup</button></div>
               </div>
 
@@ -10031,6 +10102,30 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                        completely silent"; Server Setup Y7b). The step's note
                        stays the desktop's own figure. -->
                   <div class="log"><span class="qlines mono"><span><bdi dir="ltr">blender-5.2.2-linux-x64.tar.xz: 177 of 352 MB, 18.3 MB/s</bdi></span><span><bdi dir="ltr">blender-5.2.2-linux-x64.tar.xz: 196 of 352 MB, 18.5 MB/s</bdi></span><span><bdi dir="ltr">blender-5.2.2-linux-x64.tar.xz: 214 of 352 MB, 18.4 MB/s</bdi></span></span><button type="button" data-go="su-fetchlog">Server output</button></div>
+                </div>
+                <p class="sunote">Cancel setup keeps what is installed.</p>
+                <div class="stgrow"><button type="button" class="btn quiet">Cancel setup</button></div>
+              </div>
+
+              <!-- Pointing at a build on your own computer. The pick is the system's
+                   own file chooser and Smoozy draws none of it. The upload is an
+                   ordinary one, in Transfers under the Upload tag, and the card
+                   carries it as a step with how far it has got. It was a box
+                   until 2026-12-23. -->
+              <div class="sucard" id="bupoint" hidden>
+                <div class="sustat">
+                  <span class="sdot" style="background:var(--busy-fill)"></span>
+                  <span class="stx"><b>Installing Blender</b></span>
+                </div>
+                <div class="suwork">
+                  <ol class="steps">
+                    <li class="done">Check what is installed <span class="stm stm-ok">done</span></li>
+                    <li class="now">Upload your build <span class="stm">118 of 312&#160;MB</span></li>
+                    <li>Install the unpack tool</li>
+                    <li>Install system libraries</li>
+                    <li>Install Blender</li>
+                    <li>Run the final check</li>
+                  </ol>
                 </div>
                 <p class="sunote">Cancel setup keeps what is installed.</p>
                 <div class="stgrow"><button type="button" class="btn quiet">Cancel setup</button></div>
@@ -10235,7 +10330,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                   <span class="stx"><b>Not set up</b></span>
                 </div>
                 <div class="qfail">
-                  <p><span class="fdot"></span><b>Setup stopped. Could not download Smoozy&#8217;s server software: no response. Try again in a few minutes. Nothing was installed.</b></p>
+                  <p><span class="fdot"></span><b>Setup stopped. Could not download Smoozy for this server: no response. Try again in a few minutes. Nothing was installed.</b></p>
                 </div>
                 <div class="suout alone"><button type="button" class="mini" data-go="su-dllog">Server output</button></div>
                 <p class="sunote">NVIDIA driver <b>595.91.07</b> &#183; CUDA <b>13.2</b></p>
@@ -10388,7 +10483,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="bubusy">Not now</button>
-              <button type="button" class="btn">Set up anyway</button>
+              <button type="button" class="btn danger">Set up anyway</button>
             </div>
           </div>
         </div>
@@ -10403,7 +10498,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="buother">Not now</button>
-              <button type="button" class="btn">Replace</button>
+              <button type="button" class="btn danger">Replace</button>
             </div>
           </div>
         </div>
@@ -10418,25 +10513,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <div class="mrow">
               <span class="grow"></span>
               <button type="button" class="btn quiet" data-close="budiscard">Not now</button>
-              <button type="button" class="btn">Discard that job and set up</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pointing at a build on your own computer. The pick is the system's
-             own file chooser and Smoozy draws none of it; what Smoozy draws is
-             the send, which is an ordinary upload and shows in Transfers under
-             the Upload tag like anything else going up. -->
-        <div class="modal top" id="bupoint" hidden>
-          <div class="mbox">
-            <h3>Installing your build</h3>
-            <p class="msub mono">blender-5.3.0-alpha-linux-x64.tar.xz &#183; 312&nbsp;MB</p>
-            <div class="bar transfer-upload" style="margin:2px 0 6px"><i style="width:38%"></i></div>
-            <p class="msub">Uploading &#8212; 118 of 312&nbsp;MB</p>
-            <p class="msub">It shows in <a href="#" style="color:var(--accent);font-weight:550">Transfers</a> with your other&nbsp;uploads.</p>
-            <div class="mrow">
-              <span class="grow"></span>
-              <button type="button" class="btn quiet" data-close="bupoint">Stop</button>
+              <button type="button" class="btn danger">Discard that job and set up</button>
             </div>
           </div>
         </div>
@@ -10676,7 +10753,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
         </div>
         <!-- fb-uploading: the upload and download bars, drawn together, over the
              toolbar's bottom padding — uploads into this folder blue, downloads
-             from this server blue, each in its own place, filled by bytes; nothing
+             from this server green, each in its own place, filled by bytes; nothing
              in Files moves when they come and go (Design/File Browser, Upload and
              download bars; the Creator's note 11 on the 0.4.0 test copy). -->
         <div class="fbars" data-t28="fb-uploading" hidden><div class="bar fup" aria-label="Uploading 12 of 40 files to kitchen/"><i style="width:38%"></i></div><div class="bar fdown" aria-label="Downloading 2 of 5 files"><i style="width:62%"></i></div></div>
@@ -11069,6 +11146,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  file is for rather than what the record is, and never claims the
                  file is in use — nothing here reads the machine. -->
             <p class="mwarn" data-fb="dep" hidden><b>3 other files on this server depend on this file.</b> Deleting it breaks them until you check their dependencies again.</p>
+            <p class="mwarn" data-fb="dep" hidden><b>3 partial transfers are stored here. Deleting restarts them from the beginning.</b></p>
 
             <p class="msub">This can't be undone.</p>
 
@@ -11260,7 +11338,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
             <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Could not reach the server.</b> Read the file again.</p>
           </div>
           <div class="noread rdfail" data-rf="ver" hidden>
-            <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Blender 5.1.0 could not open this file.</b> Pick another Blender and read again.</p>
+            <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Blender 5.1.0 could not open this file.</b> Pick another Blender or upload the file’s whole folder, then read again.</p>
           </div>
           <div class="noread rdfail" data-rf="part" hidden>
             <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Reading the file did not finish.</b></p>
@@ -11786,6 +11864,10 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                      second run, the already-there machinery being switched off
                      for a video-shaped job. -->
                 <p class="hint flat" data-ow="comp" hidden><b>Interior uses Exterior&#8217;s render</b>, so it renders too, at its own settings.</p>
+                <!-- A shared compositor is a different fact: nothing else renders,
+                     and the images may be the other scene's. The queue entry's own
+                     words (Design/Render Settings, What it will write). -->
+                <p class="hint flat" data-ow="shared" hidden><b>This scene shares its compositor with Exterior.</b> The images may come from that scene, not this&nbsp;one.</p>
                 <p class="hint flat" data-ow="comp2" hidden>Exterior is also ticked, so it renders twice: alone and inside this job.</p>
                 <p class="hint flat" data-ow="vid" hidden><b>This job writes one video file, not one file per frame.</b> Blender may split a long render into several files. If stopped, the whole range renders again.</p>
                 </div>
@@ -12040,7 +12122,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
       <div class="modal top" id="fmtone" hidden>
         <div class="mbox">
           <h3>Download frames as they render</h3>
-          <p class="msub">This job writes one format. All <b>240&#160;EXR files</b> are downloaded.</p>
+          <p class="msub">This job writes one format. <b>240&#160;EXR files</b> selected.</p>
 
           <div class="frm transfers-destination" style="margin-top:2px">
             <label>To</label>
@@ -12060,11 +12142,11 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
       <div class="modal top" id="fmtnone" hidden>
         <div class="mbox">
           <h3>Download frames as they render</h3>
-          <p class="mwarn"><b>File not checked yet. Formats unknown.</b> Everything downloads. <a href="#">Read it now</a> to choose formats, or change them later from the queue.</p>
+          <p class="mwarn"><b>File not checked yet. Formats unknown.</b> All formats selected. <a href="#">Read it now</a> to choose formats, or change them later from the queue.</p>
           <!-- The file was read, but not for the scene ticked (another scene, or a read that
                could not name its scene). No Read it now: a read would cover the same
                scene again. Several ticked: "what the ticked scenes write". Sixth notes, note 2. -->
-          <p class="mwarn" data-fmt="otherscene" hidden><b>Only the active scene was checked. The selected scene&#8217;s formats are unknown.</b> Everything&nbsp;downloads.</p>
+          <p class="mwarn" data-fmt="otherscene" hidden><b>Only the active scene was checked. The selected scene&#8217;s formats are unknown.</b> All formats&nbsp;selected.</p>
 
           <div class="frm transfers-destination">
             <label>To</label>
@@ -12225,7 +12307,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                    "nothing is missing" for the seconds every check takes
                    (Design/Dependency Upload & Remap; the Creator's note 8 on
                    the test copy, 2026-10-03). -->
-              <p class="sub ckline"><span data-ck="readwith">Checked with Blender 5.1.0<span data-ck="read"> · 12 linked files · <i class="spin"></i>Reading files linked from <span class="mono">props.blend</span>&nbsp;&#8212; progress&nbsp;unknown &#183; <button type="button" class="mini inl">Stop</button></span></span><span data-ck="pipe" hidden>Checked at 14:02 with Blender 5.2.2</span><button type="button" class="mini inl ckagain" data-ck="pipe" data-go="chk-reading" hidden>Check again</button><span data-e18="chk-onserver" hidden>Checked at 09:41 with Blender 5.2.3</span><button type="button" class="mini inl ckagain" data-e18="chk-onserver" data-go="chk-reading" hidden>Check again</button><span data-e18="chk-unchecked" hidden> &#183; 1 linked file not checked yet</span><span data-e18="chk-linked" hidden> &#183; 10 linked files not checked yet</span><span data-e18="chk-sending" hidden> &#183; <i class="spin"></i>Reading <span class="mono">shelf.blend</span> &#183; 4 of 11 linked files checked</span><span data-ck="rootread" hidden><i class="spin"></i>Reading the file&#8230; &#183; <button type="button" class="mini inl">Stop</button></span><span data-e18="chk-walk" hidden><i class="spin"></i>Checking files on the server: 120 of 480 &#183; <button type="button" class="mini inl">Stop</button></span></p>
+              <p class="sub ckline"><span data-ck="readwith">Checked with Blender 5.1.0<span data-ck="read"> · 12 linked files · <i class="spin"></i>Reading <span class="mono">props.blend</span> on the&nbsp;server &#183; <button type="button" class="mini inl">Stop</button></span></span><span data-ck="pipe" hidden>Checked at 14:02 with Blender 5.2.2</span><button type="button" class="mini inl ckagain" data-ck="pipe" data-go="chk-reading" hidden>Check again</button><span data-e18="chk-onserver" hidden>Checked at 09:41 with Blender 5.2.3</span><button type="button" class="mini inl ckagain" data-e18="chk-onserver" data-go="chk-reading" hidden>Check again</button><span data-e18="chk-unchecked" hidden> &#183; 1 linked file not checked yet</span><span data-e18="chk-linked" hidden> &#183; 10 linked files not checked yet</span><span data-e18="chk-sending" hidden> &#183; <i class="spin"></i>Reading <span class="mono">shelf.blend</span> &#183; 4 of 11 linked files checked</span><span data-ck="rootread" hidden><i class="spin"></i>Reading the file&#8230; &#183; <button type="button" class="mini inl">Stop</button></span><span data-e18="chk-walk" hidden><i class="spin"></i>Checking files on the server: 120 of 480 &#183; <button type="button" class="mini inl">Stop</button></span></p>
             </div>
             <span class="grow"></span>
           </div>
@@ -12327,7 +12409,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                cross, exactly as the same four endings do on the render settings
                panel. -->
           <div class="noread rdfail" data-ck="unread" hidden style="margin:0 18px 12px">
-            <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Blender 5.1.0 could not open this file.</b> Pick another Blender in Render settings, then check again.</p>
+            <p><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">×</button><span class="fdot"></span><b>Blender 5.1.0 could not open this file.</b> Pick another Blender in Render settings, or upload the file’s whole folder, then check again.</p>
             <div class="rdrow"><button type="button" class="mini">Check again</button></div>
           </div>
 
@@ -12401,7 +12483,7 @@ Fra:148 Mem:18.19G | Time:02:41.88 | Scene, Interior | Path Tracing Sample 812/2
                  folder that refused a write is a live condition, so the cross
                  is there to clear it. -->
             <div class="row">
-              <span class="what"><span class="nm mono lib">rig.blend</span><span class="kd">Linked .blend</span><span class="loc mono" title="//lib/rig.blend">~/Work/Current/kitchen/lib</span><span class="note bad">Uploaded; remap&#160;failed</span></span>
+              <span class="what"><span class="nm mono lib">rig.blend</span><span class="kd">Linked .blend</span><span class="loc mono" title="//lib/rig.blend">~/Work/Current/kitchen/lib</span><span class="note bad">Uploaded, but its file paths on the server could not be&#160;updated</span></span>
               <span class="sz mono">88&#160;MB</span>
               <span class="acts"><button type="button" class="a" data-srv>Retry</button><button type="button" class="more svmore" aria-label="More">&#8943;</button><button type="button" class="fx" title="Dismiss" aria-label="Dismiss">&#215;</button></span>
             </div>
@@ -13092,9 +13174,9 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     row.classList.add('ky-line');
     row.dataset.keyName = name;
     label.className = 'ky-namecell';
-    label.innerHTML = '<svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM8 8h7M12.5 8v2.5M14.5 8v1.5"/></svg>';
+    label.innerHTML = '<svg class="ky-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M7.8 8h6.6v2.6M11.4 8v2"/></svg>';
     title.className = 'ky-name';
-    title.textContent = name || source.querySelector('.ky-where').textContent;
+    title.textContent = title.title = name;
     label.appendChild(title);
     var users = source.querySelectorAll('.ky-use .badge').length;
     var count = document.createElement('span');
@@ -13109,7 +13191,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
       copy.classList.add('ky-copy-icon');
       copy.title = 'Copy public key';
       copy.setAttribute('aria-label', 'Copy public key for ' + title.textContent);
-      copy.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4V3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1M3 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/></svg>';
+      copy.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9M7 5.6h5.3a1.4 1.4 0 0 1 1.4 1.4v5.3a1.4 1.4 0 0 1-1.4 1.4H7a1.4 1.4 0 0 1-1.4-1.4V7A1.4 1.4 0 0 1 7 5.6z"/></svg>';
       print.appendChild(copy);
     }
     var more = document.createElement('details');
@@ -13194,7 +13276,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
   var stgIds = { 'set-bot': 'stgbot', 'set-bot-ok': 'stgbotok',
                  'set-botbad': 'stgbot', 'set-botnet': 'stgbot',
                  'set-botcheck': 'stgbot',
-                 'set-bot-start': 'stgbotok', 'set-bot-copyfail':'stgbotok', 'set-bot-existing':'stgbot', 'set-bot-new':'stgbot', 'set-bot-existingcheck':'stgbot', 'set-bot-existingbad':'stgbot', 'set-bot-existingbusy':'stgbot', 'set-bot-existingnet':'stgbot' };
+                 'set-bot-start': 'stgbotok', 'set-bot-you': 'stgbotok', 'set-bot-copyfail':'stgbotok', 'set-bot-existing':'stgbot', 'set-bot-new':'stgbot', 'set-bot-existingcheck':'stgbot', 'set-bot-existingbad':'stgbot', 'set-bot-existingbusy':'stgbot', 'set-bot-existingnet':'stgbot' };
   // Underway on the control. The bot checks go over the network and
   // take a noticeable moment, and in each of them the control the user pressed
   // is the thing working while the rest of the screen still works — so it keeps
@@ -13505,6 +13587,9 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     document.querySelectorAll('#updbox [data-ub]').forEach(function (el) {
       el.hidden = (v !== 'upd-' + el.dataset.ub);
     });
+    // Only the Mac has downloaded it by now; Windows and Linux download after
+    // Install now, so there it is available (2026-12-22).
+    document.getElementById('upd-has-it').textContent = v === 'upd-linux' ? 'available' : 'ready to\u00a0install';
     // The rollback box's failure line is drawn only after an attempt.
     document.querySelectorAll('#rollbox [data-rb]').forEach(function (el) {
       el.hidden = (v !== 'upd-rollback-fail');
@@ -13857,22 +13942,20 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     }
     if(v==='q-checkjob'){
       var q=document.getElementById('queueview');
-      exampleSwap(q.querySelector('.statusline[data-ff="run"]'),/2\s*hours 41\s*minutes/g,'2 minutes');
+      exampleSwap(q.querySelector('.statusline[data-ff="run"]'),/2h\s*41m/g,'2m');
       exampleSwap(q.querySelector('.qdbody'),/148/g,'1');
-      exampleSwap(q.querySelector('.qdbody .pline'),/1\/240/g,'1/1');
-      exampleSwap(q.querySelector('.qdbody .pline'),/View Layer 2 of 5/g,'View Layer 2 of 4');
       exampleSwap(q.querySelector('.qdbody'),/720\s*files/g,'4 files');
       q.querySelectorAll('.fact').forEach(function(f){if(f.querySelector('dt').textContent==='Frames')exampleSwap(f.querySelector('dd'),/1[–−-]240, step 1/g,'1');});
       q.querySelector('.qdside').hidden=true;
       var bar=q.querySelector('.qrow .qbar.w i');bar.dataset.wasWidth=bar.style.width;bar.style.width='0%';
-      q.querySelectorAll('.prog').forEach(function(g){exampleSwap(g,/147 \/ 240/g,'0 / 1');exampleSwap(g,/62%/g,'0%');exampleSwap(g,/2.*hours 41.*minutes/g,'2 minutes');g.querySelectorAll('.bar.whole i').forEach(function(i){i.dataset.wasWidth=i.style.width;i.style.width='0%';});});
+      q.querySelectorAll('.prog').forEach(function(g){exampleSwap(g,/147 \/ 240/g,'0 / 1');exampleSwap(g,/62%/g,'0%');exampleSwap(g,/2h\s*41m/g,'2m');g.querySelectorAll('.bar.whole i').forEach(function(i){i.dataset.wasWidth=i.style.width;i.style.width='0%';});});
     }
     // A check alone in History: its own one-frame entry (h-checkjob's
     // drawing until 2026-10-27), its row's ending word the pair's.
     if(v==='h-checkonly'||v==='h-checkwait'){
       var h=document.getElementById('historyview');
       h.querySelectorAll('.grp[data-hv="ok"]').forEach(function(g){exampleSwap(g,/1 frames/g,'1 frame');});
-      exampleSwap(h.querySelector('[data-hv="ok"].stx'),/240\s*frames in 5\s*hours 8\s*minutes/g,'1 frame in 2 minutes');
+      exampleSwap(h.querySelector('[data-hv="ok"].stx'),/5h\s*08m/g,'2m');
       h.querySelectorAll('.grp[data-hv="ok"]').forEach(function(g){exampleSwap(g,/240/g,'1');exampleSwap(g,/5h 08m/g,'2m');exampleSwap(g,/1\s*frames/g,'1 frame');g.querySelectorAll('.fact').forEach(function(f){var n=f.querySelector('dt')?.textContent;if(n==='Started')exampleSwap(f.querySelector('dd'),/today 23:04/g,'today 04:10');if(n==='Submitted')exampleSwap(f.querySelector('dd'),/today 22:58/g,'today 04:09');});});
       h.querySelectorAll('.fact').forEach(function(f){if(f.querySelector('dt')?.textContent==='Frames')exampleSwap(f.querySelector('dd'),/1[–−-]240, step 1/g,'1');});
       // A check alone is not submitted again: Render it again belongs to
@@ -14119,7 +14202,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     slot.setAttribute('role','img');
     slot.title = setup ? 'Setting up' : v === 'su-no-blender' ? '' : v.startsWith('t') ? 'Rendering 31% · Uploading · Downloading' : 'Rendering 31%';
     slot.setAttribute('aria-label',slot.title);
-    slot.innerHTML = setup ? '<svg viewBox="0 0 16 16"><path d="M10 2a4 4 0 0 0-5 5l-3 5a1.5 1.5 0 0 0 2 2l5-5a4 4 0 0 0 5-5l-3 3-2-2z"/></svg>' : v === 'su-no-blender' ? '' : '<svg viewBox="0 0 16 16"><circle class="rtrack" cx="8" cy="8" r="5.5"/><circle class="rarc" cx="8" cy="8" r="5.5" pathLength="100" stroke-dasharray="31 100"/></svg>';
+    slot.innerHTML = setup ? '<svg viewBox="0 0 16 16"><path d="M12.18 1.98 10.01 4.16l1.83 1.83 2.18-2.17a3.9 3.9 0 0 1-5.1 5.24l-3.58 3.58a1.4 1.4 0 0 1-1.98-1.98l3.58-3.58a3.9 3.9 0 0 1 5.24-5.1z" fill="currentColor" stroke-width=".7"/></svg>' : v === 'su-no-blender' ? '' : '<svg viewBox="0 0 16 16"><circle class="rtrack" cx="8" cy="8" r="5.5"/><circle class="rarc" cx="8" cy="8" r="5.5" pathLength="100" stroke-dasharray="31 100"/></svg>';
     document.querySelectorAll('[data-again-words]').forEach(function (el) {
       el.innerHTML = el.dataset.againWords;
       delete el.dataset.againWords;
@@ -14317,7 +14400,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     // Start is a step, so the box that waits for it offers no Done; the state
     // where the reply has arrived is the only one that does.
     document.querySelectorAll('#stgbotok [data-bo]').forEach(function (el) {
-      var on = el.dataset.bo === (v === 'set-bot-start' ? 'done' : 'wait');
+      var on = el.dataset.bo === (v === 'set-bot-start' ? 'done' : v === 'set-bot-you' ? 'you' : 'wait');
       // Done keeps its room until the bot replies (UI consistency, finding 18).
       if (el.tagName === 'BUTTON') { el.hidden = false; el.classList.toggle('held', !on); }
       else el.hidden = !on;
@@ -14389,7 +14472,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     });
     document.querySelectorAll('.rail [data-rail-paused]').forEach(function (el) {
       const paused = v === 'q-paused';
-      el.innerHTML = paused ? '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3v10M11 3v10"/></svg>' : '';
+      el.innerHTML = paused ? '<svg aria-hidden="true" viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><rect x="3.7" y="3" width="3" height="10" rx=".9"/><rect x="9.3" y="3" width="3" height="10" rx=".9"/></g></svg>' : '';
       el.title = paused ? 'Queue paused' : '';
       if (paused) { el.setAttribute('role','img'); el.setAttribute('aria-label',el.title); }
       else { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
@@ -14707,12 +14790,12 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
                               || v === 'su-tgnew' || v === 'su-going' || v === 'su-connect'
                               || v === 'su-connectfail' || v === 'su-optixoff' || v === 'su-drvold' || v === 'su-nooptix'
                               || v === 'su-notbegun'
-                              || v === 'su-run' || v === 'su-out' || v === 'su-outlog' || v === 'su-fetch' || v === 'su-words' || v === 'su-wordslog' || v === 'su-queue' || v === 'su-fail' || v === 'su-step');
+                              || v === 'su-run' || v === 'su-out' || v === 'su-outlog' || v === 'su-fetch' || v === 'su-point' || v === 'su-words' || v === 'su-wordslog' || v === 'su-queue' || v === 'su-fail' || v === 'su-step');
     if (tabs.length) {
       tabs[0].setAttribute('aria-selected', String(!onSu));
       tabs[1].setAttribute('aria-selected', String(onSu));
     }
-    document.getElementById('buinstall').disabled = v === 'su-fetch' || v === 'su-queue';
+    document.getElementById('buinstall').disabled = v === 'su-fetch' || v === 'su-point' || v === 'su-queue';
     if (onSu) { panes.set.hidden = true; strips.set.hidden = false; panes.chk.hidden = true; strips.chk.hidden = false; return; }
     // Submitting again lands on this page, and the page says where its values
     // came from. Where the job's own server is gone the file is pointed at
@@ -14821,7 +14904,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     // ══ The two statements the read found, as lines under what the job writes.
     //    Neither asks the user to do anything, so neither is on the band.
     var ow = (v === 'ow-comp' || v === 'ow-comp2') ? 'comp' : (v === 'ow-vid') ? 'vid'
-           : (v === 'ow-vidfr') ? 'vidfr'
+           : (v === 'ow-vidfr') ? 'vidfr' : (v === 'ow-shared') ? 'shared'
            : (v === 'ow-none') ? 'none' : (v === 'ow-collide') ? 'collide' : '';
     document.querySelectorAll('#setwrap [data-ow]').forEach(function (el) {
       var d = el.dataset.ow;
@@ -14831,6 +14914,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
       else if (d === 'vidfr') el.hidden = (ow !== 'vidfr');
       else if (d === 'comp') el.hidden = (ow !== 'comp');
       else if (d === 'comp2') el.hidden = (v !== 'ow-comp2');
+      else if (d === 'shared') el.hidden = (ow !== 'shared');
       else if (d === 'vid') el.hidden = (ow !== 'vid');
       else if (d === 'none') el.hidden = (ow !== 'none');
       else if (d === 'collide') el.hidden = (ow !== 'collide');
@@ -14976,7 +15060,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
         || v === 'res-gpuseen' || v === 'res-gpunocount' || v === 'res-drvold' || v === 'res-cam'
         || v === 'res-simpon'
         || v === 'dep-never' || v === 'dep-unfound' || v === 'dep-ver' || v === 'dep-first' || v === 'dep-sending'
-        || v === 'ow-comp' || v === 'ow-comp2' || v === 'ow-vid' || v === 'ow-vidfr'
+        || v === 'ow-comp' || v === 'ow-comp2' || v === 'ow-shared' || v === 'ow-vid' || v === 'ow-vidfr'
         || v === 'ow-none' || v === 'ow-collide' || v === 'res-multi'
         || v === 'res-nofolder' || v === 'res-sent' || v === 'res-foot' || v === 'res-fallback'
         || v === 'res-fallchosen' || v === 'res-verlist'
@@ -15140,7 +15224,7 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
   //    message that could not be sent (note 8). Elements this block hides are
   //    marked and given back on the next state.
   var T21BASE = { 'su-done': 'su', 'fb-hidden': 'browse', 'fb-home': 'browse', 'fb-check': 'browse', 'fb-projects': 'browse', 'fb-filter': 'browse', 'fb-space': 'browse', 'dl-space': 'browse', 'chk-space': 'chk-clean', 'h-filter': 'h', 'res-footdlnarrow': 'res-foot',
-                  'q-tg': 'q', 'q-tglist': 'q', 'q-tgold': 'q', 'tg-unsent': 'tg' };
+                  'q-tg': 'q', 'q-tglist': 'q', 'q-tgold': 'q', 'tg-unsent': 'tg', 'tg-asks': 'tg', 'h-cleared': 'h-ok' };
   var t21Kept = { up: document.querySelector('.fbar > span:first-child').innerHTML,
                   count: document.getElementById('freespace').innerHTML };
   var t21PrevW = null;
@@ -15215,7 +15299,9 @@ document.querySelectorAll('#chkwrap .rows > .cgrp').forEach(function (heading) {
     tgq.disabled = (v === 'q-tgold'); tgq.setAttribute('aria-expanded', String(v === 'q-tglist'));
     // tg-unsent: the notice stands in the tail where the finished job's
     // messages stood.
-    if (v === 'tg-unsent') document.querySelectorAll('#tgscroll [data-tg="done"]').forEach(t21Hide);
+    if (v === 'tg-unsent' || v === 'tg-asks') document.querySelectorAll('#tgscroll [data-tg="done"]').forEach(t21Hide);
+    // h-cleared: the line stands where the picture did.
+    if (v === 'h-cleared') document.querySelectorAll('#historyview .qdside .grp[data-hv]').forEach(t21Hide);
   }
   var setStateE18 = setState;
   setState = function (v) { setStateE18(T21BASE[v] || v); setTwentyFirst(v); markChips(v); };

@@ -754,6 +754,16 @@ pub(crate) fn the_top_level_thing_of(landing_path: &[u8], the_destination: &[u8]
         .then(|| path[destination.len()].to_vec())
 }
 
+/// **One landing path under the name its top-level thing arrives as** (M8's
+/// paragraph of 2026-12-22). A path that adds nothing to the destination is
+/// left as it is.
+pub(crate) fn the_landing_path_arriving_as(landing_path: &[u8], the_destination: &[u8], name: &[u8]) -> Vec<u8> {
+    match the_top_level_thing_of(landing_path, the_destination) {
+        Some(top) if top != name => the_landing_path_under_a_fresh_top(landing_path, the_destination, &top, name),
+        _ => landing_path.to_vec(),
+    }
+}
+
 /// One landing path with its top-level thing renamed, **component by
 /// component**, so nothing inside it moves.
 fn the_landing_path_under_a_fresh_top(
@@ -1950,5 +1960,63 @@ mod tests {
         assert_eq!(download_may_not_fit(400, Some(500)), None);
         assert_eq!(download_may_not_fit(500, Some(500)), None);
         assert_eq!(download_may_not_fit(1_000, None), None);
+    }
+
+    /// **Keep both on one file, among others that do not collide**: the file is
+    /// numbered before its extension, and a folder and a file beside it keep
+    /// their names. Added 2026-12-23, when faults planted in this composition
+    /// went unnoticed by every test of a folder.
+    #[test]
+    fn keep_both_on_one_file_renames_that_file_alone() {
+        let run = an_identity(IdentityKind::Run);
+        let mut request = a_request(
+            vec![
+                an_entry(b"/j/loose.png", b"/Users/a/Downloads/loose.png", 30),
+                an_entry(b"/j/other.png", b"/Users/a/Downloads/other.png", 30),
+                an_entry(b"/j/night.v1/a.png", b"/Users/a/Downloads/night.v1/a.png", 10),
+            ],
+            run,
+        );
+        apply_the_collision_answer(
+            &crate::fetching::tests::ASystem::plain(),
+            &mut request,
+            CollisionAnswer::KeepBoth,
+            &[
+                b"/Users/a/Downloads/loose.png".to_vec(),
+                b"/Users/a/Downloads/night.v1/a.png".to_vec(),
+            ],
+            &[b"loose.png".to_vec(), b"night.v1".to_vec()],
+        );
+        let lands: Vec<&[u8]> = request.entries.iter().map(|entry| entry.landing_path.as_slice()).collect();
+        assert_eq!(
+            lands,
+            [
+                b"/Users/a/Downloads/loose (2).png".as_slice(),
+                b"/Users/a/Downloads/other.png".as_slice(),
+                // A folder has no extension: the number goes at its end.
+                b"/Users/a/Downloads/night.v1 (2)/a.png".as_slice(),
+            ]
+        );
+        assert_eq!(request.entries[1].disposition, Some(Disposition::ToFetch));
+    }
+
+    /// **A thing arriving under another name moves everything under it and
+    /// nothing else** (M8's paragraph of 2026-12-22), and only what sits under
+    /// the destination has a top-level thing at all.
+    #[test]
+    fn a_landing_path_arrives_under_the_name_it_was_given() {
+        let home = b"/Users/a/Downloads".as_slice();
+        for (path, name, arrives) in [
+            (b"/Users/a/Downloads/abc/x/1.exr".as_slice(), b"abc 2".as_slice(), b"/Users/a/Downloads/abc 2/x/1.exr".as_slice()),
+            (b"/Users/a/Downloads/abc", b"abc 2", b"/Users/a/Downloads/abc 2"),
+            (b"/Users/a/Downloads/abc/1.exr", b"abc", b"/Users/a/Downloads/abc/1.exr"),
+            (b"/Users/a/Downloads", b"abc 2", b"/Users/a/Downloads"),
+            (b"/Users/a/Documents/abc/1.exr", b"abc 2", b"/Users/a/Documents/abc/1.exr"),
+        ] {
+            assert_eq!(the_landing_path_arriving_as(path, home, name), arrives, "{}", String::from_utf8_lossy(path));
+        }
+        assert_eq!(the_top_level_thing_of(home, home), None);
+        assert_eq!(the_top_level_thing_of(b"/Users/a/Documents/abc", home), None);
+        assert_eq!(the_top_level_thing_of(b"/Users/a/Downloads/abc/1.exr", home), Some(b"abc".to_vec()));
     }
 }

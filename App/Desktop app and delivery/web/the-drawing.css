@@ -445,6 +445,9 @@ body { display: flex; flex-direction: column; }
 .files.offline .flist, .files.offline .fbar { opacity: .55; }
 .files.offline .mini, .files.offline .ib, .files.offline .crumbs a, .files.offline .frow { pointer-events: none; }
 .files.offline .mini, .files.offline .ib { opacity: .45; }
+/* A folder read before the line went still opens. */
+.files.offline .crumbs .mini.held, .files.offline .frow.held { pointer-events: auto; }
+.files.offline .crumbs .mini.held { opacity: 1; }
 
 /* Modals — legitimate here: the user asked and is standing waiting for the answer */
 /* A box sits above every panel (.sheetwrap, 20) by this one rule, so no
@@ -3256,6 +3259,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 #botexisting .hintl, #botcreate .hintl { margin-top: 5px; }
 #botcreate .tg-nm .mono { flex: none; }
 #botcreate .tg-nm .ib + .mini { margin-left: 4px; }
+/* Is this you? The answers stand beside the question and take no height of
+   their own, so the box does not move when it replaces the waiting line. */
+.botyou { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.botyou .msub { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.botyou .mini { margin-block: -5px; }
 .botstartlink { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .botstartlink a { min-width: 0; overflow-wrap: anywhere; color: var(--accent); }
 #botcopyresult { margin-top: 5px; }
@@ -3370,7 +3378,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ffunit .ffpic { width: 52px; }
 /* While it waits, the picture sits in the question box beside the question
    and its two answers; the side column's copy is not drawn then. */
-.jwheld.ffask { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.jwheld.ffask { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .jwheld.ffask > .ffpic { flex: 2 0 52px; max-width: 40%; }
 .jwheld.ffask .ffq { display: flex; flex-direction: column; gap: 9px; flex: 3 0 0%; min-width: min-content; }
 
@@ -3984,6 +3992,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .mtop .cbtn { width: var(--as-act); }
 .app[data-narrow~="s4"] .mtop { --as-act: 138px; }
 .app[data-narrow~="s4"] .mtop .cbtn { gap: 5px; }
+/* A key's name keeps to one line; a longer one is read whole on hover. */
+.ky-line .ky-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An unusable key's name stays readable; the red reason says what is wrong,
    and Not used yet is the grey of the muted words beside it. */
 .ky-row.ky-gone .ky-name { opacity: 1; }

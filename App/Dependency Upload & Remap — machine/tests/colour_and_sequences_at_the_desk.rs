@@ -57,7 +57,7 @@ fn the_blenders() -> Vec<(&'static str, PathBuf)> {
         ("5.0", "50", "/Applications/Blender 5.0.1.app/Contents/MacOS/Blender"),
         ("5.1", "51", "/Applications/Blender 5.1.2.app/Contents/MacOS/Blender"),
         ("5.2", "52", "/Applications/Blender 5.2.4.app/Contents/MacOS/Blender"),
-        ("5.3", "53", "/Applications/Blender 5.3.app/Contents/MacOS/Blender"),
+        ("5.3", "53", "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"),
     ]
     .into_iter()
     .filter(|(_, short, _)| std::env::var("SMOOZY_DESK_ONLY").map_or(true, |only| only == *short))

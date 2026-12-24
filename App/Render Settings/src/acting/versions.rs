@@ -52,7 +52,7 @@
 use smoozy_server_protocol::transport::CarriesAValueOnACommandsStandardInput;
 use smoozy_server_setup::readings::TheMachinesFileSurface;
 use smoozy_server_setup::search::{
-    the_entries, what_the_answer_says, TheSearchResult, WhenTheSearchRuns,
+    the_entries, what_the_answer_says, ACandidate, TheSearchResult, WhenTheSearchRuns,
 };
 use smoozy_servers::readings::{read_the_machines_own_clock, CommandChannel};
 
@@ -128,8 +128,40 @@ pub async fn ask_for_the_version_list(
         return TheVersionListAsk::TheMachineCouldNotBeAsked;
     }
 
+    // **`Server Setup` B10's paragraph of 2026-12-22: a candidate another
+    // account could have put there or changed is not run**, and is named as one
+    // that did not answer. One command for the search, and none where it found
+    // nothing. **A server that will not say who is on it is not asked its
+    // builds.**
+    let mut whose = smoozy_server_setup::acts::WhosePlacesAre::default();
+    let accounts = if found.found.is_empty() {
+        None
+    } else {
+        let Some(accounts) = smoozy_server_setup::acts::the_accounts_on_the_server(channel).await else {
+            return TheVersionListAsk::TheMachineCouldNotBeAsked;
+        };
+        Some(accounts)
+    };
+
     let mut candidates = Vec::new();
     for path in &found.found {
+        if let Some(accounts) = &accounts {
+            if smoozy_server_setup::acts::another_account_could_have_put_it_there(
+                files,
+                accounts,
+                &mut whose,
+                smoozys_own_blender_area,
+                path,
+            )
+            .await
+            {
+                candidates.push(ACandidate {
+                    path: path.clone(),
+                    answered: None,
+                });
+                continue;
+            }
+        }
         candidates.push(
             smoozy_server_setup::acts::ask_one_build_its_version(
                 channel,
@@ -161,17 +193,38 @@ mod tests {
     use smoozy_server_protocol::transport::ssh::CommandFailure;
     use smoozy_server_protocol::transport::{CommandResult, CommandString};
     use smoozy_server_setup::blender::Version;
-    use smoozy_server_setup::readings::{AListedThing, WhatTheMachineSaid};
+    use smoozy_server_setup::readings::{AListedThing, WhatTheMachineSaid, WhoseItIs};
     use smoozy_server_setup::search::the_listing;
     use std::collections::VecDeque;
     use std::future::Future;
 
     /// A machine that answers each command in the order they are asked.
+    ///
+    /// **Everything on it is root's and closed to others**, unless `whose` says
+    /// otherwise of a place.
     #[derive(Default)]
     struct AMachine {
         answers: VecDeque<Result<CommandResult, CommandFailure>>,
         sent: Vec<String>,
+        whose: Vec<(&'static str, WhoseItIs)>,
+        links: Vec<(&'static str, &'static str)>,
+        planted: Vec<String>,
     }
+
+    /// Root, the login (1000), and whichever accounts a test adds.
+    fn who_is_there(more: &str) -> Result<CommandResult, CommandFailure> {
+        answered(
+            0,
+            &format!(
+                "1000\nsmoozy-accounts\nroot:x:0:0:root:/root:/bin/bash\n\
+                 sync:x:4:65534:sync:/bin:/bin/sync\n\
+                 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n\
+                 artist:x:1000:1000::/home/artist:/bin/bash\n{more}smoozy-groups\nroot:x:0:\nartist:x:1000:\nsudo:x:27:ann\nwheel:x:28:\nteam:x:3000:bob\n"
+            ),
+        )
+    }
+
+    const BOB: &str = "bob:x:1001:1001::/home/bob:/bin/bash\n";
 
     fn answered(status: u32, output: &str) -> Result<CommandResult, CommandFailure> {
         Ok(CommandResult {
@@ -259,10 +312,34 @@ mod tests {
 
         fn plant_a_link(
             &mut self,
-            _target: &str,
+            target: &str,
             _at: &str,
         ) -> impl Future<Output = Result<(), WhatTheMachineSaid>> + Send {
+            self.planted.push(target.to_string());
             std::future::ready(Ok(()))
+        }
+
+        fn whose_it_is(
+            &mut self,
+            path: &str,
+        ) -> impl Future<Output = Result<WhoseItIs, WhatTheMachineSaid>> + Send {
+            let said = self.whose.iter().find(|(at, _)| *at == path).map(|(_, it)| *it);
+            let link = self.links.iter().any(|(at, _)| *at == path);
+            std::future::ready(Ok(said.unwrap_or(WhoseItIs {
+                owner: 0,
+                group: 0,
+                mode: if link { 0o120_777 } else { 0o040_755 },
+            })))
+        }
+
+        fn read_link(&mut self, path: &str) -> impl Future<Output = Result<Vec<u8>, WhatTheMachineSaid>> + Send {
+            std::future::ready(
+                self.links
+                    .iter()
+                    .find(|(at, _)| *at == path)
+                    .map(|(_, target)| target.as_bytes().to_vec())
+                    .ok_or(WhatTheMachineSaid::ThePathIsNotThere),
+            )
         }
     }
 
@@ -284,6 +361,7 @@ mod tests {
         let mut machine = AMachine {
             answers: VecDeque::from(vec![
                 answered(0, "/opt/blender-4.5/blender\n/opt/blender-5.2/blender\n"),
+                who_is_there(BOB),
                 answered(0, "Blender 4.5.12 LTS\n"),
                 answered(0, "Blender 5.2.0 LTS\n"),
                 answered(0, A_CLOCK),
@@ -323,6 +401,97 @@ mod tests {
         assert!(list.answer.did_not_answer.is_empty());
     }
 
+    /// **`Server Setup` B10's paragraph of 2026-12-22, over this ask**: which of
+    /// these paths is run, on a server with these accounts and these places.
+    /// Every path would answer if it were run.
+    fn what_is_run(
+        accounts: &str,
+        whose: Vec<(&'static str, WhoseItIs)>,
+        links: Vec<(&'static str, &'static str)>,
+        own_area: Option<&str>,
+        path: &str,
+    ) -> bool {
+        let mut machine = AMachine {
+            answers: VecDeque::from(vec![
+                answered(0, &format!("{path}\n")),
+                who_is_there(accounts),
+                answered(0, "Blender 5.2.0 LTS\n"),
+                answered(0, A_CLOCK),
+            ]),
+            ..AMachine::default()
+        };
+        let mut files = AMachine { whose, links, ..AMachine::default() };
+        let asked = block_on(ask_for_the_version_list(&mut machine, &mut files, A_SERVER, own_area));
+        let it_ran = !files.planted.is_empty();
+        if let TheVersionListAsk::Answered(list) = asked {
+            assert_eq!(list.entries.len(), 1);
+            assert_eq!(the_listing(&list.entries).len(), usize::from(it_ran));
+            assert_eq!(list.answer.did_not_answer.len(), usize::from(!it_ran));
+        }
+        assert!(machine.sent.iter().filter(|sent| sent.starts_with("id -u")).count() <= 1);
+        assert!(machine.sent.iter().all(|sent| !sent.contains(path)));
+        it_ran
+    }
+
+    fn of(owner: u32, group: u32, mode: u32) -> WhoseItIs {
+        WhoseItIs { owner, group, mode }
+    }
+
+    #[test]
+    fn a_candidate_another_account_could_have_put_there_is_not_run_and_is_named() {
+        let everyone = || ("/tmp", of(0, 0, 0o041_777));
+        // Its file, and a folder above it, belong to another account.
+        assert!(!what_is_run(BOB, vec![everyone(), ("/tmp/blender", of(1001, 1001, 0o100_755))], vec![], None, "/tmp/blender"));
+        assert!(!what_is_run(BOB, vec![("/srv/bob", of(1001, 1001, 0o040_755))], vec![], None, "/srv/bob/b/blender"));
+        // One that cannot log in is still another account.
+        assert!(!what_is_run("", vec![("/srv/d", of(1, 1, 0o040_755))], vec![], None, "/srv/d/blender"));
+        // Open to everyone, or to a group another account is in.
+        assert!(!what_is_run(BOB, vec![everyone()], vec![], None, "/tmp/b/blender"));
+        assert!(!what_is_run(BOB, vec![("/srv/t", of(0, 3000, 0o040_775))], vec![], None, "/srv/t/blender"));
+        assert!(!what_is_run(BOB, vec![("/srv/t", of(0, 1001, 0o040_775))], vec![], None, "/srv/t/blender"));
+        // What a link leads through is read, at every step.
+        assert!(!what_is_run(
+            BOB,
+            vec![("/srv/bob", of(1001, 1001, 0o040_755))],
+            vec![("/usr/bin/blender", "../../srv/bob/now"), ("/srv/bob/now", "/opt/b/blender")],
+            None,
+            "/usr/bin/blender",
+        ));
+        assert!(!what_is_run("", vec![], vec![("/a/blender", "/a/blender")], None, "/a/blender"));
+    }
+
+    #[test]
+    fn the_ordinary_places_of_a_blender_are_run() {
+        // Root's own, the login's own, and a link between them.
+        assert!(what_is_run(BOB, vec![], vec![], None, "/opt/b/blender"));
+        assert!(what_is_run(BOB, vec![("/home/artist", of(1000, 1000, 0o040_775))], vec![], None, "/home/artist/b/blender"));
+        assert!(what_is_run(BOB, vec![], vec![("/usr/bin/blender", "/opt/b/blender")], None, "/usr/bin/blender"));
+        // **Unpacked by root, its files carrying a number no account holds.**
+        assert!(what_is_run(
+            BOB,
+            vec![("/opt/b", of(5005, 5005, 0o040_755)), ("/opt/b/blender", of(5005, 5005, 0o100_755))],
+            vec![],
+            None,
+            "/opt/b/blender",
+        ));
+        // **In the home of an account that can become root**, by a group that
+        // names it and by the account's own group.
+        let ann = "ann:x:1002:1002::/home/ann:/bin/bash\n";
+        let carl = "carl:x:1002:28::/home/carl:/bin/bash\n";
+        for account in [ann, carl] {
+            assert!(what_is_run(account, vec![("/home/ann", of(1002, 1002, 0o040_755))], vec![], None, "/home/ann/b/blender"));
+        }
+        // **In a folder open to everyone, where nobody else can log in.**
+        assert!(what_is_run("", vec![("/workspace", of(0, 0, 0o040_777))], vec![], None, "/workspace/b/blender"));
+        // **Inside Smoozy's own area the owner is not asked, and who may write
+        // still is.**
+        let area = Some("/mnt/smoozy/blender");
+        let build = "/mnt/smoozy/blender/b/blender";
+        assert!(what_is_run(BOB, vec![("/mnt/smoozy/blender/b", of(1001, 1001, 0o040_755))], vec![], area, build));
+        assert!(!what_is_run(BOB, vec![("/mnt/smoozy/blender/b", of(0, 0, 0o040_777))], vec![], area, build));
+        assert!(!what_is_run(BOB, vec![("/mnt/smoozy", of(1001, 1001, 0o040_755))], vec![], area, build));
+    }
+
     #[test]
     fn a_candidate_that_did_not_answer_is_named_and_is_not_in_the_listing() {
         // `Server Setup` B11's two halves, held over this ask: the naming keeps
@@ -330,6 +499,7 @@ mod tests {
         let mut machine = AMachine {
             answers: VecDeque::from(vec![
                 answered(0, "/opt/renamed/blender\n/opt/blender-5.2/blender\n"),
+                who_is_there(BOB),
                 answered(0, "no version line at all\n"),
                 answered(0, "Blender 5.2.0 LTS\n"),
                 answered(0, A_CLOCK),

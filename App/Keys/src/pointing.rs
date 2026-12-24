@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use smoozy_state::identities::Identity;
 
 use crate::fingerprint::{self, Fingerprint, PublicKeyBlob, Reading, SecondReference};
-use crate::naming;
 use crate::ownership::UsedBy;
 use crate::rows::{KeyRow, Name};
 use crate::usable::{Unusable, Verdict, WhyItWouldNotRead};
@@ -80,7 +79,6 @@ pub struct Picked {
     pub why_it_would_not_read: Option<WhyItWouldNotRead>,
     pub fingerprint: Option<Reading>,
     pub blob: Option<PublicKeyBlob>,
-    pub name: Option<Name>,
 }
 
 /// Which offer the user took. **F6 settles which offer a pointed-at file may
@@ -210,19 +208,20 @@ pub fn judge(
 /// **F9: the new location's act is one write — the row's recorded path.**
 ///
 /// The fingerprint does not change, so S1's keying, the server rows' match
-/// value (`Servers` P16) and the *Used by* line are untouched.
+/// value (`Servers` P16) and the *Used by* line are untouched. **A file that
+/// was renamed as well gives the key its new name** (R1a).
 pub fn take_the_new_location(row: &mut KeyRow, path: PathBuf) {
+    if path.file_name() != row.path.file_name() {
+        row.name = Name::of_the_file(&path);
+    }
     row.path = path;
 }
 
-/// **F9 and F10: what the replacement act writes, and it is four fields, not
-/// two.**
+/// **F9 and F10: what the replacement act writes, and it is three fields beside
+/// the path's own.**
 ///
-/// A replacement is a **different key** with its own comment, so leaving R1's
-/// *name as last read* and *was-default-at-entry* bit standing would have the
-/// row permanently displaying the departed key's name and would run N1's
-/// duplicate-name reading against a name and a bit belonging to a key that is
-/// gone.
+/// A replacement is a **different key** in a file of its own, so the row takes
+/// that file's name (R1a) rather than go on showing the departed key's.
 ///
 /// **The erasure runs first and is the caller's** — `Security and licence`
 /// §5.1's three writes, raised deliberately as §5.2's swap event (F10) —
@@ -239,13 +238,10 @@ pub fn take_the_replacement(
     row: &mut KeyRow,
     path: PathBuf,
     fingerprint: Option<Reading>,
-    name: Option<Name>,
-    the_default_string_now: &str,
 ) {
-    row.was_default_at_entry = naming::was_default_at_entry(name.as_ref(), the_default_string_now);
+    row.name = Name::of_the_file(&path);
     row.path = path;
     row.fingerprint = fingerprint;
-    row.name = name;
     row.passphrase = None;
 }
 
@@ -415,7 +411,6 @@ mod tests {
             PathBuf::from(path),
             Some(private(fingerprint)),
             name.and_then(Name::what_the_user_typed),
-            false,
         )
         .expect("a row")
     }
@@ -431,7 +426,6 @@ mod tests {
             why_it_would_not_read: None,
             fingerprint: Some(private(fingerprint)),
             blob: None,
-            name: None,
         }
     }
 
@@ -602,12 +596,14 @@ mod tests {
         assert_eq!(row.name, before.name);
         assert_eq!(row.passphrase, before.passphrase);
         assert_eq!(row.identifier, before.identifier);
+        // Renamed as well as moved, the key takes its file's new name.
+        take_the_new_location(&mut row, PathBuf::from("/elsewhere/vast"));
+        assert_eq!(row.name.expect("a name").as_str(), "vast");
     }
 
     #[test]
     fn the_replacement_writes_four_fields_and_drops_the_reference() {
         let mut row = a_row("/k/id_rsa", "one", Some("someone@their-mac"));
-        row.was_default_at_entry = true;
         row.passphrase = Some(PassphraseReference {
             subject: Subject::issued_by_the_local_record("s-1"),
             owing_an_erase: false,
@@ -618,14 +614,11 @@ mod tests {
             &mut row,
             PathBuf::from("/k/id_ed25519"),
             Some(private("two")),
-            Name::what_the_user_typed("work"),
-            "someone@their-mac",
         );
 
         assert_eq!(row.path, PathBuf::from("/k/id_ed25519"));
         assert_eq!(row.fingerprint, Some(private("two")));
-        assert_eq!(row.name.expect("a name").as_str(), "work");
-        assert!(!row.was_default_at_entry);
+        assert_eq!(row.name.expect("a name").as_str(), "id_ed25519");
         assert_eq!(row.passphrase, None);
         // The identifier is untouched, which is what strands the servers.
         assert_eq!(row.identifier, identifier);
@@ -640,7 +633,7 @@ mod tests {
             &identifier,
             &sha("one")
         ));
-        take_the_replacement(&mut row, PathBuf::from("/k/new"), Some(private("two")), None, "d");
+        take_the_replacement(&mut row, PathBuf::from("/k/new"), Some(private("two")));
         assert!(!the_server_row_still_names_this_key(
             &row,
             &identifier,
@@ -667,7 +660,7 @@ mod tests {
     fn a_dialog_shown_again_re_takes_the_pair_and_never_writes_a_stale_one() {
         let mut row = a_row("/k/id_rsa", "one", None);
         let identifier = row.identifier.clone();
-        take_the_replacement(&mut row, PathBuf::from("/k/new"), Some(private("two")), None, "d");
+        take_the_replacement(&mut row, PathBuf::from("/k/new"), Some(private("two")));
         let rows = vec![row];
         assert_eq!(
             re_take_the_pair(&identifier, &rows),

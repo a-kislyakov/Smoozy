@@ -8,3 +8,5 @@
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Removed withdrawn paid text or obsolete references in wave 5; the account holds the complete change and check list.
 2026-12-21 — GPT-6 (Codex) — Updated the Keys description for explicit selection and removal.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — 44 files and twenty-one evidence documents; listed the one that was missing.

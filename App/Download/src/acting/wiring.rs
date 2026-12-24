@@ -192,30 +192,65 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> ReadsOneFileOnTheMachine for TheR
     /// server counts against its own open-handle limit for the life of the
     /// connection.
     async fn read_one_whole_file(&mut self, path: &[u8]) -> Result<Vec<u8>, SubsystemFailure> {
-        let handle = self.subsystem.open_to_read(path).await?;
-        let chunk = self.subsystem.announcement().limits.read_chunk();
-        let mut bytes = Vec::new();
-        let outcome = loop {
-            match self
-                .subsystem
-                .read_at(&handle, bytes.len() as u64, chunk)
-                .await
-            {
-                Ok(read) if read.is_empty() => break Ok(()),
-                Ok(read) => bytes.extend_from_slice(&read),
-                Err(failure) => break Err(failure),
-            }
-        };
-        // The close's own refusal is not the read's answer: the bytes either
-        // came back or they did not, and a server that will not close a handle
-        // says nothing about them.
-        let _ = self.subsystem.close(&handle).await;
-        outcome.map(|()| bytes)
+        self.subsystem
+            .read_whole_up_to(path, smoozy_server_protocol::subsystem::THE_MOST_ONE_JOB_RECORD_HOLDS)
+            .await
     }
 }
 
 #[cfg(test)]
 mod tests {
+    /// **`Server protocol and transfers` §1.1 item 2, *every answer has a
+    /// limit*, 2026-12-22**: a job's record that never ends fails at its limit, and one
+    /// at the limit is read whole.
+    #[test]
+    fn a_jobs_record_that_never_ends_fails_at_its_limit() {
+        use smoozy_server_protocol::subsystem::wire::{kind, Composed, Fields};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for (holds, read) in [(smoozy_server_protocol::subsystem::THE_MOST_ONE_JOB_RECORD_HOLDS, true), (smoozy_server_protocol::subsystem::THE_MOST_ONE_JOB_RECORD_HOLDS + 1, false)] {
+            let came = tokio::runtime::Builder::new_current_thread().build().expect("a runtime").block_on(async move {
+                let (ours, mut theirs) = tokio::io::duplex(1024 * 1024);
+                tokio::spawn(async move {
+                    loop {
+                        let mut length = [0u8; 4];
+                        if theirs.read_exact(&mut length).await.is_err() {
+                            return;
+                        }
+                        let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                        if theirs.read_exact(&mut whole).await.is_err() {
+                            return;
+                        }
+                        let mut fields = Fields::over(&whole[1..]);
+                        let id = fields.u32().expect("an identifier, or the version");
+                        let mut reply = Composed::new();
+                        let reply = match whole[0] {
+                            kind::INIT => reply.u32(3).framed(kind::VERSION),
+                            kind::OPEN => reply.u32(id).string(b"h").framed(kind::HANDLE),
+                            kind::READ => {
+                                fields.string().expect("the handle");
+                                let at = fields.u64().expect("where from") as usize;
+                                let wanted = fields.u32().expect("how much") as usize;
+                                match wanted.min(holds.saturating_sub(at)) {
+                                    0 => reply.u32(id).u32(1).framed(kind::STATUS),
+                                    piece => reply.u32(id).string(&vec![7u8; piece]).framed(kind::DATA),
+                                }
+                            }
+                            _ => reply.u32(id).u32(0).framed(kind::STATUS),
+                        };
+                        if theirs.write_all(&reply).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+                let mut subsystem =
+                    smoozy_server_protocol::subsystem::client::Subsystem::negotiate(ours).await.expect("negotiated");
+                let mut route = super::TheReadingRoute::on(&mut subsystem);
+                super::ReadsOneFileOnTheMachine::read_one_whole_file(&mut route, b"/job/record").await.ok().map(|read| read.len())
+            });
+            assert_eq!(came, read.then_some(holds));
+        }
+    }
+
     /// **§1.1's prohibition, kept by there being no command string in this
     /// crate at all.**
     ///
@@ -261,5 +296,32 @@ mod tests {
             looked_at > 10,
             "the sweep read the crate rather than nothing"
         );
+    }
+
+    /// **An entry's kind is read off the type bits of its mode and nothing
+    /// else** — a folder, a plain file, any other thing, or not carried.
+    /// Added 2026-12-23: every fault planted here went unnoticed.
+    #[test]
+    fn an_entrys_kind_is_its_modes_type_bits() {
+        use super::super::walking::TheEntrysKind;
+        use smoozy_server_protocol::subsystem::{wire::Attributes, Entry};
+        for (mode, kind) in [
+            (Some(0o040755), TheEntrysKind::AFolder),
+            (Some(0o041777), TheEntrysKind::AFolder),
+            (Some(0o100644), TheEntrysKind::APlainFile),
+            (Some(0o100000), TheEntrysKind::APlainFile),
+            // A link, a socket, a pipe and a disk.
+            (Some(0o120777), TheEntrysKind::NotAFolder),
+            (Some(0o140755), TheEntrysKind::NotAFolder),
+            (Some(0o010644), TheEntrysKind::NotAFolder),
+            (Some(0o060660), TheEntrysKind::NotAFolder),
+            (None, TheEntrysKind::ItWasNotCarried),
+        ] {
+            let read = super::the_entry_as_a_walk_reads_it(&Entry {
+                name: b"x".to_vec(),
+                attributes: Attributes { permissions: mode, size: Some(7), modification_time: Some(9), ..Attributes::default() },
+            });
+            assert_eq!((read.kind, read.size, read.modification_time), (kind, 7, 9), "{mode:?}");
+        }
     }
 }

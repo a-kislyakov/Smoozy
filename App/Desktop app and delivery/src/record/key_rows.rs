@@ -46,7 +46,7 @@ pub fn all(connection: &rusqlite::Connection) -> Result<Vec<KeyRow>, RecordFailu
     // write 1 lands. **One home for the fact, and one that outlives the row.**
     let mut statement = connection.prepare(
         "SELECT k.identifier, k.path, k.fingerprint, k.fingerprint_read_from, k.name,
-                k.was_default_at_entry, k.store_subject,
+                k.store_subject,
                 EXISTS (SELECT 1 FROM owed_erase o
                         WHERE o.kind = 'key passphrase' AND o.subject = k.store_subject)
          FROM key_row k ORDER BY k.rowid",
@@ -58,15 +58,15 @@ pub fn all(connection: &rusqlite::Connection) -> Result<Vec<KeyRow>, RecordFailu
             row.get::<_, Option<String>>(2)?,
             row.get::<_, Option<String>>(3)?,
             row.get::<_, Option<String>>(4)?,
-            row.get::<_, i64>(5)?,
-            row.get::<_, Option<String>>(6)?,
-            row.get::<_, i64>(7)?,
+            row.get::<_, Option<String>>(5)?,
+            row.get::<_, i64>(6)?,
         ))
     })?;
 
     let mut keys = Vec::new();
     for row in rows {
-        let (identifier, path, fingerprint, read_from, name, was_default, subject, owing) = row?;
+        let (identifier, path, fingerprint, read_from, name, subject, owing) = row?;
+        let path = std::path::PathBuf::from(path);
         // **An identifier that will not read back is not composed from
         // anything else instead** (`State, identity and recovery` §2.1): the
         // row is skipped rather than given an invented identity, which is the
@@ -76,10 +76,14 @@ pub fn all(connection: &rusqlite::Connection) -> Result<Vec<KeyRow>, RecordFailu
         };
         keys.push(KeyRow {
             identifier,
-            path: path.into(),
+            // **A key listed with no name takes its file's** (`Keys` R1a,
+            // 2026-12-23), so no screen has a nameless key to draw.
+            name: name
+                .as_deref()
+                .and_then(Name::what_the_user_typed)
+                .or_else(|| Name::of_the_file(&path)),
+            path,
             fingerprint: reading(fingerprint, read_from),
-            name: name.as_deref().and_then(Name::what_the_user_typed),
-            was_default_at_entry: was_default != 0,
             passphrase: subject.map(|subject| PassphraseReference {
                 subject: Subject::issued_by_the_local_record(subject),
                 owing_an_erase: owing != 0,
@@ -115,18 +119,19 @@ pub fn add(connection: &rusqlite::Connection, row: &KeyRow) -> Result<(), Record
     // **The owed mark is not a field of this row** (`Security and licence` §5.1
     // E3a): it is the register's, so that a debt outlives the row that carried
     // the reference. A row written here owes nothing by construction.
+    // `was_default_at_entry` is read by nothing since 2026-12-23; the column
+    // stands, and a new row says 0.
     connection.execute(
         "INSERT INTO key_row
             (identifier, path, fingerprint, fingerprint_read_from, name,
              was_default_at_entry, store_subject)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
         rusqlite::params![
             row.identifier.as_text(),
             row.path.to_string_lossy(),
             row.fingerprint.as_ref().map(|read| read.value.as_str()),
             row.fingerprint.as_ref().map(|read| read_from_text(read.read_from)),
             row.name.as_ref().map(|name| name.as_str()),
-            i64::from(row.was_default_at_entry),
             row.passphrase.as_ref().map(|held| held.subject.as_str()),
         ],
     )?;
@@ -134,7 +139,7 @@ pub fn add(connection: &rusqlite::Connection, row: &KeyRow) -> Result<(), Record
 }
 
 /// Writes a row that already exists — the new location's one field, the
-/// replacement's four, and the name `Keys` R1 refreshes at a check.
+/// replacement's four, and the fingerprint a check refreshed.
 ///
 /// **The identifier is never written**, which is what keeps a replacement's
 /// stranding of the server rows true (`Keys` F11) and what makes a row's
@@ -143,7 +148,7 @@ pub fn write(connection: &rusqlite::Connection, row: &KeyRow) -> Result<(), Reco
     connection.execute(
         "UPDATE key_row SET
             path = ?2, fingerprint = ?3, fingerprint_read_from = ?4, name = ?5,
-            was_default_at_entry = ?6, store_subject = ?7
+            store_subject = ?6
          WHERE identifier = ?1",
         rusqlite::params![
             row.identifier.as_text(),
@@ -151,7 +156,6 @@ pub fn write(connection: &rusqlite::Connection, row: &KeyRow) -> Result<(), Reco
             row.fingerprint.as_ref().map(|read| read.value.as_str()),
             row.fingerprint.as_ref().map(|read| read_from_text(read.read_from)),
             row.name.as_ref().map(|name| name.as_str()),
-            i64::from(row.was_default_at_entry),
             row.passphrase.as_ref().map(|held| held.subject.as_str()),
         ],
     )?;
@@ -328,7 +332,6 @@ mod tests {
                 read_from: ReadFrom::PrivateFile,
             }),
             Name::what_the_user_typed("work"),
-            true,
         )
         .expect("a row")
     }
@@ -600,7 +603,6 @@ mod the_owed_erase {
             std::path::PathBuf::from("/k/.ssh/smoozy_ed25519"),
             None,
             None,
-            false,
         )
         .expect("a row");
         row.passphrase = Some(PassphraseReference {

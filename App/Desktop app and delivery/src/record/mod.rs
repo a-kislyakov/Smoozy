@@ -136,7 +136,7 @@ impl LocalRecord {
                 reported: not_named.reported,
             }
         })?;
-        files::ensure_directory(&holder).map_err(RecordFailure::File)?;
+        files::ensure_the_data_folder(&holder).map_err(RecordFailure::File)?;
         Self::open_at(&path)
     }
 

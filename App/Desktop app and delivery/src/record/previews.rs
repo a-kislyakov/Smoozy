@@ -273,9 +273,8 @@ pub enum WhatThePublicationDid {
     /// **The copy is held**, and any copy it replaced is handed back to be
     /// taken off this computer.
     ItIsHeld { replaced: Option<PathBuf> },
-    /// **The frame is no longer the record's** — the entry was deleted, or the
-    /// age sweep cleared it, while the fetch was on its way. The fetched copy
-    /// is handed back to be taken off this computer, so it outlives nothing.
+    /// **The frame is no longer the record's** — the entry was deleted while
+    /// the fetch was on its way. The fetched copy is handed back to be taken off this computer, so it outlives nothing.
     NothingHoldsIt,
 }
 
@@ -355,11 +354,22 @@ pub fn the_production_is_gone(
 /// 9 on the 0.4.0 test copy.
 ///
 /// **Nothing else makes it true**: a production the machine says is gone
-/// takes its row ([`the_production_is_gone`]), and the age sweep takes a held
-/// copy's row and queues no fetch (`Queue & History` P4a), so neither reads as on its way.
+/// takes its row ([`the_production_is_gone`]), and the age sweep clears a held
+/// copy and queues no fetch (`Queue & History` P4a), so neither reads as on its way.
 pub fn a_main_copy_is_on_its_way(connection: &rusqlite::Connection, job: &Identity) -> Result<bool, RecordFailure> {
     Ok(connection.query_row(
         "SELECT count(*) > 0 FROM job_record_preview WHERE job = ?1 AND owed = 1 AND main_copy = 1 AND copy IS NULL",
+        [job.as_text()],
+        |row| row.get(0),
+    )?)
+}
+
+/// **The job had a picture, and age took the last of them**: a main copy was
+/// published here once and none is held now.
+pub fn every_main_copy_was_cleared(connection: &rusqlite::Connection, job: &Identity) -> Result<bool, RecordFailure> {
+    Ok(connection.query_row(
+        "SELECT count(*) > 0 AND count(copy) = 0 FROM job_record_preview
+         WHERE job = ?1 AND main_copy = 1 AND published_on_this_computer_at IS NOT NULL",
         [job.as_text()],
         |row| row.get(0),
     )?)
@@ -453,11 +463,13 @@ pub fn every_copy_held(connection: &rusqlite::Connection) -> Result<Vec<AFrameOf
     )
 }
 
-/// **`State, identity and recovery` R20: the copy alone.** The frame goes from
-/// the set — the job record, its ending, its times and its figures are
-/// untouched — **and nothing is written in its place**: a pass writes no
-/// durable state of its own. Only the copy the sweep judged is cleared, so a
-/// copy a fetch replaced meanwhile is judged at the next pass.
+/// **`State, identity and recovery` R20: the copy alone.** The frame keeps its
+/// place in the set with the moment its copy was published and no copy, which
+/// is what lets the entry say its preview was cleared (as added there
+/// 2026-12-23); until then the whole row went. No fetch is owed for it. The
+/// job record, its ending, its times and its figures are untouched. Only the
+/// copy the sweep judged is cleared, so a copy a fetch replaced meanwhile is
+/// judged at the next pass.
 pub fn the_copy_is_cleared(
     connection: &rusqlite::Connection,
     job: &Identity,
@@ -468,7 +480,7 @@ pub fn the_copy_is_cleared(
         return Ok(());
     };
     connection.execute(
-        "DELETE FROM job_record_preview WHERE job = ?1 AND frame = ?2 AND copy = ?3",
+        "UPDATE job_record_preview SET copy = NULL, owed = 0 WHERE job = ?1 AND frame = ?2 AND copy = ?3",
         rusqlite::params![job.as_text(), frame, text],
     )?;
     Ok(())

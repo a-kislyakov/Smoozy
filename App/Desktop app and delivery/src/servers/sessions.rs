@@ -144,6 +144,16 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> AStream for T {}
 /// larger one holds the point longer. Added 2026-11-12.
 pub const ONE_READING_OF_A_STREAM_TAKES: u64 = 4 * 64 * 1024;
 
+/// **`Server protocol and transfers` §1.1 item 2, *every answer has a limit*,
+/// 2026-12-23**: the length of a stream is the server's own word, and the bytes
+/// are held here, so one past the limit is not begun.
+pub fn a_stream_is_not_too_long(from: u64, to: u64) -> Result<(), String> {
+    if to.saturating_sub(from) > smoozy_server_protocol::subsystem::THE_MOST_ONE_STREAM_HOLDS {
+        return Err("The server sent too much output.".to_string());
+    }
+    Ok(())
+}
+
 /// How many times a refusal that came straight after a release is asked again.
 ///
 /// **Not a figure of any plan's.** It bounds the gap between this point letting
@@ -668,7 +678,7 @@ struct ACommand {
 /// provider's firewall dropping every packet. `Servers` K3 then declares the
 /// break from the unanswered keepalive, but the transport library wakes a
 /// write waiting for room only when the machine opens the window again, never
-/// when the connection ends (`russh` 0.63.1, `channels/io/tx.rs`,
+/// when the connection ends (`russh` 0.65.4, `channels/io/tx.rs`,
 /// `poll_writable`). **So on the twelfth pass a 1 GB upload waited for room on
 /// a connection that was already gone and already replaced**, its request
 /// under way for good. **That was the moment the record and the world parted
@@ -1167,6 +1177,12 @@ impl<C: AHeldConnection> ThisServersSessions<C> {
         self.live.lock().map(|live| live.is_some()).unwrap_or(false)
     }
 
+    /// **Whether these two are one server's one point** — a later period has a
+    /// point of its own.
+    pub fn is_the_same_point_as(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.live, &other.live)
+    }
+
     fn ask(&self, ask: AnAsk<C>) -> Result<(), NotLent> {
         let live = self.live.lock().map_err(|_| NotLent::NoConnectionIsLive)?;
         match live.as_ref() {
@@ -1291,6 +1307,7 @@ impl<C: AHeldConnection> ThisServersSessions<C> {
         from: u64,
         to: u64,
     ) -> Result<Vec<u8>, String> {
+        a_stream_is_not_too_long(from, to)?;
         let mut read = Vec::new();
         let mut at = from;
         loop {

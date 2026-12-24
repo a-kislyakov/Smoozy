@@ -341,8 +341,8 @@ pub enum TheCheckEnded {
     /// happen*. Nothing is written.
     CouldNotBeReached,
     /// **The same, where every try came to no answer** (`Server protocol and
-    /// transfers` B10b), so About says the update service did not respond and
-    /// to try again in a few minutes. Nothing is written.
+    /// transfers` B10b), so About says the update service did not respond.
+    /// Nothing is written.
     NothingAnswered,
 }
 

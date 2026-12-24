@@ -68,6 +68,8 @@
 //! document it belongs to.** `Job files and outputs` I14, I19, I20.
 //! `Server protocol and transfers` §1.3.
 
+use std::collections::{HashMap, HashSet};
+
 use smoozy_job_files::attempts::AttemptRecord;
 use smoozy_job_files::composing::TheReadingAndWhatFollows;
 use smoozy_job_files::inventory::{
@@ -80,6 +82,8 @@ use smoozy_job_files::manifest::{
 use smoozy_server_protocol::subsystem::SubsystemFailure;
 
 use smoozy_job_files::reading::Destination;
+use smoozy_queue_history::acting::note::what_a_notes_file_says_was_written;
+use smoozy_rendering::which_frames::{TheSet, WhatTheOutcomeCarries};
 
 use crate::arrangement::TheNarrowing;
 use crate::ending::ANarrowedEntry;
@@ -618,9 +622,108 @@ where
     }))
 }
 
+/// **J9b: which frames of a job that stopped, failed or was given up
+/// finished, as the server's own ending recorded it** — read off the job's
+/// note and matched to files by the job's inventory. Added 2026-12-23.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TheFramesThatFinished {
+    /// Every file the inventory names with a frame, by its whole path.
+    pub the_frame_of: HashMap<Vec<u8>, i64>,
+    pub finished: HashSet<i64>,
+}
+
+impl TheFramesThatFinished {
+    /// The frame a file belongs to, by its whole path on the server.
+    pub fn the_frame_of(&self, source_path: &[u8]) -> Option<i64> {
+        self.the_frame_of.get(source_path).copied()
+    }
+
+    /// **The statement as it speaks about one file's own frame** — the whole
+    /// set is not copied for every file of a job.
+    pub fn the_statement_about(&self, source_path: &[u8]) -> Option<WhatTheOutcomeCarries> {
+        let frame = self.the_frame_of(source_path)?;
+        let (rendered, not_rendered) =
+            if self.finished.contains(&frame) { (vec![frame], Vec::new()) } else { (Vec::new(), vec![frame]) };
+        Some(WhatTheOutcomeCarries::TheSet(TheSet { rendered, not_rendered }))
+    }
+}
+
+/// **J9b, read: the note's completeness statement and the inventory, from the
+/// server, before the walk.**
+///
+/// **A frame finished where every file the inventory expects for it was there
+/// and not empty at the ending** (`Rendering` K18). **The last of them is
+/// doubted too, unless a later frame was already being written**: a file cut
+/// short is there and not empty (`Rendering` K21), so the last frame there may
+/// be the one the ending cut. A later frame's file says it is not (J1), and is
+/// believed on a first attempt alone: a later attempt renders among files an
+/// earlier one left.
+///
+/// **Nothing where any of it could not be read, or where the last frame cannot
+/// be told** — and then J9's mark stays on the whole folder.
+pub async fn read_the_frames_that_finished<R>(
+    reader: &mut R,
+    the_notes_file: &[u8],
+    the_job_record_directory: &[u8],
+) -> Option<TheFramesThatFinished>
+where
+    R: ReadsOneFileOnTheMachine,
+{
+    let note = reader.read_one_whole_file(the_notes_file).await.ok()?;
+    let says = what_a_notes_file_says_was_written(&note)?;
+    let held = read_the_narrowing_material(reader, the_job_record_directory).await;
+    let inventory = match held.inventory {
+        Some(inventory) => inventory,
+        None => {
+            read_the_recorded_reading_the_machine_wrote(
+                reader,
+                the_job_record_directory,
+                says.attempts,
+                held.job_output_folder.as_deref()?,
+            )
+            .await?
+            .inventory?
+        }
+    };
+    let there: HashSet<&[u8]> = says.statement.present.iter().map(Vec::as_slice).collect();
+    let begun: HashSet<&[u8]> = says.statement.present_at_zero_bytes.iter().map(Vec::as_slice).collect();
+    let mut the_frame_of = HashMap::new();
+    let mut whole: HashMap<i64, bool> = HashMap::new();
+    let mut showing: HashSet<i64> = HashSet::new();
+    for entry in &inventory.entries {
+        let Some(frame) = entry.frame else { continue };
+        let path = entry.predicted_path.as_slice();
+        the_frame_of.insert(entry.predicted_path.clone(), frame);
+        *whole.entry(frame).or_insert(true) &= there.contains(path);
+        if there.contains(path) || begun.contains(path) {
+            showing.insert(frame);
+        }
+    }
+    let mut finished: HashSet<i64> = whole.into_iter().filter(|(_, whole)| *whole).map(|(frame, _)| frame).collect();
+    if !finished.is_empty() {
+        let order = match says.attempts {
+            1 => read_the_attempts_order(reader, the_job_record_directory, 1).await,
+            _ => TheOrder::ItCouldNotBeRead,
+        };
+        let the_last = match &order {
+            TheOrder::The(order) => order.frames().iter().rev().find(|frame| finished.contains(frame)).copied(),
+            TheOrder::ItCouldNotBeRead => says.last_frame_figure,
+        }?;
+        let a_later_one_was_begun = match &order {
+            TheOrder::The(order) => {
+                order.frames().iter().rev().take_while(|frame| **frame != the_last).any(|frame| showing.contains(frame))
+            }
+            TheOrder::ItCouldNotBeRead => false,
+        };
+        if !a_later_one_was_begun {
+            finished.remove(&the_last);
+        }
+    }
+    Some(TheFramesThatFinished { the_frame_of, finished })
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
 
     use smoozy_job_files::attempts::TheMapInForce;
     use smoozy_job_files::inventory::{AnEntry, WhichRouteProducedTheName};

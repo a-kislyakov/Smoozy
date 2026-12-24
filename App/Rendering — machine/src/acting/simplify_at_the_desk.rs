@@ -200,7 +200,7 @@ fn the_five() -> Vec<(&'static str, PathBuf)> {
         ("5.0", "SMOOZY_DESK_BLENDER_50", "/Applications/Blender 5.0.1.app/Contents/MacOS/Blender"),
         ("5.1", "SMOOZY_DESK_BLENDER_51", "/Applications/Blender 5.1.2.app/Contents/MacOS/Blender"),
         ("5.2", "SMOOZY_DESK_BLENDER_52", "/Applications/Blender 5.2.4.app/Contents/MacOS/Blender"),
-        ("5.3", "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.app/Contents/MacOS/Blender"),
+        ("5.3", "SMOOZY_DESK_BLENDER_53", "/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"),
     ]
     .into_iter()
     .map(|(named, variable, usual)| {
@@ -283,7 +283,11 @@ impl TheWorkersOwnSteps for TheDesksMachine {
         Some(four_values())
     }
     fn write_the_recorded_reading(&mut self, _composed: &TheReadingAndWhatFollows) {}
-    fn ask_the_supervisor_to_place_the_hold(&mut self, reason: &str) -> Option<Identity> {
+    fn ask_the_supervisor_to_place_the_hold(
+        &mut self,
+        reason: &str,
+        _the_file: Option<&SourceReading>,
+    ) -> Option<Identity> {
         panic!("the attempt asked for a hold: {reason}");
     }
     fn walk_the_job_output_folder(&mut self, _at: &str) -> WhatTheWalkOfTheFolderIs {
@@ -455,6 +459,7 @@ fn one_job(
             the_machines_clock: &clock,
             the_manifests_reading: None,
             the_manifests_settings_half: None,
+            the_yeses_given: &[],
         })
     };
     let WhereTheAttemptEnded::TheRenderWasLaunched(mut started) = went.ended else {

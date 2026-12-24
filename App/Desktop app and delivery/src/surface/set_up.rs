@@ -493,13 +493,7 @@ pub(crate) mod words {
 
     // ── Pointing at a build — `Design/Server Setup § Pointing at a build on
     // your own computer`
-    pub const INSTALLING_YOUR_BUILD: &str = "Installing your build";
-    pub const SENDING: &str = "Uploading —";
     pub const OF: &str = "of";
-    pub const IT_SHOWS_IN: &str = "It shows in";
-    pub const TRANSFERS: &str = "Transfers";
-    pub const WITH_YOUR_OTHER_UPLOADS: &str = "with your other uploads.";
-    pub const STOP: &str = "Stop";
 
     // ── Below the floor — `Design/Server Setup § The below-4.5 warning`
     pub const THIS_BUILD_IS_BLENDER: &str = "This build is Blender";
@@ -710,6 +704,15 @@ pub(crate) mod words {
     }
     pub const ITS_PROGRAM_IS_BEING_INSTALLED: &str =
         "Smoozy on this server is already being installed.";
+    /// **The same, where the server does not say whose install it is**
+    /// (`Rented-server runtime` G1b, 2026-12-22): Smoozy cannot tell whether
+    /// one is running, and an empty claim may be taken over after ten minutes.
+    pub fn an_install_may_be_running() -> String {
+        format!(
+            "Another install may be in progress. Try again in {}.",
+            crate::typography::a_figure_with_its_unit(10, "minutes")
+        )
+    }
     pub const THE_CONNECTION_ENDED: &str = "Connection lost.";
     pub const THE_RUN_WOULD_NOT_START: &str = "Setup did not start on the server.";
     /// **Why a run was refused, and what to do, where the machine said why.**
@@ -770,7 +773,7 @@ pub(crate) mod words {
         "Setup ended. Blender or the GPU driver did not pass the final check.";
     pub const NOTHING_TO_ABANDON: &str = "No unfinished setup to end.";
     pub const THE_ABANDON_DID_NOT_FINISH: &str = "Could not end the setup.";
-    pub const NEEDS_ADMIN_ACCESS_AND_NONE_WAS_GIVEN: &str = "needs admin access; no password given.";
+    pub const NEEDS_ADMIN_ACCESS_AND_NONE_WAS_GIVEN: &str = "needs the server's login password; none was given.";
     // **The Rough what-if answers, share 2 (136): a step the server refused
     // in `Server Setup` E4's one wrong-password sentence says so plainly**,
     // after the step's own failure sentence. Until then the card named only
@@ -2880,6 +2883,13 @@ pub fn a_set_up_act_that_needs_a_connection<R: tauri::Runtime>(
         (THE_READY_ACTION_AFTER_THE_WARNING, _) => {
             the_ready_action_is_driven(app, &queue, server, true)
         }
+        // **`Server Setup` W3's *Install anyway***, on the unpack tool's box.
+        (INSTALL_AFTER_THE_WARNING, _) => {
+            let _ = the_warning_was_gone_past(&server);
+            if let Some((acts, from_the_install_list)) = the_installs_held_behind_the_box(&server) {
+                the_acts_are_pressed(app, queue.inner(), server, acts, from_the_install_list);
+            }
+        }
         // **The stop names the run it is stopping.** Added 2026-09-23, step
         // 10c's fifth pass on Vast: *Stop* on a **Blender install**'s own box
         // answered *Setup stopped.*, which is a sentence about a different act.
@@ -3071,7 +3081,65 @@ fn a_blender_install_is_driven<R: tauri::Runtime>(
         .chain(waiting)
         .map(crate::setting_up::ASetUpAct::AnInstallFromTheList)
         .collect();
-    the_acts_are_pressed(app, queue.inner(), server, acts, from_the_install_list);
+    the_installs_are_pressed(app, std::sync::Arc::clone(queue.inner()), server, acts, from_the_install_list);
+}
+
+/// **A Blender install pressed, by either route: `Server Setup` W3's install
+/// row is judged first**, off the drawing thread because it reads the server.
+/// Where it warns, the installs wait behind the box and its *Install anyway*
+/// begins them; *Not now* leaves them unbegun. *(Added 2026-12-23: the box was
+/// written and nothing opened it.)*
+fn the_installs_are_pressed<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    told: std::sync::Arc<TheOneQueue>,
+    server: String,
+    acts: Vec<crate::setting_up::ASetUpAct>,
+    from_the_install_list: bool,
+) {
+    std::thread::spawn(move || {
+        let Some(point) = the_live_point(&app, &server) else {
+            the_queue_is_told(&told, one_line_about(&server, words::NO_SERVER_IS_CONNECTED));
+            return;
+        };
+        the_queue_is_told(&told, the_install_is_underway_on(&server));
+        if let Some(warning) = the_warning_owed_before_an_install(&app, &point, &server) {
+            the_installs_wait_behind_the_box(&server, acts, from_the_install_list);
+            the_warning_is_held(&server, (warning, false));
+            the_queue_is_told(&told, the_warning_is_owed_on(&server));
+            return;
+        }
+        the_acts_are_pressed(app, &told, server, acts, from_the_install_list);
+    });
+}
+
+/// **The page is told an install's press is being answered**, so *Install
+/// Blender…* carries the mark while the server is read.
+fn the_install_is_underway_on(server: &str) -> Event {
+    Event::about(About::TheRun, THE_ANSWER)
+        .saying("the_install_is_underway", Said::Value(Verbatim::new("yes")))
+        .saying("server", Said::Value(Verbatim::new(server)))
+}
+
+/// The installs one press asked for, and whether they came from the list.
+type TheInstallsPressed = (Vec<crate::setting_up::ASetUpAct>, bool);
+
+/// **The installs waiting behind the unpack tool's box, per server.** Run-held,
+/// like the box itself.
+fn the_installs_behind_boxes() -> &'static Mutex<std::collections::HashMap<String, TheInstallsPressed>> {
+    static HELD: std::sync::OnceLock<Mutex<std::collections::HashMap<String, TheInstallsPressed>>> =
+        std::sync::OnceLock::new();
+    HELD.get_or_init(Default::default)
+}
+
+fn the_installs_wait_behind_the_box(server: &str, acts: Vec<crate::setting_up::ASetUpAct>, from_the_install_list: bool) {
+    if let Ok(mut held) = the_installs_behind_boxes().lock() {
+        held.insert(server.to_string(), (acts, from_the_install_list));
+    }
+}
+
+/// Taken once, so a second press of *Install anyway* begins nothing.
+fn the_installs_held_behind_the_box(server: &str) -> Option<TheInstallsPressed> {
+    the_installs_behind_boxes().lock().ok()?.remove(server)
 }
 
 /// **`Server Setup` B7: a build on the user's own computer, picked and
@@ -3113,7 +3181,7 @@ fn a_build_is_chosen<R: tauri::Runtime>(
         // what an earlier run left**, with nothing waiting behind it — **or
         // joins the line where a run stands**, the file picked now and carried
         // (item 6, 2026-10-27).
-        the_acts_are_pressed(app, &told, server, vec![crate::setting_up::ASetUpAct::TheUsersBuild(chosen)], false);
+        the_installs_are_pressed(app, told, server, vec![crate::setting_up::ASetUpAct::TheUsersBuild(chosen)], false);
     });
 }
 
@@ -4140,9 +4208,11 @@ fn the_reason_in(came_to: &crate::setting_up::WhereTheSetUpGot) -> WhatItCameTo 
             Reached::Deferred { because } => {
                 WhatItCameTo::with(words::WORK_STILL_NEEDS_ITS_PROGRAM, because)
             }
-            Reached::APackageTransactionIsInProgress { .. }
-            | Reached::AClaimStandsWhoseOwnerCouldNotBeRead => {
+            Reached::APackageTransactionIsInProgress { .. } => {
                 WhatItCameTo::only(words::ITS_PROGRAM_IS_BEING_INSTALLED)
+            }
+            Reached::AClaimStandsWhoseOwnerCouldNotBeRead => {
+                WhatItCameTo::only(words::an_install_may_be_running())
             }
             // Not reached: a verified placement goes on to the run.
             Reached::Verified => WhatItCameTo::only(""),
@@ -4834,6 +4904,7 @@ pub fn the_setup_under_way_on(server: &str, the_name: impl FnOnce() -> String) -
         panel.the_run_has_ended = true;
         panel.the_setup_includes_blender = false;
         the_telegram_row_is_drawn_on(&mut panel, &server, false);
+        the_builds_upload_is_drawn_on(&mut panel, &server);
         the_servers_window_beside_the_run(&mut panel, crate::setting_up::the_words_are_kept_for(&server), Vec::new());
         return Some(panel);
     }
@@ -4849,6 +4920,7 @@ pub fn the_setup_under_way_on(server: &str, the_name: impl FnOnce() -> String) -
     let kept = crate::setting_up::the_words_are_kept_for(&server);
     let Some(read) = crate::setting_up::the_run_under_way_on(&server) else {
         let mut panel = the_run_before_its_first_reading(called, cancelled);
+        the_builds_upload_is_drawn_on(&mut panel, &server);
         the_servers_window_beside_the_run(&mut panel, kept, Vec::new());
         the_line_is_drawn_on(&mut panel, &server);
         return Some(panel);
@@ -4893,6 +4965,7 @@ pub fn the_setup_under_way_on(server: &str, the_name: impl FnOnce() -> String) -
         crate::setting_up::the_builds_figures_on(&server).as_ref(),
         the_build_asked_for_is_named,
     );
+    the_builds_upload_is_drawn_on(&mut panel, &server);
     the_line_is_drawn_on(&mut panel, &server);
     Some(panel)
 }
@@ -6584,6 +6657,9 @@ pub const THE_READY_ACTION: &str = "the-ready-action";
 /// *Set up anyway*. The same act, with the warning already shown. Added
 /// 2026-09-27.
 pub const THE_READY_ACTION_AFTER_THE_WARNING: &str = "the-ready-action-after-the-warning";
+/// **`Server Setup` W3's *Install anyway***, on the unpack tool's box: the
+/// installs the box was shown for go ahead. Added 2026-12-23.
+pub const INSTALL_AFTER_THE_WARNING: &str = "install-after-the-warning";
 pub const ABANDON: &str = "abandon";
 pub const STOP: &str = "stop";
 pub const INSTALL_A_BLENDER: &str = "install-a-blender";
@@ -8256,6 +8332,41 @@ pub fn the_builds_steps_are_named_and_counted(
     }
 }
 
+/// **The user's own build going up, as a step of the card** — *Upload your
+/// build*, after *Check what is installed*, with *118 of 312 MB* beside it, and
+/// *done* once it has landed. It is in no record of the run's: the upload is
+/// this computer's own (`Design/Server Setup § Pointing at a build on your own
+/// computer`). Added 2026-12-23.
+fn the_builds_upload_is_drawn_on(panel: &mut TheRunPanel, server: &str) {
+    use crate::setting_up::TheBuildsUpload;
+    let Some(upload) = crate::setting_up::the_builds_upload_on(server) else {
+        return;
+    };
+    let (mark, said, colour, the_figure) = match upload {
+        TheBuildsUpload::Going(count) => ("now", None, the_marks_colour::PLAIN, Some(the_downloads_figure(count))),
+        TheBuildsUpload::Landed => ("done", Some(plainly(words::DONE)), the_marks_colour::DONE, None),
+    };
+    let after = panel.steps.iter().position(|step| step.boundary == Boundary::Started).map_or(0, |at| at + 1);
+    panel.steps.insert(
+        after,
+        AStepLine {
+            // The place the download has in a run that fetches its Blender;
+            // this run's own list never holds that boundary.
+            boundary: Boundary::Fetched,
+            name: Prose::new(words::UPLOAD_YOUR_BUILD),
+            mark: Verbatim::new(mark),
+            said,
+            colour: Verbatim::new(colour),
+            note: None,
+            the_failure: None,
+            the_figure,
+        },
+    );
+    if matches!(upload, TheBuildsUpload::Going(_)) {
+        panel.the_state_is_underway = false;
+    }
+}
+
 /// **The download's figure** — *214 of 352 MB*, or *214 MB* with no whole.
 /// **Whole megabytes, a million bytes each, rounded down**, so the figure
 /// never says more has arrived than has.
@@ -8336,6 +8447,11 @@ pub struct TheWorkWarning {
     pub the_live_jobs: Vec<ALiveJobLine>,
     pub not_now: Prose,
     pub go_ahead: Prose,
+    /// **Whether *go ahead* is red** (`Design/Design values`), so Return never
+    /// presses it: it stops a render, or replaces or discards what is there.
+    pub it_is_red: bool,
+    /// **The act *go ahead* asks for**, for the page to hand back.
+    pub goes_ahead_as: Verbatim,
 }
 
 /// **W3's ready-action row**, which warns where the run carries driver work or
@@ -8371,6 +8487,10 @@ pub fn the_ready_actions_warning(
             .collect(),
         not_now: Prose::new(words::NOT_NOW),
         go_ahead: Prose::new(words::SET_UP_ANYWAY),
+        // **Red where the restart cuts a render** (the build runner's ruling
+        // of 2026-12-23); a waiting job is only delayed.
+        it_is_red: live.iter().any(|(_, state)| matches!(state, LiveState::Rendering)),
+        goes_ahead_as: Verbatim::new(THE_READY_ACTION_AFTER_THE_WARNING),
     }
 }
 
@@ -8385,6 +8505,8 @@ pub fn the_warning_before_replacing_another_copys_setup() -> TheWorkWarning {
         the_live_jobs: Vec::new(),
         not_now: Prose::new(words::NOT_NOW),
         go_ahead: Prose::new(words::REPLACE),
+        it_is_red: true,
+        goes_ahead_as: Verbatim::new(THE_READY_ACTION_AFTER_THE_WARNING),
     }
 }
 
@@ -8398,6 +8520,8 @@ pub fn the_warning_before_discarding_an_older_programs_job() -> TheWorkWarning {
         the_live_jobs: Vec::new(),
         not_now: Prose::new(words::NOT_NOW),
         go_ahead: Prose::new(words::DISCARD_AND_SET_UP),
+        it_is_red: true,
+        goes_ahead_as: Verbatim::new(THE_READY_ACTION_AFTER_THE_WARNING),
     }
 }
 
@@ -8432,6 +8556,8 @@ pub fn the_unpack_tools_warning(live: &[(String, LiveState)]) -> TheWorkWarning 
             .collect(),
         not_now: Prose::new(words::NOT_NOW),
         go_ahead: Prose::new(words::INSTALL_ANYWAY),
+        it_is_red: false,
+        goes_ahead_as: Verbatim::new(INSTALL_AFTER_THE_WARNING),
     }
 }
 
@@ -8463,7 +8589,10 @@ pub fn the_warning_before_the_ready_action(
     let a_render_is_running = live
         .iter()
         .any(|(_, state)| matches!(state, LiveState::Rendering));
-    Some((the_ready_actions_warning(&named, &[]), a_render_is_running))
+    let mut warning = the_ready_actions_warning(&named, &[]);
+    // A render nothing names is cut all the same.
+    warning.it_is_red = a_render_is_running;
+    Some((warning, a_render_is_running))
 }
 
 /// **`Queue & History` §17's live set, off one queue reading**: every job the
@@ -8514,6 +8643,64 @@ fn the_warning_owed_before_the_ready_action<R: tauri::Runtime>(
     if another_copys_setup_stands(the_live_connection_read) {
         return Some((the_warning_before_replacing_another_copys_setup(), false));
     }
+    let live = the_live_work_on(app, point, server)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()?;
+    let mut taking = crate::setting_up::TheOpeningReadingsOverThePoint { sessions: point };
+    let it_restarts = runtime.block_on(crate::setting_up::the_ready_action_carries_a_restart(
+        point,
+        &mut taking,
+    ));
+    the_warning_before_the_ready_action(&live, it_restarts)
+}
+
+/// **`Server Setup` W3's install row, judged against the server now**: whether
+/// the unpack tool is there, by the run's own probe, and only where it is not,
+/// the live work. Added 2026-12-23.
+fn the_warning_owed_before_an_install<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    point: &crate::servers::sessions::ThisServersSessions,
+    server: &str,
+) -> Option<TheWorkWarning> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()?;
+    if runtime.block_on(crate::setting_up::the_unpack_tool_is_there(point)) {
+        return None;
+    }
+    the_warning_before_an_install(false, &the_live_work_on(app, point, server)?)
+}
+
+/// **Whether `Server Setup` W3's install row warns, and what it says**: only
+/// where the unpack tool goes on first and there is live work. A live job
+/// nothing names still counts, as [`the_warning_before_the_ready_action`] has
+/// it.
+pub fn the_warning_before_an_install(
+    the_unpack_tool_is_there: bool,
+    live: &[(Option<String>, LiveState)],
+) -> Option<TheWorkWarning> {
+    if the_unpack_tool_is_there || live.is_empty() {
+        return None;
+    }
+    let named: Vec<(String, LiveState)> = live
+        .iter()
+        .filter_map(|(name, state)| name.clone().map(|name| (name, *state)))
+        .collect();
+    Some(the_unpack_tools_warning(&named))
+}
+
+/// **The server's live work, named** ([`the_live_set_named`]), off a fresh
+/// queue reading or, where the server does not answer, the period's last one.
+/// Nothing where there is none, or where no placement is recorded.
+fn the_live_work_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    point: &crate::servers::sessions::ThisServersSessions,
+    server: &str,
+) -> Option<Vec<(Option<String>, LiveState)>> {
+    use tauri::Manager;
     let started = app.try_state::<std::sync::Mutex<crate::start::Started>>()?;
     let record = crate::keys::TheRunsRecord {
         started: started.inner(),
@@ -8561,19 +8748,7 @@ fn the_warning_owed_before_the_ready_action<R: tauri::Runtime>(
                 .map(|note| crate::surface::the_queue::what_a_job_is_called(Some(&note.label), None))
         })
     });
-    if live.is_empty() {
-        return None;
-    }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .ok()?;
-    let mut taking = crate::setting_up::TheOpeningReadingsOverThePoint { sessions: point };
-    let it_restarts = runtime.block_on(crate::setting_up::the_ready_action_carries_a_restart(
-        point,
-        &mut taking,
-    ));
-    the_warning_before_the_ready_action(&live, it_restarts)
+    (!live.is_empty()).then_some(live)
 }
 
 /// **The warnings shown and not yet answered, per server**, with whether each
@@ -8644,25 +8819,8 @@ pub fn the_work_warning(server: String) -> Option<TheWorkWarning> {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// The two boxes on the pointed-at route — `Server Setup` B7 and B7a
+// The box on the pointed-at route — `Server Setup` B7a
 // ════════════════════════════════════════════════════════════════════════════
-
-/// **The send, which is an ordinary upload** — a fifth kind for one file would
-/// make the user look in two places for one answer.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct TheBuildGoingUp {
-    pub title: Prose,
-    /// The file's own name and size. Values.
-    pub file: Verbatim,
-    pub size: Verbatim,
-    pub sent: Words,
-    pub it_shows_in: Prose,
-    pub transfers: Prose,
-    pub with_your_other_uploads: Prose,
-    pub stop: Prose,
-    /// How far along, nought to one hundred. A value.
-    pub how_far_along: Verbatim,
-}
 
 /// **B7a: the below-floor warning, fired between the version answer and the
 /// publication.**
@@ -8720,26 +8878,6 @@ pub fn the_question_on(server: &str) -> Option<TheBelowTheFloorWarning> {
         .map(the_below_the_floor_warning)
 }
 
-/// **B7's send, composed.**
-pub fn the_build_going_up(name: &str, size: &str, sent: &str, how_far_along: u8) -> TheBuildGoingUp {
-    TheBuildGoingUp {
-        title: Prose::new(words::INSTALLING_YOUR_BUILD),
-        file: Verbatim::new(name),
-        size: Verbatim::new(size),
-        sent: Words {
-            lead: Prose::new(words::SENDING),
-            values: vec![Verbatim::new(sent), Verbatim::new(size)],
-            rest: None,
-            the_rest_joins: false,
-        },
-        it_shows_in: Prose::new(words::IT_SHOWS_IN),
-        transfers: Prose::new(words::TRANSFERS),
-        with_your_other_uploads: Prose::new(words::WITH_YOUR_OTHER_UPLOADS),
-        stop: Prose::new(words::STOP),
-        how_far_along: Verbatim::new(how_far_along.to_string()),
-    }
-}
-
 /// Words with no value in them.
 fn plainly(said: &str) -> Words {
     Words {
@@ -8749,10 +8887,6 @@ fn plainly(said: &str) -> Words {
         the_rest_joins: false,
     }
 }
-
-/// **`Design/Server Setup § Installing`: the word between *Uploading —* and the
-/// size.** It is written here so the page holds none of it.
-pub const OF: &str = words::OF;
 
 /// `Server Setup` Y7e: these are local failures before the server can print.
 fn the_setup_failure_reason(came: &crate::setting_up::WhereTheSetUpGot) -> Option<&str> {
@@ -10756,16 +10890,15 @@ theRunCardIsDrawnForAPicture(document.getElementById('setupview'), PANEL);
         assert!(!page.contains("said.the_card.the_action.name, () => theBoxIsClosed()"));
     }
 
-    /// **The folder link opens Files at that folder, and the Transfers link
-    /// goes to Transfers** — `Server Setup` B12a and the links into Transfers
-    /// (must-do 30). Neither is answered as an act any more.
+    /// **The folder link opens Files at that folder** — `Server Setup` B12a
+    /// (must-do 30), and it is not answered as an act. *(The link into
+    /// Transfers went on 2026-12-23 with the build upload's box.)*
     #[test]
-    fn the_folder_and_transfers_links_go_where_they_say() {
+    fn the_folder_link_goes_where_it_says() {
         let page = the_page();
         assert!(page.contains("import { theBrowserIsOpenedAt } from \"./files.js\""));
         assert!(page.contains("theBrowserIsOpenedAt(current, build.folder_bytes)"));
         assert!(page.contains("theCurrentTabIs(FILES)"));
-        assert!(page.contains("theCurrentPlaceIs(TRANSFERS)"));
         assert!(!page.contains("theActIsAskedFor(\"browse\""));
         assert!(!page.contains("theActIsAskedFor(\"transfers\""));
         let files = include_str!("../../web/files.js");
@@ -11093,6 +11226,9 @@ theRunCardIsDrawnForAPicture(document.getElementById('setupview'), PANEL);
         assert!(replace.the_live_jobs.is_empty());
         let discard = the_warning_before_discarding_an_older_programs_job();
         assert_eq!(plain(&discard.go_ahead), "Discard that job and set up");
+        // **Both red, so Return presses neither** (the build runner's ruling of
+        // 2026-12-23; until then *Replace* was not).
+        assert!(discard.it_is_red && replace.it_is_red);
         assert!(plain(&discard.said).contains("that job is lost"));
         the_discard_is_owed_on("batch-1-ruling", true);
         assert!(the_discard_was_owed_on("batch-1-ruling"));
@@ -12754,6 +12890,24 @@ console.log(JSON.stringify(out));"#
             .is_some_and(|said| !said.contains("Refused(")));
     }
 
+    /// **An install is said to be running only where the server names one**
+    /// (`Rented-server runtime` G1b, 2026-12-22): a claim file whose owner
+    /// cannot be read may have been left by a setup that was cut off.
+    #[test]
+    fn an_unreadable_claim_is_never_said_as_an_install_that_is_running() {
+        use smoozy_server_protocol::placement::performing::WhatThePlacementReached as Reached;
+        let said = the_reason_in(&crate::setting_up::WhereTheSetUpGot::ThePlacement {
+            reached: Reached::AClaimStandsWhoseOwnerCouldNotBeRead,
+        })
+        .said;
+        assert_eq!(said, "Another install may be in progress. Try again in 10\u{a0}minutes.");
+        assert!(matches!(
+            crate::servers::the_repair::what_the_placement_came_to(Ok(Reached::AClaimStandsWhoseOwnerCouldNotBeRead)),
+            crate::servers::the_repair::TheRepairsEnding::ItFailed { said, .. }
+                if said == "Another install of Smoozy may be in progress on this server."
+        ));
+    }
+
     /// **No ending's sentence is a debugging rendering**, whichever way a
     /// setup stops. Every value of the endings the driving can hand back is
     /// walked, and none may carry a type's name or a debugging quote.
@@ -12870,6 +13024,10 @@ console.log(JSON.stringify(out));"#
                 words::NEEDS_ADMIN_ACCESS_AND_NONE_WAS_GIVEN
             )
         );
+        // **One name for the password** (2026-12-23): the box asks for the
+        // server's login password, so the line without one names it too.
+        assert!(words::NEEDS_ADMIN_ACCESS_AND_NONE_WAS_GIVEN.contains("the server's login password"));
+        assert!(the_box("Install the GPU driver", None, false).title.as_str().replace(['\u{a0}', '\u{2019}'], " ").contains("login password"));
     }
 
     /// **Step 10c's Vast pass, fault 4: *What the server said* under a setup
@@ -13569,8 +13727,8 @@ console.log(JSON.stringify(out));"#
         // Setup` Y9a), and its ending is said where the line says them all.
         for act in [
             "the_ready_action_is_driven",
-            "a_blender_install_is_driven",
-            "a_build_is_chosen",
+            // Both installs go through it (2026-12-23).
+            "the_installs_are_pressed",
             "a_removal_is_driven",
             "the_telegram_placement_is_driven",
         ] {
@@ -14280,6 +14438,8 @@ console.log(JSON.stringify(out));"#
         let (warning, a_render_was_running) =
             the_warning_before_the_ready_action(&live, true).expect("it warns");
         assert!(a_render_was_running);
+        // **Red: the restart cuts the render** (2026-12-23), so Return does not press it.
+        assert!(warning.it_is_red);
         assert_eq!(warning.title, Prose::new(words::THIS_SERVER_HAS_WORK));
         assert_eq!(warning.go_ahead, Prose::new(words::SET_UP_ANYWAY));
         assert_eq!(
@@ -14299,12 +14459,12 @@ console.log(JSON.stringify(out));"#
         assert!(the_warning_before_the_ready_action(&live, false).is_none());
 
         // **Work waiting only: the box, and no render to carry.**
-        let (_, a_render_was_running) = the_warning_before_the_ready_action(
+        let (warning, a_render_was_running) = the_warning_before_the_ready_action(
             &[a_live_job(Some("Bedroom test"), LiveState::Held)],
             true,
         )
         .expect("it warns");
-        assert!(!a_render_was_running);
+        assert!(!a_render_was_running && !warning.it_is_red);
 
         // **A live job nothing names is still work**: the box is drawn with no
         // line for it rather than the restart going ahead unannounced.
@@ -14312,7 +14472,7 @@ console.log(JSON.stringify(out));"#
             the_warning_before_the_ready_action(&[a_live_job(None, LiveState::Rendering)], true)
                 .expect("it warns");
         assert!(warning.the_live_jobs.is_empty());
-        assert!(a_render_was_running);
+        assert!(a_render_was_running && warning.it_is_red);
     }
 
     /// **`Queue & History` §17's live set, off one queue reading**: waiting,
@@ -14377,40 +14537,150 @@ console.log(JSON.stringify(out));"#
         for (name, text) in THE_SET_UP_STAND_INS {
             std::fs::write(folder.join(name), text).expect("a stand-in is written");
         }
-        // **The box as the application hands it over**, in the shape the
-        // command answers with — every word the application's own.
-        let warning = format!(
-            r#"{{"title":"{}","said":"{}","the_live_jobs":[{{"job":"Kitchen — final","said":"{}"}}],"not_now":"{}","go_ahead":"{}"}}"#,
-            words::THIS_SERVER_HAS_WORK,
-            words::SETTING_UP_RESTARTS,
-            words::RENDERING_AND_A_RESTART,
-            words::NOT_NOW,
-            words::SET_UP_ANYWAY
-        );
-        std::fs::write(folder.join("the-warning.json"), warning).expect("the warning is kept");
-        let ran = std::process::Command::new("node")
-            .arg(folder.join("harness.js"))
-            .current_dir(&folder)
-            .output();
-        let Ok(ran) = ran else {
-            eprintln!("SKIPPED: no Node on this computer, so the Set up tab's page was not run");
-            let _ = std::fs::remove_dir_all(&folder);
-            return;
-        };
+        // **Each box as the application hands it over**: *Set up anyway*, and
+        // from 2026-12-23 the unpack tool's *Install anyway*, each asking for
+        // its own act.
+        let live = [("Kitchen — final".to_string(), LiveState::Rendering)];
+        for (warning, act) in [
+            (the_ready_actions_warning(&live, &[]), THE_READY_ACTION_AFTER_THE_WARNING),
+            (the_unpack_tools_warning(&live), INSTALL_AFTER_THE_WARNING),
+        ] {
+            std::fs::write(folder.join("the-warning.json"), serde_json::to_string(&warning).expect("serialises"))
+                .expect("the warning is kept");
+            let ran = std::process::Command::new("node")
+                .arg(folder.join("harness.js"))
+                .current_dir(&folder)
+                .output();
+            let Ok(ran) = ran else {
+                eprintln!("SKIPPED: no Node on this computer, so the Set up tab's page was not run");
+                let _ = std::fs::remove_dir_all(&folder);
+                return;
+            };
+            assert!(ran.status.success(), "the page did not run: {}", String::from_utf8_lossy(&ran.stderr));
+            assert_eq!(
+                String::from_utf8_lossy(&ran.stdout).trim(),
+                format!(
+                    r#"{{"asked":["the_work_warning"],"title":"{}","lines":["Kitchen — final"],"afterNotNow":[],"afterGoingAhead":[{{"act":"{act}","server":"server-1"}}]}}"#,
+                    warning.title.as_str(),
+                )
+            );
+        }
         let _ = std::fs::remove_dir_all(&folder);
-        assert!(
-            ran.status.success(),
-            "the page did not run: {}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stdout).trim(),
-            format!(
-                r#"{{"asked":["the_work_warning"],"title":"{}","lines":["Kitchen — final"],"afterNotNow":[],"afterGoingAhead":[{{"act":"{}","server":"server-1"}}]}}"#,
-                words::THIS_SERVER_HAS_WORK,
-                THE_READY_ACTION_AFTER_THE_WARNING
-            )
-        );
+    }
+
+    /// **`Server Setup` W3's install row: an install warns only where the
+    /// unpack tool goes on first and there is live work** (`Design/Server
+    /// Setup § A long step`). Until 2026-12-23 the box was written and nothing
+    /// opened it. **Its installs wait behind it, and begin once.**
+    #[test]
+    fn an_install_that_needs_the_unpack_tool_asks_first_where_jobs_are_live() {
+        let live = [a_live_job(Some("Kitchen"), LiveState::Rendering), a_live_job(None, LiveState::Waiting)];
+        let warning = the_warning_before_an_install(false, &live).expect("it warns");
+        assert_eq!(warning.title, Prose::new(words::UNPACK_TOOL_FIRST));
+        assert_eq!(warning.the_live_jobs.len(), 1, "the job nothing names has no line");
+        assert!(!warning.it_is_red, "nothing is lost");
+        assert!(the_warning_before_an_install(true, &live).is_none(), "the tool is there");
+        assert!(the_warning_before_an_install(false, &[]).is_none(), "nothing is live");
+
+        let server = "the-unpack-tools-box";
+        let acts = vec![
+            crate::setting_up::ASetUpAct::AnInstallFromTheList("5.2.2".into()),
+            crate::setting_up::ASetUpAct::AnInstallFromTheList("4.5.14".into()),
+        ];
+        the_installs_wait_behind_the_box(server, acts.clone(), true);
+        assert_eq!(the_installs_held_behind_the_box(server), Some((acts, true)));
+        assert_eq!(the_installs_held_behind_the_box(server), None, "a second press begins them again");
+
+        // **Both routes to an install are judged**, and the box's own act is taken.
+        let source = include_str!("set_up.rs");
+        let body_of = |opening: &str| {
+            source.split(opening).nth(1).and_then(|rest| rest.split("\n}\n").next()).expect("the act").to_string()
+        };
+        for act in ["a_blender_install_is_driven", "a_build_is_chosen"] {
+            assert!(body_of(&format!("fn {act}<R: tauri::Runtime>(")).contains("the_installs_are_pressed("), "{act}");
+        }
+        let pressed = body_of("fn the_installs_are_pressed<R: tauri::Runtime>(");
+        assert!(pressed.find("the_warning_owed_before_an_install(") < pressed.find("the_acts_are_pressed("));
+    }
+
+    /// **The user's own build goes up as a step of the card** — *Upload your
+    /// build*, with how far it has got, then *done* (`Design/Server Setup §
+    /// Pointing at a build on your own computer`). Until 2026-12-23 the card
+    /// said nothing of it.
+    #[test]
+    fn a_build_going_up_is_a_step_of_the_card_with_its_figure() {
+        use crate::setting_up::{the_builds_upload_stands, TheBuildsUpload, TheStepsCount};
+        let server = "a-build-going-up";
+        let count = |so_far| TheBuildsUpload::Going(TheStepsCount { so_far, whole: Some(312_400_000) });
+        assert!(!the_builds_upload_stands(server, Some(count(0))), "kept with no run there");
+        assert!(crate::setting_up::a_run_begins(server, SetupKind::ABlenderInstall));
+        let panel = || the_setup_under_way_on(server, || "Vast 4090".to_string()).expect("the card's run");
+        let rows = |panel: &TheRunPanel| -> Vec<(String, String, Option<String>)> {
+            panel
+                .steps
+                .iter()
+                .map(|step| {
+                    let figure = step.the_figure.as_ref().map(|figure| {
+                        [Some(figure.so_far.as_str()), figure.of.as_ref().map(|it| it.as_str()), figure.whole.as_ref().map(|it| it.as_str())]
+                            .into_iter()
+                            .flatten()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    });
+                    (step.name.as_str().replace('\u{a0}', " "), step.mark.as_str().to_string(), figure)
+                })
+                .collect()
+        };
+        let upload = |mark: &str, figure: Option<&str>| {
+            (words::UPLOAD_YOUR_BUILD.to_string(), mark.to_string(), figure.map(str::to_string))
+        };
+
+        // **Before the run's first reading it is the one step.**
+        assert!(the_builds_upload_stands(server, Some(count(0))));
+        let mb = crate::typography::BETWEEN_A_FIGURE_AND_ITS_UNIT;
+        assert_eq!(rows(&panel()), [upload("now", Some(&format!("0 of 312{mb}MB")))]);
+
+        let read = crate::setting_up::TheSetupAsRead {
+            the_run_holds_the_machine: true,
+            record: TheSetupRecord {
+                kind: SetupKind::ABlenderInstall,
+                the_composed_list: vec![Boundary::Started, Boundary::Tooling, Boundary::Blender, Boundary::Done],
+                the_boundaries_reached: vec![a_boundary(Boundary::Started, WhatTheStepDid::Performed)],
+                ending: None,
+            },
+            still_open: true,
+            the_step_in_flight: None,
+            the_admin_step_recorded_as_started: None,
+            the_clock: String::new(),
+        };
+        assert!(crate::setting_up::the_run_is_read_under_way(server, &read));
+        assert!(the_builds_upload_stands(server, Some(count(118_900_000))));
+        assert!(!the_builds_upload_stands(server, Some(count(118_900_000))), "told of a figure that did not move");
+        let going = panel();
+        assert!(!going.the_state_is_underway, "the state line and the step both turn");
+        let drawn = rows(&going);
+        assert_eq!(drawn.len(), 5);
+        assert_eq!((drawn[0].1.as_str(), &drawn[1]), ("done", &upload("now", Some(&format!("118 of 312{mb}MB")))));
+
+        // **Landed, it reads *done* while the rest of the run goes on.**
+        assert!(the_builds_upload_stands(server, Some(TheBuildsUpload::Landed)));
+        let mut unpacking = read.clone();
+        unpacking.the_step_in_flight = Some(Boundary::Tooling);
+        assert!(crate::setting_up::the_run_is_read_under_way(server, &unpacking));
+        let drawn = rows(&panel());
+        assert_eq!((&drawn[1], drawn[2].1.as_str()), (&upload("done", None), "now"));
+
+        // **Kept as the run ends, and gone when the next one begins.**
+        crate::setting_up::a_run_ends(server);
+        assert_eq!(rows(&panel())[1], upload("done", None));
+        assert!(crate::setting_up::a_run_begins(server, SetupKind::ABlenderInstall));
+        assert!(rows(&panel()).is_empty());
+        crate::setting_up::a_run_ends(server);
+
+        // **The drawing's `su-point` is the card, and never a box.**
+        let drawing = the_mockup();
+        assert!(drawing.contains(r#"<div class="sucard" id="bupoint" hidden>"#));
+        assert!(!drawing.contains("Installing your build"));
     }
 
     /// **`su-connect` — just after *Add and set up*, while the connection it
@@ -15355,6 +15625,7 @@ export function theNewestWordsStayInView() {}"#
                     .replace("THE_INSTALLED", &as_the_page_hears(installed.clone()))
                     .replace("THE_STOPS_ENDING", &as_the_page_hears(a_stop.clone())),
                 "the-underway-shape.js" => r#"export function theMarkOnAControl(control) { control.classList.add("uway"); return control; }
+export function theMarkComesOffAControl(control) { control.classList.remove("uway"); return control; }
 export function theMarkOnARow() { return document.createElement("i"); }
 export function theMarkOverAPane() { const cover = document.createElement("div"); cover.className = "underway-pane"; return cover; }"#
                     .to_string(),
@@ -19232,6 +19503,7 @@ export function theNewestWordsStayInView() {}"#,
         (
             "the-underway-shape.js",
             r#"export function theMarkOnAControl(control) { return control; }
+export function theMarkComesOffAControl(control) { return control; }
 export function theMarkOnARow() { return document.createElement("i"); }
 export function theMarkOverAPane() { return document.createElement("div"); }"#,
         ),

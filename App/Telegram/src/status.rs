@@ -217,9 +217,8 @@ fn a_frame_button_on(
 
 /// **`Telegram` C1, C2 and C2a — the message's text.** The words are the
 /// design's (`Preparation/Design/Mockup/Smoozy.html`, `#tgview`, the kept-current
-/// message): the server's label, the job, *Rendering*, *This frame*, *GPU
-/// memory*, *Disk free*, *Uptime* (*Using* and *Up* until step 13's words
-/// sweep), and **the moment written into the text as a complete UTC date and
+/// message): the server's label, the job, *Rendering*, *VRAM* and
+/// *Free disk* (the window's own names since 2026-12-23), *Uptime*, and **the moment written into the text as a complete UTC date and
 /// 24-hour time with seconds, `UTC` said** (C2a). No time zone is converted and
 /// nothing is subtracted across two clocks (C2; `State, identity and recovery` D5).
 ///
@@ -253,7 +252,7 @@ pub fn compose(status: &TheStatus, now: SystemTime) -> AMarkedText {
         }
         AReading::Unavailable => "unavailable".to_string(),
     };
-    lines.push(format!("GPU memory: {card} \u{b7} Disk free: {disk}"));
+    lines.push(format!("VRAM: {card} \u{b7} Free disk: {disk}"));
     lines.push(format!(
         "Uptime: {}",
         match &status.uptime {
@@ -1543,11 +1542,11 @@ pub(crate) mod tests {
             server_label: "RunPod 4090".into(),
             doing: WhatTheMachineIsDoing::Rendering {
                 job_label: "Kitchen \u{2014} final".into(),
-                detail: Some("Interior".into()),
+                detail: None,
                 frame: 148,
                 of: 240,
                 percent: 62,
-                this_frame: Some("View Layer 2 of 2 \u{b7} 812 of 2048 samples".into()),
+                this_frame: None,
                 finishing: false,
             },
             card_memory: AReading::Taken { value: CardMemory { used_gb: 18.2, total_gb: 24.0 }, at: now },
@@ -1564,8 +1563,7 @@ pub(crate) mod tests {
     fn the_message_says_what_the_design_draws() {
         assert_eq!(
             compose(&rendering(), at(THE_DESIGNS_MOMENT)),
-            "RunPod 4090\nKitchen \u{2014} final \u{b7} Interior\nRendering: frame 148 of 240 \u{b7} 62%\n\
-             This frame: View Layer 2 of 2 \u{b7} 812 of 2048 samples\nGPU memory: 18.2 of 24 GB \u{b7} Disk free: 61 GB\n\
+            "RunPod 4090\nKitchen \u{2014} final\nRendering: frame 148 of 240 \u{b7} 62%\nVRAM: 18.2 of 24 GB \u{b7} Free disk: 61 GB\n\
              Uptime: 4 hours 12 minutes\nUpdated 12 Aug 2026, 14:22:07 UTC"
         );
     }
@@ -1609,7 +1607,7 @@ pub(crate) mod tests {
         status.disk_free_gb = AReading::Unavailable;
         status.uptime = TheUptime::Read(AReading::Unavailable);
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.contains("\nGPU memory: unavailable \u{b7} Disk free: unavailable\n"), "{text}");
+        assert!(text.contains("\nVRAM: unavailable \u{b7} Free disk: unavailable\n"), "{text}");
         assert!(text.contains("\nUptime: unavailable\n"), "{text}");
     }
 
@@ -1619,7 +1617,7 @@ pub(crate) mod tests {
     fn a_reading_taken_at_another_moment_says_its_moment() {
         let mut status = rendering();
         status.disk_free_gb = AReading::Taken { value: 61.0, at: at(THE_DESIGNS_MOMENT - 4) };
-        assert!(compose(&status, at(THE_DESIGNS_MOMENT)).contains("Disk free: 61 GB (as of 12 Aug 2026, 14:22:03 UTC)"));
+        assert!(compose(&status, at(THE_DESIGNS_MOMENT)).contains("Free disk: 61 GB (as of 12 Aug 2026, 14:22:03 UTC)"));
     }
 
     #[test]
@@ -1627,7 +1625,7 @@ pub(crate) mod tests {
         let mut status = rendering();
         status.doing = WhatTheMachineIsDoing::NothingRendering { quiet_for: Some(Duration::from_secs(30 * 60)) };
         assert!(compose(&status, at(THE_DESIGNS_MOMENT))
-            .contains("RunPod 4090\nIdle for 30 minutes.\nGPU memory:"));
+            .contains("RunPod 4090\nIdle for 30 minutes.\nVRAM:"));
     }
 
     /// **`Queue & History` R4 on the status message: a render with no figure
@@ -1645,7 +1643,7 @@ pub(crate) mod tests {
             finishing: false,
         };
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.starts_with("RunPod 4090\nKitchen\nRendering.\nGPU memory:"), "{text}");
+        assert!(text.starts_with("RunPod 4090\nKitchen\nRendering.\nVRAM:"), "{text}");
         assert!(!text.contains("Frame 0"), "{text}");
     }
 
@@ -1657,7 +1655,7 @@ pub(crate) mod tests {
         let mut status = rendering();
         status.doing = WhatTheMachineIsDoing::Stopping { job_label: "Kitchen \u{2014} final".into() };
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.starts_with("RunPod 4090\nKitchen \u{2014} final\nStopping.\nGPU memory: 18.2 of 24 GB"), "{text}");
+        assert!(text.starts_with("RunPod 4090\nKitchen \u{2014} final\nStopping.\nVRAM: 18.2 of 24 GB"), "{text}");
         assert!(!text.contains("frame") && !text.contains('%') && !text.contains("This frame"), "{text}");
         assert_eq!(status.doing.the_job_label(), Some("Kitchen \u{2014} final"));
     }
@@ -2089,7 +2087,7 @@ pub(crate) mod tests {
         let mut status = rendering();
         status.doing = WhatTheMachineIsDoing::WaitingOnYou { job_label: "Kitchen \u{2014} final".into() };
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.contains("RunPod 4090\nKitchen \u{2014} final\nNeeds your answer. Nothing is rendering.\nGPU memory:"), "{text}");
+        assert!(text.contains("RunPod 4090\nKitchen \u{2014} final\nNeeds your answer. Nothing is rendering.\nVRAM:"), "{text}");
         assert!(!text.contains("nothing waiting") && !text.contains("Idle"));
         status.doing = WhatTheMachineIsDoing::Queued { job_label: "Turntable".into() };
         // **One word for a waiting job, the app's own** — the four questions,
@@ -2105,7 +2103,7 @@ pub(crate) mod tests {
         let mut status = rendering();
         status.doing = WhatTheMachineIsDoing::WaitingForTheDriverUpdate { job_label: "Kitchen \u{2014} night".into() };
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.contains("RunPod 4090\nKitchen \u{2014} night\nWaiting for driver update.\nGPU memory:"), "{text}");
+        assert!(text.contains("RunPod 4090\nKitchen \u{2014} night\nWaiting for driver update.\nVRAM:"), "{text}");
         assert!(!text.to_lowercase().contains("waiting on you"), "{text}");
         assert!(!text.to_lowercase().contains("needs your answer"), "{text}");
         assert!(!text.contains("until you answer"), "{text}");
@@ -2189,7 +2187,7 @@ pub(crate) mod tests {
         let mut status = rendering();
         status.doing = WhatTheMachineIsDoing::RunningAgain { job_label: "Kitchen".into() };
         let text = compose(&status, at(THE_DESIGNS_MOMENT));
-        assert!(text.contains("Kitchen\nInterrupted. Retrying.\nGPU memory:"), "{text}");
+        assert!(text.contains("Kitchen\nInterrupted. Retrying.\nVRAM:"), "{text}");
         assert!(!text.contains("frame") && !text.contains('%') && !text.contains("This frame"));
         assert_eq!(TheWantedButtons::for_the(&says.state).a_frame, false);
         assert!(kitchen_rendering(1, false).state.the_line("Kitchen").unwrap().starts_with("Rendering:"));

@@ -117,6 +117,7 @@ use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
+use smoozy_download::acting::record_directory::{read_the_frames_that_finished, TheFramesThatFinished};
 use smoozy_download::acting::revealing::{open_every_place, OpensAFolder};
 use smoozy_file_browser::already_exists::CollisionAnswer;
 use smoozy_download::arrangement::{DesiredState, KeepsTheArrangement, TheNarrowing};
@@ -364,6 +365,12 @@ pub(crate) mod words {
         "downloaded frames may be incomplete — the job stopped while writing them.";
     pub const MAY_BE_INCOMPLETE_ONE: &str =
         "downloaded frame may be incomplete — the job stopped while writing it.";
+    /// **The question before a download, where nothing has been downloaded and
+    /// the job may still be running** (`Design/Transfers § A download meeting
+    /// files already there`, 2026-12-23). The two above are a finished
+    /// auto-download's.
+    pub const MAY_BE_INCOMPLETE_BEFORE: &str = "files may be incomplete.";
+    pub const MAY_BE_INCOMPLETE_BEFORE_ONE: &str = "file may be incomplete.";
     pub const THE_FOLDER_CHANGED: &str = "The download folder changed during the job.";
     pub const FILES_ARE_IN: &str = "files are in";
     pub const FILE_IS_IN: &str = "file is in";
@@ -5214,6 +5221,16 @@ pub enum TheDownloadAnswer {
         /// **`Download` M6's headline: how many of the request already exist** — or
         /// `Download` M6a's *This download may not fit*; absent where neither applies.
         headline: Option<Words>,
+        /// **What stands under the headline where files are already there** —
+        /// what the comparison was, the names, and how many more — the
+        /// upload's own box (`Design/Transfers § A download meeting files
+        /// already there`).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        compared_by: Option<Prose>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        names: Vec<Verbatim>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        and_more: Option<Words>,
         /// **`Download` M6a's size line** (*12 GB to download · 5.0 GB free.*), absent
         /// unless the free-space check is short.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -5303,6 +5320,10 @@ struct TheJobRecordsHere<'a> {
     /// and then everything comes home, the clause's own safe direction.
     /// Added 2026-10-02, the fixes before 0.1.8, fault 3.
     smoozys_own_copies: Vec<Vec<u8>>,
+    /// **`Download` J9b's answer for this job**, read beside the copies:
+    /// nothing where the job has no short ending, or it could not be read —
+    /// and then every file of the folder is doubted.
+    the_frames_that_finished: Option<TheFramesThatFinished>,
 }
 
 impl smoozy_download::acting::enumerating::ReadsTheLocalJobRecords for TheJobRecordsHere<'_> {
@@ -5328,20 +5349,15 @@ impl smoozy_download::acting::enumerating::ReadsTheLocalJobRecords for TheJobRec
         smoozy_download::vouching::WhatTheLocalRecordSays {
             the_file_is_inside_the_jobs_output_folder: inside,
             the_recorded_ending: ending,
-            // **`Rendering` K18's per-frame reckoning is not in the local job
-            // record**, and `Rendering` K22's rule is that an outcome carrying
-            // no statement is never read as an empty one — so the absence is
-            // carried as an absence and `Download` J9b lays the mark over the whole folder.
-            the_completeness_statement: None,
+            the_completeness_statement: self
+                .the_frames_that_finished
+                .as_ref()
+                .and_then(|finished| finished.the_statement_about(source_path)),
         }
     }
 
-    fn the_files_frame(&self, _source_path: &[u8]) -> Option<i64> {
-        // **The inventory is `Job files and outputs` §7's and lives on the
-        // machine**; nothing on this computer names a file's frame for a job
-        // that was not read. **Absent is a value** and `Download` J9b's second bullet gives
-        // such a file the whole-folder mark.
-        None
+    fn the_files_frame(&self, source_path: &[u8]) -> Option<i64> {
+        self.the_frames_that_finished.as_ref()?.the_frame_of(source_path)
     }
 
     fn the_job_whose_output_folder_this_is(
@@ -5417,6 +5433,10 @@ struct WhatTheJobIs {
     /// of what Smoozy placed is read. Added 2026-10-02, the fixes before
     /// 0.1.8, fault 3.
     the_jobs_record_directory: Vec<u8>,
+    /// Where the server keeps the job's note, and the ending learned here —
+    /// what `Download` J9b's reading needs.
+    the_jobs_note: Vec<u8>,
+    ending: Option<smoozy_queue_history::ending::Ending>,
     attempts: u32,
     /// **The `.blend` the job was submitted with, on the machine** (`Queue &
     /// History` N11), which the box's folders are composed against. Added by
@@ -5513,6 +5533,8 @@ fn what_the_job_is_in(
             .and_then(|text| Identity::read_back(IdentityKind::Installation, text)),
         run,
         the_jobs_record_directory: paths.job_record_directory.into_bytes(),
+        the_jobs_note: where_the_jobs_note_sits(&layout, job),
+        ending: held.the_ending_learned(),
         attempts: held.what_the_note_carried.attempts,
         the_blend_path: held.blend_path_on_the_machine.clone(),
         the_setup_it_was_submitted_with: the_setup_the_job_was_submitted_with(connection, job),
@@ -5588,6 +5610,32 @@ struct AJobOnThisServer {
     /// After 0.1.8, the checks' leftovers, item 4.
     record_directory: Vec<u8>,
     attempts: u32,
+    /// Where the server keeps this job's note (`Download` J9b).
+    the_notes_file: Vec<u8>,
+    /// **`Download` J9b's answer, read once the request reaches this job.**
+    the_frames_that_finished: Option<TheFramesThatFinished>,
+}
+
+/// **`Download` J9b: an ending the mark is read for** — the three that can
+/// leave a frame half written. *Finished* marks nothing, and no ending marks
+/// everything.
+fn it_ended_short(ending: Option<smoozy_queue_history::ending::Ending>) -> bool {
+    use smoozy_queue_history::ending::Ending;
+    matches!(ending, Some(Ending::Stopped | Ending::Failed | Ending::GivenUp))
+}
+
+/// **Where a job's note sits on the server**, in the package area's own store
+/// (`Queue & History` N1).
+fn where_the_jobs_note_sits(layout: &smoozy_job_files::layout::TheLayout, job: &Identity) -> Vec<u8> {
+    use smoozy_queue_history::acting::note::{the_notes_file_name, THE_AREA_THE_NOTES_SIT_IN};
+    smoozy_runtime::the_program::the_record_at(
+        &smoozy_runtime::the_program::the_record_at(
+            &layout.area(smoozy_job_files::layout::Area::Package),
+            THE_AREA_THE_NOTES_SIT_IN,
+        ),
+        &the_notes_file_name(job),
+    )
+    .into_bytes()
 }
 
 /// **Every job this desktop tracks on one server, with its output folder
@@ -5646,6 +5694,8 @@ fn the_jobs_on(
             Some(AJobOnThisServer {
                 ending: one.the_ending_learned(),
                 attempts: one.what_the_note_carried.attempts,
+                the_notes_file: where_the_jobs_note_sits(&layout, &one.job),
+                the_frames_that_finished: None,
                 lands_under,
                 job: one.job,
                 label: one.label,
@@ -5682,14 +5732,14 @@ struct TheJobsOnThisServer {
 /// copies home.
 async fn the_jobs_a_browser_request_reaches<R>(
     reader: &mut R,
-    jobs: Vec<AJobOnThisServer>,
+    mut jobs: Vec<AJobOnThisServer>,
     picked: &[Vec<u8>],
 ) -> TheJobsOnThisServer
 where
     R: smoozy_download::acting::record_directory::ReadsOneFileOnTheMachine,
 {
     let mut smoozys_own_copies = Vec::new();
-    for one in &jobs {
+    for one in &mut jobs {
         let folder = trim_the_trailing_slash(&one.output_folder);
         if folder.is_empty() {
             continue;
@@ -5711,6 +5761,10 @@ where
         .await
         {
             smoozys_own_copies.extend(placed.the_copies_still_as_placed());
+        }
+        if it_ended_short(one.ending) {
+            one.the_frames_that_finished =
+                read_the_frames_that_finished(reader, &one.the_notes_file, &one.record_directory).await;
         }
     }
     TheJobsOnThisServer {
@@ -5766,23 +5820,14 @@ impl smoozy_download::acting::enumerating::ReadsTheLocalJobRecords for TheJobsOn
         smoozy_download::vouching::WhatTheLocalRecordSays {
             the_file_is_inside_the_jobs_output_folder: found.is_some(),
             the_recorded_ending: found.and_then(|one| one.ending),
-            // **`Rendering` K18's per-frame reckoning is not in the local job
-            // record**, and `Rendering` K22's rule is that an outcome carrying
-            // no statement is never read as an empty one — so the absence is
-            // carried as an absence and `Download` J9b lays the mark over the
-            // whole folder. **This is the whole-job route's own answer and not
-            // a second copy of the judgement**: `Download` J9's marking itself is
-            // `App/Download/src/vouching.rs`'s and nothing here repeats it.
-            the_completeness_statement: None,
+            the_completeness_statement: found
+                .and_then(|one| one.the_frames_that_finished.as_ref())
+                .and_then(|finished| finished.the_statement_about(source_path)),
         }
     }
 
-    fn the_files_frame(&self, _source_path: &[u8]) -> Option<i64> {
-        // **The inventory is `Job files and outputs` §7's and lives on the
-        // machine**; nothing on this computer names a file's frame for a job
-        // that was not read. **Absent is a value** and `Download` J9b's second
-        // bullet gives such a file the whole-folder mark.
-        None
+    fn the_files_frame(&self, source_path: &[u8]) -> Option<i64> {
+        self.holding(source_path)?.the_frames_that_finished.as_ref()?.the_frame_of(source_path)
     }
 
     fn the_job_whose_output_folder_this_is(
@@ -5872,6 +5917,17 @@ pub async fn a_whole_job_download_is_asked_for<R: tauri::Runtime>(
         Ok(Some(placed)) => placed.the_copies_still_as_placed(),
         Ok(None) | Err(()) => Vec::new(),
     };
+    // **`Download` J9b: which frames finished**, where the job ended short.
+    let the_frames_that_finished = if it_ended_short(is.ending) {
+        read_the_frames_that_finished(
+            &mut crate::servers::a_period::TheRecordDirectorysReadingRoute { sessions: &point },
+            &is.the_jobs_note,
+            &is.the_jobs_record_directory,
+        )
+        .await
+    } else {
+        None
+    };
     // **The job records are read through the same door**, one short act at a
     // time, so nothing holds the one local record while the machine is read.
     let records = TheJobRecordsHere {
@@ -5880,6 +5936,7 @@ pub async fn a_whole_job_download_is_asked_for<R: tauri::Runtime>(
         the_jobs_output_folder: is.the_jobs_output_folder.clone(),
         label: is.label.clone(),
         smoozys_own_copies,
+        the_frames_that_finished,
     };
     // **The counting row is named as the job's rows are** — its label, else
     // its file's name (`an_arrangement_known`; step 10c's Vast-pass fix piece
@@ -5898,6 +5955,7 @@ pub async fn a_whole_job_download_is_asked_for<R: tauri::Runtime>(
             picked: vec![is.the_jobs_output_folder.clone()],
             run: is.run.clone(),
         },
+        None,
         &door,
         &records,
         remaining,
@@ -5971,6 +6029,7 @@ pub async fn a_file_download_is_asked_for<R: tauri::Runtime>(
             picked,
             run: is.run,
         },
+        None,
         &door,
         &records,
         false,
@@ -6189,8 +6248,9 @@ fn the_jobs_box_is_composed(read: &TheJobsBox) -> TheFormatBox {
     let mut the_box = the_format_box_from(&read.knows, &read.record.the_proposal());
     // **The box is the queue's here, so nothing says the formats can be
     // changed later from the queue** (`Design/Render Settings § Submitting`,
-    // the Creator's note 16 on their second notes).
-    the_box.fixed = Some(Words::plain(words::FIXED_ONCE_SUBMITTED));
+    // the Creator's note 16 on their second notes), **nor that the folder
+    // can't be changed**, over the choice of one (2026-12-23).
+    the_box.fixed = None;
     if the_folder_is_fixed(read.arrangement.as_ref()) {
         // **The one folder it was switched on with**, and no other row — kept
         // for *Done*, which hands back row 0 (must-do 18).
@@ -6201,7 +6261,6 @@ fn the_jobs_box_is_composed(read: &TheJobsBox) -> TheFormatBox {
         the_box.the_fixed_folder = Some(Words::plain(words::TO).and(
             the_box.folders.first().map(|one| one.folder.as_str().to_string()).unwrap_or_default(),
         ));
-        the_box.fixed = None;
     } else if let Some(arrangement) = &read.arrangement {
         // **`Download` R11's telling, said before the switch-on proceeds**:
         // where the arrangement has already downloaded files, what is already
@@ -6563,6 +6622,9 @@ pub async fn a_file_is_sent_again<R: tauri::Runtime>(
             };
             let door = TheApplicationsRecord { app: app.clone() };
             let picked = vec![held.source_path.clone()];
+            // Into the name it landed under, which *Keep both* may have
+            // changed (`Download` M8).
+            let its_name = held.landing_path[folder.len()..].iter().copied().skip_while(|byte| *byte == b'/').collect::<Vec<u8>>();
             let records = the_jobs_a_browser_request_reaches(
                 &mut crate::servers::a_period::TheRecordDirectorysReadingRoute { sessions: &point },
                 is.jobs,
@@ -6583,6 +6645,7 @@ pub async fn a_file_is_sent_again<R: tauri::Runtime>(
                     picked,
                     run: is.run,
                 },
+                Some(&[its_name]),
                 &door,
                 &records,
                 false,
@@ -6681,21 +6744,39 @@ fn what_the_first_upload_picked<'a>(
     destination: &[u8],
     entries: impl Iterator<Item = (&'a [u8], &'a [u8])>,
 ) -> Vec<Vec<u8>> {
+    what_an_upload_sends_again(destination, entries.map(|(source, landing)| (source, landing, false)))
+        .into_iter()
+        .map(|(picked, _)| picked)
+        .collect()
+}
+
+/// **What the user picked, and the name each arrives under** — an entry's
+/// third part says *Keep both* renamed it, and then the two names differ
+/// (`File Browser` X9): *Resume* sends into the renamed folder and never into
+/// the one it was set aside from. Added 2026-12-22.
+fn what_an_upload_sends_again<'a>(
+    destination: &[u8],
+    entries: impl Iterator<Item = (&'a [u8], &'a [u8], bool)>,
+) -> Vec<(Vec<u8>, Vec<u8>)> {
     let mut under = destination.strip_suffix(b"/").unwrap_or(destination).to_vec();
     under.push(b'/');
-    let mut picked: Vec<Vec<u8>> = Vec::new();
-    for (source, landing) in entries {
+    let mut picked: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for (source, landing, renamed) in entries {
         let Some(added) = landing.strip_prefix(under.as_slice()) else {
             continue;
         };
-        if added.is_empty() || !source.ends_with(added) {
+        let top = added.split(|byte| *byte == b'/').next().unwrap_or(added);
+        // What lies beneath the picked thing is the same on both sides.
+        let Some(one) = source.strip_suffix(&added[top.len()..]) else {
+            continue;
+        };
+        let its_own_name = one.rsplit(|byte| *byte == b'/').next().unwrap_or(one);
+        let renamed = renamed || smoozy_file_browser::keep_both::is_a_name_it_gives(its_own_name, top);
+        if top.is_empty() || (its_own_name != top && !renamed) {
             continue;
         }
-        let first = added.split(|byte| *byte == b'/').next().unwrap_or(added);
-        let mut one = source[..source.len() - added.len()].to_vec();
-        one.extend_from_slice(first);
-        if !picked.contains(&one) {
-            picked.push(one);
+        if !picked.iter().any(|(held, _)| held == one) {
+            picked.push((one.to_vec(), top.to_vec()));
         }
     }
     picked
@@ -6704,13 +6785,14 @@ fn what_the_first_upload_picked<'a>(
 /// **What the first download picked**, read back from its entries the way
 /// [`what_the_first_upload_picked`] reads an upload's: each file's path on the
 /// server, less the part its landing path adds under the folder it came to,
-/// then that part's first name. **The landing path is this computer's**, so
+/// then that part's first name, **with the name it arrived under**, which *Keep
+/// both* may have changed. **The landing path is this computer's**, so
 /// on Windows its separators are read as the server's before the two are
 /// compared. Added 2026-11-12, the live pass's new fault 4.
 fn what_the_first_download_picked<'a>(
     destination: &[u8],
     entries: impl Iterator<Item = (&'a [u8], &'a [u8])>,
-) -> Vec<Vec<u8>> {
+) -> Vec<(Vec<u8>, Vec<u8>)> {
     let as_the_server_writes_it = |path: &[u8]| -> Vec<u8> {
         if cfg!(windows) {
             path.iter().map(|byte| if *byte == b'\\' { b'/' } else { *byte }).collect()
@@ -6722,9 +6804,9 @@ fn what_the_first_download_picked<'a>(
     let entries: Vec<(Vec<u8>, Vec<u8>)> = entries
         .map(|(source, landing)| (source.to_vec(), as_the_server_writes_it(landing)))
         .collect();
-    what_the_first_upload_picked(
+    what_an_upload_sends_again(
         &destination,
-        entries.iter().map(|(source, landing)| (source.as_slice(), landing.as_slice())),
+        entries.iter().map(|(source, landing)| (source.as_slice(), landing.as_slice(), false)),
     )
 }
 
@@ -6732,11 +6814,12 @@ fn what_the_first_download_picked<'a>(
 /// server, the folder it came to, and what the user picked on the server.
 /// Nothing for a whole job's download, whose landing folders are the job's
 /// and not the pick's.
+#[allow(clippy::type_complexity)]
 fn the_download_picked_again(
     connection: &rusqlite::Connection,
     found: &ARequestKnown,
     request: &str,
-) -> Option<(String, Vec<u8>, Vec<Vec<u8>>)> {
+) -> Option<(String, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)> {
     if found.kind != TheKind::Download || !matches!(found.of, WhatItIsOf::AFolder { .. }) {
         return None;
     }
@@ -6746,14 +6829,16 @@ fn the_download_picked_again(
 }
 
 /// **What *Resume* asks for again, read from a download request's own
-/// record** — the folder it came to and what the user picked on the server
+/// record** — the folder it came to, and what the user picked on the server
+/// with the name each arrives under
 /// (`Design/Transfers § What a past sitting left behind`, 2026-11-12). Public
 /// so a desk test can carry a quit download on by the same reading.
+#[allow(clippy::type_complexity)]
 pub fn what_continue_downloads_again(
     connection: &rusqlite::Connection,
     server_row: &Identity,
     request: &str,
-) -> Option<(Vec<u8>, Vec<Vec<u8>>)> {
+) -> Option<(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)> {
     use smoozy_download::request::KeepsTheRequest as _;
     let held = crate::record::download_records::DownloadRequests::over(connection)
         .every_request_for(server_row)
@@ -6768,27 +6853,45 @@ pub fn what_continue_downloads_again(
 }
 
 /// **What *Resume* sends again, from the request's own record**: its
-/// server, the folder it went to, and what the user picked.
+/// server, the folder it went to, and what the user picked, each with the name
+/// it arrives under.
+#[allow(clippy::type_complexity)]
 fn the_upload_picked_again(
     connection: &rusqlite::Connection,
     found: &ARequestKnown,
     request: &str,
-) -> Option<(String, Vec<u8>, Vec<Vec<u8>>)> {
-    use smoozy_file_browser::request::KeepsTheRequest as _;
+) -> Option<(String, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)> {
     if found.kind != TheKind::Upload || matches!(found.of, WhatItIsOf::ABuild { .. }) {
         return None;
     }
     let row = Identity::read_back(IdentityKind::LocalServer, &found.server)?;
+    let (destination, picked) = what_continue_uploads_again(connection, &row, request)?;
+    Some((found.server.clone(), destination, picked))
+}
+
+/// **What *Resume* sends again, read from an upload request's own record** —
+/// the folder it went to, and what the user picked with the name each arrives
+/// under. Public so a desk test can carry an upload on by the same reading.
+#[allow(clippy::type_complexity)]
+pub fn what_continue_uploads_again(
+    connection: &rusqlite::Connection,
+    server_row: &Identity,
+    request: &str,
+) -> Option<(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)> {
+    use smoozy_file_browser::request::{Disposition, KeepsTheRequest as _};
     let held = crate::record::upload_requests::UploadRequests::over(connection)
-        .every_request_for(&row)
+        .every_request_for(server_row)
         .ok()?
         .into_iter()
         .find(|one| one.record.as_text() == request)?;
-    let picked = what_the_first_upload_picked(
+    let picked = what_an_upload_sends_again(
         &held.destination,
-        held.entries.iter().map(|entry| (entry.source_path.as_slice(), entry.landing_path.as_slice())),
+        held.entries.iter().map(|entry| match &entry.disposition {
+            Some(Disposition::RenamedUnderKeepBoth(fresh)) => (entry.source_path.as_slice(), fresh.as_slice(), true),
+            _ => (entry.source_path.as_slice(), entry.landing_path.as_slice(), false),
+        }),
     );
-    (!picked.is_empty()).then(|| (found.server.clone(), held.destination.clone(), picked))
+    (!picked.is_empty()).then(|| (held.destination.clone(), picked))
 }
 
 /// **An upload left over, continued** — `Design/Transfers § What a past
@@ -6872,6 +6975,9 @@ pub async fn a_download_left_over_is_continued<R: tauri::Runtime>(
     let Some((server, destination, picked)) = held else {
         return refused(words::THE_REQUEST_IS_NO_LONGER_THERE);
     };
+    // **Into the name each arrived under**, which *Keep both* may have changed
+    // (`Download` M8).
+    let (picked, arriving_as): (Vec<Vec<u8>>, Vec<Vec<u8>>) = picked.into_iter().unzip();
     let is = match what_this_server_is(&app, &server) {
         Ok(is) => is,
         Err(said) => return TheDownloadAnswer::DidNotStart { said },
@@ -6886,7 +6992,7 @@ pub async fn a_download_left_over_is_continued<R: tauri::Runtime>(
         &picked,
     )
     .await;
-    let named = what_the_counting_row_names(&picked);
+    let named = what_the_counting_row_names(&arriving_as);
     the_request_is_put_to_the_user(
         &app,
         point,
@@ -6900,6 +7006,7 @@ pub async fn a_download_left_over_is_continued<R: tauri::Runtime>(
             picked,
             run: is.run,
         },
+        Some(&arriving_as),
         &door,
         &records,
         // *Skip existing*, answered.
@@ -7077,6 +7184,7 @@ fn the_recovery_destination_in(connection: &rusqlite::Connection, job: &Identity
 ///
 /// **One composition for both ways in**, so the browser's request and the job's
 /// cannot drift apart in what they write down or what they ask.
+#[allow(clippy::too_many_arguments)]
 async fn the_request_is_put_to_the_user<R, J>(
     app: &tauri::AppHandle<R>,
     point: crate::servers::sessions::ThisServersSessions,
@@ -7084,6 +7192,7 @@ async fn the_request_is_put_to_the_user<R, J>(
     named: String,
     job: Option<Identity>,
     asked: crate::downloading::WhatIsBeingDownloaded,
+    arriving_as: Option<&[Vec<u8>]>,
     door: &TheApplicationsRecord<R>,
     records: &J,
     remaining: bool,
@@ -7104,6 +7213,7 @@ where
             let id = request.as_text();
             let ready = crate::downloading::a_download_is_counted_and_prepared(
                 asked,
+                arriving_as,
                 crate::downloading::TheCountIsShown { the_run, request, named, job },
                 &point,
                 door,
@@ -7117,7 +7227,7 @@ where
             }
             ready
         }
-        _ => crate::downloading::a_download_is_prepared(asked, &point, door, records).await,
+        _ => crate::downloading::a_download_is_prepared_as(asked, arriving_as, &point, door, records).await,
     };
     let mut ready = match ready {
         Ok(ready) => ready,
@@ -7156,7 +7266,7 @@ where
         return TheDownloadAnswer::ItStarted { request: Verbatim::new(id) };
     }
     if ready.the_pre_flight.the_headline() > 0 {
-        let asking = the_question(&id, &ready.the_pre_flight);
+        let asking = the_question(&id, &ready.the_pre_flight, the_files_already_there(&ready));
         if let Ok(mut waiting) = downloads_waiting_on_their_question().lock() {
             waiting.push((id, server.to_string(), ready));
         }
@@ -7175,7 +7285,7 @@ where
         return asking;
     }
     if ready.the_pre_flight.the_request_stops_and_asks() {
-        let asking = the_question(&id, &ready.the_pre_flight);
+        let asking = the_question(&id, &ready.the_pre_flight, the_files_already_there(&ready));
         if let Ok(mut waiting) = downloads_waiting_on_their_question().lock() {
             waiting.push((id, server.to_string(), ready));
         }
@@ -7347,32 +7457,34 @@ pub async fn the_download_question_was_answered<R: tauri::Runtime>(
 /// mark or a refusal alone; on the Vast pass it read *0 files are already
 /// there* above *Replace · Keep both · Skip existing* (step 10c's Vast-pass
 /// fix piece 1).
-fn the_question(id: &str, said: &WhatThePreFlightHasToSay) -> TheDownloadAnswer {
+fn the_question(
+    id: &str,
+    said: &WhatThePreFlightHasToSay,
+    already_there: Option<crate::surface::files::TheCollisionQuestion>,
+) -> TheDownloadAnswer {
     let an_answer = |label: &'static str, act: &'static str| AControl {
         label: Prose::new(label),
         act: Verbatim::new(act.to_string()),
     };
     let something_is_already_there = said.the_headline() > 0;
+    let (headline, compared_by, names, and_more) = match already_there {
+        Some(box_) => (Some(box_.headline), Some(box_.compared_by), box_.names, box_.and_more),
+        None => (None, None, Vec::new(), None),
+    };
     TheDownloadAnswer::ItAsks {
         request: Verbatim::new(id.to_string()),
-        headline: something_is_already_there.then(|| {
-            Words::after(
-                said.the_headline().to_string(),
-                by_count(
-                    said.the_headline(),
-                    words::FILE_IS_ALREADY_THERE,
-                    words::FILES_ARE_ALREADY_THERE,
-                ),
-            )
-        }),
+        headline,
+        compared_by,
+        names,
+        and_more,
         sizes: None,
         cannot_vouch_for: (said.cannot_vouch_for > 0).then(|| {
             Words::after(
                 said.cannot_vouch_for.to_string(),
                 by_count(
                     said.cannot_vouch_for,
-                    words::MAY_BE_INCOMPLETE_ONE,
-                    words::MAY_BE_INCOMPLETE,
+                    words::MAY_BE_INCOMPLETE_BEFORE_ONE,
+                    words::MAY_BE_INCOMPLETE_BEFORE,
                 ),
             )
         }),
@@ -7404,6 +7516,56 @@ fn the_question(id: &str, said: &WhatThePreFlightHasToSay) -> TheDownloadAnswer 
     }
 }
 
+/// **The files already there, as the upload's own box says them** — how many of
+/// how many, the folder, the names and what the comparison was
+/// (`Design/Transfers § A download meeting files already there`). **The folder
+/// is the one everything lands in**: the arriving folder where there is one,
+/// and otherwise the download folder. Nothing where nothing is there.
+fn the_files_already_there(
+    ready: &crate::downloading::ADownloadReadyToRun,
+) -> Option<crate::surface::files::TheCollisionQuestion> {
+    use smoozy_file_browser::already_exists::{AComparison, Comparison, TheAnswer};
+    let inside = |path: &[u8], folder: &[u8]| {
+        let folder = folder.strip_suffix(b"/").or_else(|| folder.strip_suffix(b"\\")).unwrap_or(folder);
+        path.strip_prefix(folder)
+            .and_then(|rest| rest.strip_prefix(b"/").or_else(|| rest.strip_prefix(b"\\")))
+            .map(<[u8]>::to_vec)
+    };
+    let entries = &ready.request.entries;
+    let folder = ready
+        .landing_folders
+        .iter()
+        .min_by_key(|folder| folder.len())
+        .filter(|folder| entries.iter().all(|entry| inside(&entry.landing_path, folder).is_some()))
+        .unwrap_or(&ready.request.destination);
+    let standing: std::collections::HashSet<&[u8]> = ready.colliding.iter().map(Vec::as_slice).collect();
+    let comparisons: Vec<AComparison> = entries
+        .iter()
+        .filter(|entry| standing.contains(entry.landing_path.as_slice()))
+        .map(|entry| AComparison {
+            landing_path: inside(&entry.landing_path, folder).unwrap_or_else(|| entry.landing_path.clone()),
+            what: Comparison::CollidesWithAFile,
+        })
+        .collect();
+    (!comparisons.is_empty()).then(|| {
+        crate::surface::files::the_collision_question(
+            crate::surface::files::TheCollidingAct::ADownload,
+            &TheAnswer {
+                colliding: comparisons.len(),
+                arriving_files: entries.iter().filter(|entry| entry.refusal.is_none()).count().max(comparisons.len()),
+                comparisons,
+                as_of: std::time::SystemTime::now(),
+                readings_taken: 0,
+            },
+            folder,
+            0,
+            &[],
+            &[],
+            None,
+        )
+    })
+}
+
 /// **The act `Download` J10's go-ahead sends**, offered where nothing is
 /// already there. Step 10c's Vast-pass fix piece 1.
 const THE_GO_AHEAD: &str = "download";
@@ -7427,6 +7589,9 @@ pub(crate) fn the_space_question(
     TheDownloadAnswer::ItAsks {
         request: Verbatim::new(id.to_string()),
         headline: Some(Words::plain(words::THIS_DOWNLOAD_MAY_NOT_FIT)),
+        compared_by: None,
+        names: Vec::new(),
+        and_more: None,
         sizes: Some(
             Words::after(a_size(bytes_to_write), words::TO_DOWNLOAD_DOT)
                 .and(a_size(available_bytes))
@@ -7437,8 +7602,8 @@ pub(crate) fn the_space_question(
                 said.cannot_vouch_for.to_string(),
                 by_count(
                     said.cannot_vouch_for,
-                    words::MAY_BE_INCOMPLETE_ONE,
-                    words::MAY_BE_INCOMPLETE,
+                    words::MAY_BE_INCOMPLETE_BEFORE_ONE,
+                    words::MAY_BE_INCOMPLETE_BEFORE,
                 ),
             )
         }),
@@ -7816,6 +7981,8 @@ mod tests {
                 installation: None,
                 run: Identity::issue(IdentityKind::Run).expect("random bytes"),
                 the_jobs_record_directory: Vec::new(),
+                the_jobs_note: Vec::new(),
+                ending: None,
                 attempts: 0,
                 the_blend_path: None,
                 the_setup_it_was_submitted_with: None,
@@ -10632,12 +10799,24 @@ if (said) for (const told of globalThis.told['transfers:an-act'] || []) told({ s
                 (b"/root/out/big.exr".as_slice(), b"/Users/artist/Renders/big.exr".as_slice()),
                 (b"/root/shots/a/1.png".as_slice(), b"/Users/artist/Renders/shots/a/1.png".as_slice()),
                 (b"/root/shots/b/2.png".as_slice(), b"/Users/artist/Renders/shots/b/2.png".as_slice()),
-                // *Keep both* gave it a new name: it lines up with nothing.
-                (b"/root/out/big.exr".as_slice(), b"/Users/artist/Renders/big (1).exr".as_slice()),
+                // *Keep both* gave these a new name, and they go on into it.
+                (b"/root/out/small.exr".as_slice(), b"/Users/artist/Renders/small (2).exr".as_slice()),
+                (b"/root/kitchen/a/3.png".as_slice(), b"/Users/artist/Renders/kitchen (2)/a/3.png".as_slice()),
+                // These two paths do not line up, and name nothing.
+                (b"/root/out/b.exr".as_slice(), b"/Users/artist/Renders/c.exr".as_slice()),
             ]
             .into_iter(),
         );
-        assert_eq!(picked, vec![b"/root/out/big.exr".to_vec(), b"/root/shots".to_vec()]);
+        let named = |path: &str, name: &str| (path.as_bytes().to_vec(), name.as_bytes().to_vec());
+        assert_eq!(
+            picked,
+            vec![
+                named("/root/out/big.exr", "big.exr"),
+                named("/root/shots", "shots"),
+                named("/root/out/small.exr", "small (2).exr"),
+                named("/root/kitchen", "kitchen (2)"),
+            ]
+        );
     }
 
     /// **What *Resume* uploads again is what the user picked the first
@@ -10659,6 +10838,23 @@ if (said) for (const told of globalThis.told['transfers:an-act'] || []) told({ s
         assert_eq!(
             what_the_first_upload_picked(b"/", [(&b"/Users/a/x.png"[..], &b"/x.png"[..])].into_iter()),
             vec![b"/Users/a/x.png".to_vec()]
+        );
+        // **A folder *Keep both* set aside goes on into its new folder**, and
+        // a loose file under its new name (`File Browser` X9). 2026-12-22.
+        assert_eq!(
+            what_an_upload_sends_again(
+                b"/home/ubuntu",
+                [
+                    (&b"/Users/artist/kitchen/tex/wood.png"[..], &b"/home/ubuntu/kitchen (2)/tex/wood.png"[..], true),
+                    (b"/Users/artist/a.png", b"/home/ubuntu/a (2).png", true),
+                    (b"/Users/artist/b.png", b"/home/ubuntu/c.png", false),
+                ]
+                .into_iter()
+            ),
+            vec![
+                (b"/Users/artist/kitchen".to_vec(), b"kitchen (2)".to_vec()),
+                (b"/Users/artist/a.png".to_vec(), b"a (2).png".to_vec()),
+            ]
         );
     }
 
@@ -11133,9 +11329,10 @@ if (said) for (const told of globalThis.told['transfers:an-act'] || []) told({ s
     /// **The Creator's note 16 on their second notes: from a queue entry, a
     /// fixed folder is one plain line and not a choice.** With the arrangement
     /// on, the box says *To /Volumes/Work/kitchen* and nothing about where it
-    /// goes being fixed; with it off, the folder is a choice again and the
-    /// sentence says so, but **never that the formats can be changed later from
-    /// the queue** — this is the queue. Render Settings' own box keeps both.
+    /// goes being fixed; with it off, the folder is a choice again and no
+    /// sentence says it can't be changed (*Files, downloads and transfers*, row
+    /// 5, 2026-12-23), **nor that the formats can be changed later from the
+    /// queue** — this is the queue. Render Settings' own box keeps both.
     /// **It fails against the box as it stood**, which drew the one folder as a
     /// radio button under *Where they go is fixed once the job is submitted.
     /// The formats can be changed later from the queue.*
@@ -11159,13 +11356,15 @@ if (said) for (const told of globalThis.told['transfers:an-act'] || []) told({ s
         off.switched_off();
         let open = the_jobs_box_is_composed(&a_jobs_box(&row, formats.clone(), Some(off)));
         assert!(open.the_fixed_folder.is_none());
-        let said = serde_json::to_string(&open.fixed).expect("it serialises").replace('\u{a0}', " ");
-        assert!(said.contains("can’t be changed after the job is submitted"), "{said}");
-        assert!(!said.contains("changed later from the queue"), "the queue's box says the queue is ahead: {said}");
+        assert!(open.fixed.is_none(), "the folder is a choice again: {:?}", open.fixed);
+        assert!(!open.folders.is_empty());
+        let none_yet = the_jobs_box_is_composed(&a_jobs_box(&row, formats.clone(), None));
+        assert!(none_yet.fixed.is_none(), "{:?}", none_yet.fixed);
 
         let at_render_settings = the_format_box_from(&a_jobs_box(&row, formats, None).knows, &TheProposal::TheSystemNamesNoFolder(String::new()));
         let said = serde_json::to_string(&at_render_settings.fixed).expect("it serialises").replace('\u{a0}', " ");
         assert!(said.contains("changed later from the queue"), "{said}");
+        assert!(said.contains("can’t be changed after the job is submitted"), "{said}");
         assert!(at_render_settings.the_fixed_folder.is_none());
 
         // **The words are the Design's and the drawing's.**
@@ -11853,6 +12052,8 @@ console.log(JSON.stringify(out));
             ending,
             record_directory: Vec::new(),
             attempts: 0,
+            the_notes_file: Vec::new(),
+            the_frames_that_finished: None,
         };
         let reading = TheJobsOnThisServer {
             smoozys_own_copies: Vec::new(),
@@ -11878,12 +12079,28 @@ console.log(JSON.stringify(out));
         let outside = says("/home/artist/kitchen.blend");
         assert!(!outside.the_file_is_inside_the_jobs_output_folder);
         assert_eq!(outside.the_recorded_ending, None);
-        // **`Rendering` K18's reckoning is never in the local job record**, so
-        // the absence is carried as an absence (`Download` J9b).
+        // **Where the server's note was not read, the absence is carried as an
+        // absence** (`Download` J9b).
         assert!(inside.the_completeness_statement.is_none());
         assert!(reading
             .the_files_frame(b"/jobs/abc/outputs/frame_0001.png")
             .is_none());
+
+        // **And where it was read, each file is judged by its own frame**.
+        let mut reading = reading;
+        let at = |frame: i64| format!("/jobs/abc/outputs/frame_{frame:04}.png").into_bytes();
+        reading.jobs[0].the_frames_that_finished = Some(TheFramesThatFinished {
+            the_frame_of: [(at(1), 1), (at(2), 2)].into(),
+            finished: [1].into(),
+        });
+        let marked = |path: &[u8]| {
+            smoozy_download::vouching::the_mark_for(&reading.what_the_local_record_says(path), reading.the_files_frame(path), 10)
+                == smoozy_download::vouching::AVouchingMark::CannotBeVouchedFor
+        };
+        assert!(!marked(&at(1)), "a finished frame is doubted");
+        assert!(marked(&at(2)));
+        assert!(marked(b"/jobs/abc/outputs/cache/one.vdb"), "a file of no frame keeps the folder's mark");
+        assert!(marked(b"/jobs/abcdef/outputs/frame_0001.png"), "a job still rendering");
     }
 
     /// **Files' own *Download* of a job folder leaves Smoozy's copies on the
@@ -11950,6 +12167,8 @@ console.log(JSON.stringify(out));
             ending: None,
             record_directory: format!("/jobs/{at}/record").into_bytes(),
             attempts: 1,
+            the_notes_file: Vec::new(),
+            the_frames_that_finished: None,
         };
         let mut reader = ARecordDirectory {
             files,
@@ -12026,6 +12245,8 @@ console.log(JSON.stringify(out));
                 ending: None,
                 record_directory: Vec::new(),
                 attempts: 0,
+                the_notes_file: Vec::new(),
+                the_frames_that_finished: None,
             }],
             smoozys_own_copies: Vec::new(),
         };
@@ -12868,6 +13089,7 @@ console.log(JSON.stringify(out));
                 let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
                 runtime.block_on(crate::downloading::a_download_is_prepared_over(
                     asked,
+                    None,
                     shown,
                     &mut AFolderOnTheMachine { folder: b"/home/ubuntu/p12-many".to_vec(), files: 3, held: None },
                     &door,
@@ -12941,6 +13163,7 @@ console.log(JSON.stringify(out));
                 let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
                 runtime.block_on(crate::downloading::a_download_is_prepared_over(
                     asked,
+                    None,
                     Some(crate::downloading::TheCountIsShown { job: None, the_run: &the_run, request, named: "p12-many".into() }),
                     &mut AFolderOnTheMachine {
                         folder: b"/home/ubuntu/p12-many".to_vec(),
@@ -13189,6 +13412,99 @@ console.log(JSON.stringify(out));
         assert_eq!(known.narrowed_to, vec!["Multilayer EXR".to_string(), "Video".to_string()]);
     }
 
+    /// **A download of a folder of eight files, `there` of them standing on
+    /// this computer already.**
+    fn a_download_of_eight(there: usize) -> crate::downloading::ADownloadReadyToRun {
+        let id = |kind| Identity::issue(kind).expect("randomness");
+        let entries: Vec<_> = (1..=8)
+            .map(|frame| {
+                let name = if frame % 2 == 0 { format!("mist/{frame:04}.exr") } else { format!("beauty/{frame:04}.exr") };
+                smoozy_download::request::EnumerationEntry::enumerated(
+                    format!("/jobs/abc/outputs/{name}").into_bytes(),
+                    format!("/Users/artist/Renders/kitchen/{name}").into_bytes(),
+                    10,
+                    smoozy_download::vouching::AVouchingMark::NoClaimIsMade,
+                )
+            })
+            .collect();
+        let colliding = entries.iter().take(there).map(|entry| entry.landing_path.clone()).collect();
+        crate::downloading::ADownloadReadyToRun {
+            request: smoozy_download::request::AManualRequest::confirmed(
+                id(IdentityKind::Operation),
+                id(IdentityKind::LocalServer),
+                None,
+                b"/Users/artist/Renders".to_vec(),
+                entries,
+                id(IdentityKind::Run),
+            ),
+            colliding,
+            the_names_already_standing: Vec::new(),
+            the_pre_flight: WhatThePreFlightHasToSay { collisions: there, ..Default::default() },
+            landing_folders: vec![
+                b"/Users/artist/Renders/kitchen".to_vec(),
+                b"/Users/artist/Renders/kitchen/beauty".to_vec(),
+                b"/Users/artist/Renders/kitchen/mist".to_vec(),
+            ],
+            available_bytes: None,
+        }
+    }
+
+    fn some_files_already_there(there: usize) -> Option<crate::surface::files::TheCollisionQuestion> {
+        the_files_already_there(&a_download_of_eight(there))
+    }
+
+    /// **The question over files already on this computer says how many of how
+    /// many, where, and which** — `Design/Transfers § A download meeting files
+    /// already there`; *Files, downloads and transfers*, row 4 (2026-12-23).
+    /// Until then it read *7 files already there* and nothing else.
+    #[test]
+    fn the_download_question_says_how_many_of_how_many_where_and_which() {
+        let plain = |words: &Words| every_word_and_value(words);
+        let the_box = the_files_already_there(&a_download_of_eight(7)).expect("seven are there");
+        assert_eq!(plain(&the_box.headline), "7 of these 8 files are already in /Users/artist/Renders/kitchen");
+        assert_eq!(the_box.compared_by.as_str().replace('\u{a0}', " "), "Matched by name; contents not compared.");
+        assert_eq!(
+            the_box.names.iter().map(Verbatim::as_str).collect::<Vec<_>>(),
+            ["beauty/0001.exr", "mist/0002.exr", "beauty/0003.exr", "mist/0004.exr", "beauty/0005.exr"]
+        );
+        assert_eq!(plain(the_box.and_more.as_ref().expect("two more")), "2 more");
+        assert!(the_box.live_jobs.is_none() && the_box.interrupted.is_none(), "the upload's own two lines");
+        assert!(the_files_already_there(&a_download_of_eight(0)).is_none());
+        // **Files landing in more than one place are in the download folder.**
+        let mut loose = a_download_of_eight(1);
+        loose.landing_folders.clear();
+        let loose = the_files_already_there(&loose).expect("one is there");
+        assert_eq!(plain(&loose.headline), "1 of these 8 files is already in /Users/artist/Renders");
+        assert_eq!(loose.names[0].as_str(), "kitchen/beauty/0001.exr");
+    }
+
+    /// **What is said before a download starts claims nothing was downloaded**,
+    /// nor that the job stopped (row 2, 2026-12-23); a finished auto-download
+    /// keeps its own sentence.
+    #[test]
+    fn the_question_before_a_download_never_says_downloaded() {
+        let said = |count| {
+            let what = WhatThePreFlightHasToSay { cannot_vouch_for: count, ..Default::default() };
+            [the_question("operation:1", &what, None), the_space_question("operation:1", &what, 2, 1)].map(|asks| match asks {
+                TheDownloadAnswer::ItAsks { cannot_vouch_for, .. } => every_word_and_value(&cannot_vouch_for.expect("said")),
+                other => panic!("it does not ask: {other:?}"),
+            })
+        };
+        assert_eq!(said(12), ["12 files may be incomplete."; 2].map(String::from));
+        assert_eq!(said(1), ["1 file may be incomplete."; 2].map(String::from));
+    }
+
+    /// The whole sentence as it is read, with its values.
+    fn every_word_and_value(words: &Words) -> String {
+        words
+            .pieces
+            .iter()
+            .filter_map(|piece| piece.said.as_ref().map(Prose::as_str).or_else(|| piece.value.as_ref().map(Verbatim::as_str)))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace('\u{a0}', " ")
+    }
+
     /// **Where nothing is already there, `Download` M6's box asks nothing about
     /// it** — `Design/Transfers § A download meeting files already there`, the
     /// paragraph of 2026-10-01: no count, and *Download* and *Stop*. Step 10c's
@@ -13199,6 +13515,7 @@ console.log(JSON.stringify(out));
         let the_box = |collisions| match the_question(
             "operation:1",
             &WhatThePreFlightHasToSay { collisions, cannot_vouch_for: 1, refusals: 1 },
+            some_files_already_there(collisions),
         ) {
             TheDownloadAnswer::ItAsks { headline, cannot_vouch_for, refusals, answers, .. } => (
                 headline.is_some(),
@@ -13244,7 +13561,7 @@ console.log(JSON.stringify(out));
     #[test]
     fn escape_on_the_download_question_answers_stop() {
         let id = "operation:5f1c0a52-0000-4000-8000-000000000002";
-        let asks = the_question(id, &WhatThePreFlightHasToSay { collisions: 2, cannot_vouch_for: 0, refusals: 0 });
+        let asks = the_question(id, &WhatThePreFlightHasToSay { collisions: 2, cannot_vouch_for: 0, refusals: 0 }, some_files_already_there(2));
         let one = |answer: &TheDownloadAnswer| serde_json::to_string(answer).expect("the answer serialises");
         let answers = format!(r#"{{ "asks": {}, "stopped": {} }}"#, one(&asks), one(&TheDownloadAnswer::TheUserStoppedIt));
         let folder = std::env::temp_dir().join(format!("smoozy-transfers-escape-{}", std::process::id()));
@@ -13308,7 +13625,7 @@ console.log("boxes after " + boxes().length);
     #[test]
     fn the_download_question_is_drawn_and_answered_from_what_the_application_sends() {
         let id = "operation:5f1c0a52-0000-4000-8000-000000000001";
-        let asks = the_question(id, &WhatThePreFlightHasToSay { collisions: 1, cannot_vouch_for: 0, refusals: 0 });
+        let asks = the_question(id, &WhatThePreFlightHasToSay { collisions: 1, cannot_vouch_for: 0, refusals: 0 }, some_files_already_there(1));
         let did_not_start = refused(words::THE_SERVER_IS_NOT_CONNECTED);
         // **What the answer's own command replies**: it started, or — asked
         // after the request went — that the answer changed nothing.
@@ -13321,7 +13638,7 @@ console.log("boxes after " + boxes().length);
         // **Nothing already there, one thing that could not be read** — step
         // 10c's Vast-pass fix piece 1.
         let nothing_there =
-            the_question(id, &WhatThePreFlightHasToSay { collisions: 0, cannot_vouch_for: 0, refusals: 1 });
+            the_question(id, &WhatThePreFlightHasToSay { collisions: 0, cannot_vouch_for: 0, refusals: 1 }, None);
         let answers = format!(
             r#"{{ "asks": {}, "did_not_start": {}, "started": {}, "no_longer_waiting": {}, "stopped": {}, "nothing_there": {} }}"#,
             one(&asks),
@@ -13359,7 +13676,7 @@ console.log("boxes after " + boxes().length);
             format!(r#"the_download_question_was_answered {{"request":"{id}","answer":"{answer}"}}"#)
         };
         let expected = [
-            format!("heading 1\u{a0}{}", label(words::FILE_IS_ALREADY_THERE)),
+            "heading 1 of these 8 files is already in /Users/artist/Renders/kitchen · Matched by name; contents not compared. · beauty/0001.exr".to_string(),
             // **The four sit level** — nothing is put forward on a download —
             // **and Stop is set apart**, as the upload's box sets it apart.
             format!(
@@ -13713,7 +14030,7 @@ for (let at = 0; at < 4; at++) {
   if (!box) { console.log("no box"); break; }
   const row = box.querySelector("div.mrow");
   if (at === 0) {
-    console.log("heading " + box.querySelector("h3").textContent);
+    console.log("heading " + [box.querySelector("h3"), box.querySelector("p.msub"), box.querySelector("div.clist")].map((one) => (one ? one.textContent.replace(/\u00a0/g, " ") : "nothing")).join(" · "));
     console.log("buttons " + row.children.map((one) => one.tag === "button" ? one.textContent + "|" + one.className : one.className).join(" · "));
   }
   const pressed = row.querySelectorAll("button")[at];

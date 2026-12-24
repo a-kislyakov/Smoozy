@@ -31,10 +31,9 @@ use std::time::Duration;
 use smoozy_keys::diary::{AKeyPointedAt, AKeyRemoved, Act};
 use smoozy_keys::fingerprint::{Fingerprint, PublicKeyBlob, ReadFrom};
 use smoozy_keys::locations;
-use smoozy_keys::naming;
 use smoozy_keys::pointing::{self, Form, Offered, Picked};
 use smoozy_keys::removal::{self, Copy};
-use smoozy_keys::rows::KeyRow;
+use smoozy_keys::rows::{KeyRow, Name};
 use smoozy_keys::usable::{self, Checked, Readings, ToolAnswer};
 use smoozy_security_and_licence::erasure::Erasure;
 use smoozy_security_and_licence::secret_store::SecretStore;
@@ -58,7 +57,7 @@ pub fn read_a_picked_file(
     let identifier = Identity::issue(IdentityKind::LocalKey).ok()?;
     // `Keys` L3: resolve the selected path at entry, using the platform adapter.
     let path = files::canonical(path).unwrap_or_else(|| path.to_path_buf());
-    let standing_for = KeyRow::entering(identifier.clone(), path.clone(), None, None, false)?;
+    let standing_for = KeyRow::entering(identifier.clone(), path.clone(), None, None)?;
     let checked = usable::check(
         &standing_for,
         &OnThisComputer::over(temporary_area.to_path_buf()),
@@ -69,7 +68,6 @@ pub fn read_a_picked_file(
         why_it_would_not_read: checked.why_it_would_not_read,
         fingerprint: checked.fingerprint_now.clone(),
         blob: the_blob_beside(&standing_for.path),
-        name: checked.name_now.clone(),
     };
     Some((identifier, picked, checked))
 }
@@ -102,7 +100,6 @@ pub fn the_blob_beside(private_half: &Path) -> Option<PublicKeyBlob> {
 /// loose ends, L4.
 pub fn point_at_a_key(
     picked_path: &Path,
-    the_default_name_now: &str,
     record_lender: &dyn super::LendsTheRecord,
     temporary_area: &Path,
 ) -> Result<KeyRow, pointing::Refused> {
@@ -122,13 +119,13 @@ pub fn point_at_a_key(
         the_blob_beside(&row.path)
     })?;
 
-    let name = checked.name_now.clone();
+    // **`Keys` R1a: the key is called what the file the user picked is called.**
+    let name = Name::of_the_file(&picked.path);
     let row = KeyRow::entering(
         identifier,
         picked.path.clone(),
         checked.fingerprint_now,
-        name.clone(),
-        naming::was_default_at_entry(name.as_ref(), the_default_name_now),
+        name,
     )
     .ok_or(pointing::Refused::NotThisKey)?;
     let mut written = false;
@@ -204,7 +201,6 @@ pub enum Mended {
 pub fn point_a_row_at(
     picked_path: &Path,
     offered: &Offered,
-    the_default_name_now: &str,
     record_lender: &dyn super::LendsTheRecord,
     store: &dyn SecretStore,
     deadline: Duration,
@@ -258,8 +254,6 @@ pub fn point_a_row_at(
                 &mut rows[at],
                 picked.path.clone(),
                 checked.fingerprint_now,
-                checked.name_now,
-                the_default_name_now,
             );
             the_row_is_written(record_lender, &rows[at])?;
             // **§12 act two, third form**, at the second write of this act's
@@ -501,14 +495,14 @@ mod tests {
         let path = a_real_key(&area, "elsewhere");
         let connection = a_record();
 
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+        let row = point_at_a_key(&path, &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
         assert_eq!(row.fingerprint.as_ref().unwrap().read_from, ReadFrom::PrivateFile);
-        assert!(row.was_default_at_entry);
+        assert_eq!(row.name, Name::of_the_file(&path), "called what its file is called");
         assert_eq!(key_rows::all(&connection).unwrap().len(), 1);
 
         // **`Keys` F4: the same key a row already lists is refused, naming
         // it**, and nothing is written a second time.
-        let again = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area);
+        let again = point_at_a_key(&path, &crate::keys::TheRecordItself::over(&connection), &area);
         assert!(matches!(
             again,
             Err(pointing::Refused::ThisKeyIsAlreadyListed { .. })
@@ -525,7 +519,7 @@ mod tests {
         let area = scratch("newlocation");
         let path = a_real_key(&area, "moved");
         let connection = a_record();
-        let row = point_at_a_key(&path, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+        let row = point_at_a_key(&path, &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
         let fingerprint_before = row.fingerprint.clone();
 
         // The user moves the file. The row is now unusable at its old path.
@@ -540,7 +534,6 @@ mod tests {
         let mended = point_a_row_at(
             &moved,
             &Offered::ANewLocationFor(row.identifier.clone()),
-            "someone@their-mac",
             &crate::keys::TheRecordItself::over(&connection),
             &TestStore::default(),
             Duration::from_secs(2),
@@ -551,7 +544,8 @@ mod tests {
         assert_eq!(mended, Mended::ItsNewLocation);
         let after = &key_rows::all(&connection).unwrap()[0];
         assert_eq!(after.path, as_recorded(&moved));
-        assert_eq!(after.fingerprint, fingerprint_before, "one write, the path");
+        assert_eq!(after.fingerprint, fingerprint_before, "the same key");
+        assert_eq!(after.name, Name::of_the_file(&moved), "called what its file is called now");
         assert_eq!(after.identifier, row.identifier);
         let _ = std::fs::remove_dir_all(&area);
     }
@@ -566,12 +560,11 @@ mod tests {
         let other = a_real_key(&area, "other");
         let connection = a_record();
         let one_row =
-            point_at_a_key(&one, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+            point_at_a_key(&one, &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
 
         let refused = point_a_row_at(
             &other,
             &Offered::ANewLocationFor(one_row.identifier.clone()),
-            "someone@their-mac",
             &crate::keys::TheRecordItself::over(&connection),
             &TestStore::default(),
             Duration::from_secs(2),
@@ -591,12 +584,11 @@ mod tests {
         let one = a_real_key(&area, "gone");
         let other = a_real_key(&area, "instead");
         let connection = a_record();
-        let before = point_at_a_key(&one, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+        let before = point_at_a_key(&one, &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
 
         let mended = point_a_row_at(
             &other,
             &Offered::AReplacementFor(before.identifier.clone()),
-            "somebody@else",
             &crate::keys::TheRecordItself::over(&connection),
             &TestStore::default(),
             Duration::from_secs(2),
@@ -613,7 +605,7 @@ mod tests {
         );
         assert_eq!(after.path, as_recorded(&other));
         assert_ne!(after.fingerprint, before.fingerprint);
-        assert!(!after.was_default_at_entry, "the default string has moved on");
+        assert_eq!(after.name, Name::of_the_file(&other), "the name of the file it is now");
         let _ = std::fs::remove_dir_all(&area);
     }
 
@@ -627,7 +619,7 @@ mod tests {
         let mine = a_real_key(&area, "mine");
         let other = a_real_key(&area, "other");
         let connection = a_record();
-        let row = point_at_a_key(&mine, "someone@their-mac", &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
+        let row = point_at_a_key(&mine, &crate::keys::TheRecordItself::over(&connection), &area).expect("a point");
 
         let copied = copy_the_public_half(&row, &area);
         let contents = std::fs::read_to_string(locations::companions(&mine).public_half).unwrap();
@@ -683,7 +675,7 @@ mod tests {
         };
 
         let record = crate::keys::TheRecordItself::over(&connection).with_the_diary(&diary);
-        let row = point_at_a_key(&path, "someone@their-mac", &record, &area).expect("a point");
+        let row = point_at_a_key(&path, &record, &area).expect("a point");
         let store = TestStore::default();
         let remove = || remove_from_smoozy(&row, &record, &store, Duration::from_secs(2));
         // A failed attempt must not write a second removal line.
@@ -757,7 +749,7 @@ mod tests {
         let connection = a_record();
         let record = crate::keys::TheRecordItself::over(&connection);
         let store = TestStore::default();
-        let mut row = point_at_a_key(&path, "someone@their-mac", &record, &area).unwrap();
+        let mut row = point_at_a_key(&path, &record, &area).unwrap();
         row.passphrase = Some(saved_reference());
         key_rows::write(&connection, &row).unwrap();
 
@@ -770,7 +762,7 @@ mod tests {
             assert!(std::fs::read(file).unwrap() == contents, "a file changed");
         }
 
-        let again = point_at_a_key(&path, "someone@their-mac", &record, &area).unwrap();
+        let again = point_at_a_key(&path, &record, &area).unwrap();
         assert_ne!(again.identifier, row.identifier);
         assert_eq!(again.fingerprint, row.fingerprint);
         assert!(again.passphrase.is_none());
@@ -793,8 +785,7 @@ mod tests {
             Identity::issue(IdentityKind::LocalKey).unwrap(),
             PathBuf::from("missing"),
             None,
-            None,
-            false,
+            Name::of_the_file(Path::new("missing")),
         )
         .unwrap();
         row.passphrase = passphrase;

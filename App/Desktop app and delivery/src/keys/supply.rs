@@ -158,9 +158,10 @@ pub fn forget_a_reference_the_store_no_longer_holds(
 pub enum Load {
     Opened,
     Refused,
-    /// The channel could not be arranged, so no load was attempted. **This is
-    /// not the passphrase failing** and forgets nothing — on Windows there is
-    /// no channel at all (`Keys` §13 item 2).
+    /// The channel could not be arranged, or nothing ever reached it, so the
+    /// passphrase was not tried. **This is not the passphrase failing** and
+    /// forgets nothing — on Windows there is no channel at all (`Keys` §13
+    /// item 2).
     NoChannelCouldBeArranged { why: askpass::CouldNotDeliver },
 }
 
@@ -172,8 +173,20 @@ pub fn the_local_load(path: &Path, delivery: OneUseBroker, the_route: &TheRoute)
     match askpass::run_with_the_askpass_route(&arguments, delivery, the_route) {
         Ok(askpass::ToolRun::Finished {
             exit_was_success: true,
+            ..
         }) => Load::Opened,
-        Ok(askpass::ToolRun::Finished { .. }) => Load::Refused,
+        Ok(askpass::ToolRun::Finished {
+            the_helper_was_served: true,
+            ..
+        }) => Load::Refused,
+        // **The passphrase was never tried** (`Keys` S7's paragraph of
+        // 2026-12-22), so nothing says it is wrong.
+        Ok(askpass::ToolRun::Finished { .. }) => Load::NoChannelCouldBeArranged {
+            why: askpass::CouldNotDeliver {
+                reported: "the SSH tool ended without asking Smoozy for the passphrase".to_string(),
+                said: None,
+            },
+        },
         Err(why) => Load::NoChannelCouldBeArranged { why },
     }
 }
@@ -482,7 +495,7 @@ pub fn take_what_the_user_typed(
 /// row that had only ever held a fallback value never took the private half's
 /// own once it started reading.
 ///
-/// **Nothing else on the row moves**: not the path, not N1's bit, not the
+/// **Nothing else on the row moves**: not the path, not the name, not the
 /// passphrase reference. A check that read nothing writes nothing.
 ///
 /// **The two screen callers do not exist yet and take this when they are
@@ -496,10 +509,7 @@ fn keep_what_the_check_read(
     if let Some(fresh) = checked.fingerprint_now.clone() {
         kept.fingerprint = Some(Reading::what_the_row_keeps(row.fingerprint.as_ref(), fresh));
     }
-    if checked.name_now.is_some() {
-        kept.name = checked.name_now.clone();
-    }
-    if kept.fingerprint != row.fingerprint || kept.name != row.name {
+    if kept.fingerprint != row.fingerprint {
         // **The write is lent for the write alone** (L4): the check above is a
         // tool run and the record was held across it until 2026-09-17.
         record_lender.lend(&mut |connection| {
@@ -628,7 +638,6 @@ mod tests {
             path.to_path_buf(),
             None,
             None,
-            false,
         )
         .expect("a row")
     }
@@ -769,6 +778,61 @@ mod tests {
         let _ = std::fs::remove_dir_all(&area);
     }
 
+    /// **`Keys` S7: a load the helper took no part in says nothing about the
+    /// passphrase**, so a good one is kept, and what the user just typed is not
+    /// called wrong. The helper's path had gone bad under an open Smoozy (the
+    /// read of the oldest code, 2026-12-22), and a saved passphrase was deleted
+    /// as one that stopped working.
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_never_ran_forgets_nothing_and_calls_nothing_wrong() {
+        if !there_is_a_generator() {
+            return;
+        }
+        let area = scratch("no helper");
+        let path = area.join("protected");
+        let made = super::super::readings::run(
+            &["-t", "ed25519", "-C", "smoozy-test", "-N", "the right one", "-f", &path.display().to_string()]
+                .map(str::to_string),
+        );
+        assert!(matches!(made, smoozy_keys::usable::ToolAnswer::Printed(_)));
+        let mut row = a_row(&path);
+        row.passphrase = Some(PassphraseReference {
+            subject: Subject::issued_by_the_local_record("s-kept"),
+            owing_an_erase: false,
+        });
+        let connection = a_record();
+        key_rows::add(&connection, &row).expect("the row");
+        let store = AStore::default();
+        let the_right_one = Origin::what_the_user_typed("the right one");
+
+        let supplied = supply_a_held_passphrase(
+            &row,
+            the_right_one.a_delivery(),
+            ServerContext::default(),
+            &crate::keys::TheRecordItself::over(&connection),
+            &store,
+            Duration::from_secs(5),
+            &a_route(&area),
+        );
+        assert!(matches!(supplied, Supplied::TheLoadCouldNotBeRun { .. }), "{supplied:?}");
+        assert!(store.erased.borrow().is_empty(), "a good passphrase was forgotten");
+        assert!(key_rows::all(&connection).expect("read")[0].passphrase.is_some());
+
+        let took = take_what_the_user_typed(
+            &row,
+            &the_right_one,
+            None,
+            &crate::keys::TheRecordItself::over(&connection),
+            &store,
+            Duration::from_secs(5),
+            &a_route(&area),
+            &crate::the_store_standing::TheProbeThisRun::new(),
+        );
+        assert!(matches!(took, WhatTheBoxTook::TheLoadCouldNotBeRun { .. }), "{took:?}");
+        let _ = std::fs::remove_dir_all(&area);
+    }
+
     /// **S19's line is said by the act that forgot it.** `Keys`' own function
     /// also answers yes for an earlier act's recorded outcome, and nothing in
     /// this application can find one for a key — `Keys` §13 item 19, widened
@@ -852,7 +916,7 @@ mod tests {
     ///
     /// `Reading::what_the_row_keeps` was defined, documented, tested and
     /// called by nothing outside its own tests, and every check here discarded
-    /// `fingerprint_now` and `name_now` — so `Keys` R1's *"refreshed from the
+    /// `fingerprint_now` — so `Keys` R1's *"refreshed from the
     /// `.pub` at a check"* never happened, and a row that had only ever held a
     /// fallback value never took the private half's own once it started
     /// reading.
@@ -865,7 +929,7 @@ mod tests {
         let path = a_real_key(&area, "plain");
         let connection = a_record();
 
-        // A row holding a **fallback** value and a stale name — which is the
+        // A row holding a **fallback** value — which is the
         // state a protected key's row is in before its private half ever reads.
         let mut row = a_row(&path);
         row.fingerprint = Some(Reading {
@@ -873,7 +937,7 @@ mod tests {
                 .expect("a form"),
             read_from: smoozy_keys::fingerprint::ReadFrom::PublicHalfBeside,
         });
-        row.name = smoozy_keys::rows::Name::what_the_user_typed("what it used to be called");
+        row.name = smoozy_keys::rows::Name::what_the_user_typed("what it is called");
         key_rows::add(&connection, &row).expect("the row");
 
         // The ask's own check is one of the three, and it takes the readings.
@@ -895,10 +959,10 @@ mod tests {
             smoozy_keys::fingerprint::ReadFrom::PrivateFile
         );
         assert_ne!(kept.value.as_str(), "SHA256:stale");
-        // **`Keys` R1: the name as last read, refreshed at the check.**
+        // **`Keys` R1a: the comment a check could read names nothing.**
         assert_eq!(
             after.name.as_ref().map(|name| name.as_str()),
-            Some("someone@their-mac")
+            Some("what it is called")
         );
         let _ = std::fs::remove_dir_all(&area);
     }

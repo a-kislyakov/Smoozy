@@ -78,7 +78,6 @@ mod tests {
             PathBuf::from(path),
             fingerprint.map(private),
             None,
-            false,
         )
         .expect("a row")
     }

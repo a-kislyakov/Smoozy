@@ -125,9 +125,6 @@ pub struct Checked {
     /// **U7a decides what the row keeps of it** — never a fallback value over
     /// a private-file one.
     pub fingerprint_now: Option<Reading>,
-    /// The comment field as last read, where this check could read one. R1
-    /// refreshes the row's name from it.
-    pub name_now: Option<Name>,
     /// **U8's protection reading**, which S14's ask and the availability
     /// question both stand on. Absent where the container could not be read.
     pub protected: Option<bool>,
@@ -246,7 +243,6 @@ pub fn check(row: &KeyRow, readings: &dyn Readings) -> Checked {
         verdict,
         why_it_would_not_read: None,
         fingerprint_now: None,
-        name_now: None,
         protected: None,
     };
 
@@ -282,7 +278,6 @@ pub fn check(row: &KeyRow, readings: &dyn Readings) -> Checked {
             verdict: Verdict::Unusable(Unusable::Unreadable),
             why_it_would_not_read: Some(WhyItWouldNotRead::ItIsNotAPrivateKeyContainer),
             fingerprint_now: None,
-            name_now: None,
             protected: None,
         };
     };
@@ -302,7 +297,6 @@ pub fn check(row: &KeyRow, readings: &dyn Readings) -> Checked {
                 verdict: Verdict::NotChecked,
                 why_it_would_not_read: None,
                 fingerprint_now: None,
-                name_now: None,
                 protected,
             }
         }
@@ -320,7 +314,6 @@ pub fn check(row: &KeyRow, readings: &dyn Readings) -> Checked {
                 verdict: Verdict::Unusable(Unusable::Unreadable),
                 why_it_would_not_read: why,
                 fingerprint_now: None,
-                name_now: None,
                 protected,
             };
         }
@@ -331,7 +324,6 @@ pub fn check(row: &KeyRow, readings: &dyn Readings) -> Checked {
         verdict: Verdict::Usable,
         why_it_would_not_read: None,
         fingerprint_now: Some(read.reading.clone()),
-        name_now: read.name.clone(),
         protected,
     };
     let with = |verdict| Checked { verdict, ..taken.clone() };
@@ -587,7 +579,6 @@ mod tests {
             a_key(),
             held,
             None,
-            false,
         )
         .expect("a row")
     }

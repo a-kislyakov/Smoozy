@@ -24,6 +24,8 @@ How a Blender fact is established for this project: how a question is written, w
 
 **When 5.3 is released**, its documentation is copied again and compared page by page with this snapshot, and only questions whose pages changed are asked again.
 
+**Not needed, Creator-stated 2026-11-11:** *"We did a re-read a few days ago when it was in RC stage, so I don't think anything has changed since."* The re-read of the release candidate's documentation is `Audits/Blender Research/5.3 at the release candidate/The docs against the beta.md`. It stands for the release, and nothing is copied again. *(Written here 2026-12-22.)*
+
 Nothing else about this stage reopens. A blank for 4.5 to 5.2 stays a blank.
 
 ## Follow one question the whole way through
@@ -98,7 +100,7 @@ The release notes are a copy too, by a different route. Blender's release notes 
 
 The split by subject is a small gift: the compositor questions have a compositor file waiting in every version.
 
-**The copies live in `Blender Sources/`** at the top level of the project, one folder per version per source, keeping the structure the download came with. They sit there rather than under `Preparation/` deliberately: a researcher told to read only its sources must not find itself one folder from the register. The contents are kept out of git — a gigabyte of somebody else's documentation does not belong in this project's history, and all of it can be downloaded again. When they were taken is an input the researcher-runner fills into every handout. The manual and the API documentation are turned to plain text once, up front, which is what makes them searchable and drops them from gigabytes to a fraction of that without losing a word. **The manual's pictures are kept**, beside the text and named in it where each one sat: a screenshot of a panel can settle what a thing offers where the words do not, so throwing them away would have quietly narrowed what research can reach. The first set was taken on **2026-07-30**.
+**The copies live in `Blender Sources/`** at the top level of the project, one folder per version per source, keeping the structure the download came with. They sit there rather than under `Preparation/` deliberately: a researcher told to read only its sources must not find itself one folder from the register. The contents are kept out of git — a gigabyte of somebody else's documentation does not belong in this project's history, and all of it can be downloaded again. When they were taken is an input the researcher-runner fills into every handout. The manual and the API documentation are turned to plain text once, up front, which is what makes them searchable and drops them from gigabytes to a fraction of that without losing a word. **The manual's pictures are kept**, beside the text and named in it where each one sat: a screenshot of a panel can settle what a thing offers where the words do not, so throwing them away would have quietly narrowed what research can reach. The first set was taken on **2026-07-30**. The script that turns them is [Make the text copies](Make%20the%20text%20copies.py) *(added 2026-12-23)*.
 
 ## Where an answer may come from
 

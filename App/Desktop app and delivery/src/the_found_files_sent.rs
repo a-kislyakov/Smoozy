@@ -2012,8 +2012,13 @@ pub fn the_fixing_status_in<R: TheCheckReachesTheRecord + ?Sized>(
     let Ok(mirror) = mirror_of(layout, source) else {
         return none;
     };
+    let Ok(address) = smoozy_dependencies::landing::fixed_copy_address(layout, &mirror) else {
+        return none;
+    };
     let Some(fixing) = snapshot.fixings.iter().find(|fixing| {
-        fixing.derived_from == mirror && fixing.machine.is_current_under(&of.machine.installation)
+        fixing.derived_from == mirror
+            && fixing.fixed_copy == address
+            && fixing.machine.is_current_under(&of.machine.installation)
     }) else {
         return none;
     };
@@ -2485,7 +2490,17 @@ pub(crate) fn what_a_folder_row_sends(at: &StoredLocation) -> Option<(usize, u64
 /// goes. **Smoozy's own staging folder is stepped over** (`File Browser`
 /// X12's reserved name), as both download walks step over it.
 fn the_files_under(folder: &StoredLocation) -> Option<Vec<StoredLocation>> {
-    fn walk(path: &std::path::Path, into: &mut Vec<std::path::PathBuf>) -> Option<()> {
+    fn walk(
+        path: &std::path::Path,
+        stays: &crate::what_never_leaves::WhatStaysHere,
+        into: &mut Vec<std::path::PathBuf>,
+    ) -> Option<()> {
+        // **What never leaves this computer is not in the folder** as this
+        // module sees it (`Dependency Upload & Remap` F27's paragraph of
+        // 2026-12-22): not a folder that stays, and not a listed key.
+        if stays.holds(path) {
+            return Some(());
+        }
         // `Design/Dependency Upload & Remap § A slow local read on macOS`:
         // counting a folder row can ask for access before any file is hashed.
         let bytes = path_bytes(path)?;
@@ -2499,15 +2514,16 @@ fn the_files_under(folder: &StoredLocation) -> Option<Vec<StoredLocation>> {
             }
             let kind = entry.file_type().ok()?;
             if kind.is_dir() {
-                walk(&entry.path(), into)?;
-            } else if kind.is_file() {
+                walk(&entry.path(), stays, into)?;
+            } else if kind.is_file() && !stays.is_a_listed_key(&entry.path()) {
                 into.push(entry.path());
             }
         }
         Some(())
     }
     let mut found = Vec::new();
-    walk(&a_local_path(folder.as_bytes())?, &mut found)?;
+    let stays = crate::what_never_leaves::WhatStaysHere::now();
+    walk(&a_local_path(folder.as_bytes())?, &stays, &mut found)?;
     Some(
         found
             .iter()
@@ -2935,6 +2951,7 @@ pub async fn the_found_files_go_up<C: AHeldConnection>(
     held: &Mutex<WhatTheRunHolds>,
 ) -> WhatTheSendCameTo {
     let mut came_to = WhatTheSendCameTo::default();
+    crate::what_never_leaves::the_listed_keys_are_read(record.as_ref());
     let Ok(witness) = open_an_asset_upload();
     let of = &asked.of;
     let key = keyed(&of.server, &of.file);
@@ -3832,6 +3849,37 @@ pub(crate) async fn a_reading_unless_stopped(
         .unwrap_or(crate::checking_a_file::ALinkedReadingCameTo::Stopped)
 }
 
+/// **`Dependency Upload & Remap` G14b's paragraph of 2026-12-22: a row that
+/// waits for a press** — a file of it is hidden, or really sits inside a hidden
+/// folder or where the system keeps programs' own data. One such file of a set
+/// or a folder makes the whole row wait, but for a hidden file in a folder row.
+fn the_row_waits_for_a_press(one: &ACheckedRow) -> bool {
+    let mut a_folder_row = false;
+    let files = match what_the_row_sends(one) {
+        Some(WhatARowSends::TheLocation(location)) if is_a_folder_here(location) => {
+            a_folder_row = true;
+            the_files_under(location).unwrap_or_default()
+        }
+        Some(WhatARowSends::TheLocation(location)) => vec![location.clone()],
+        Some(WhatARowSends::TheSetIn { folder, pattern }) => {
+            smoozy_dependencies::search::the_sets_members_in(folder, pattern, &TheUsersOwnComputer)
+                .unwrap_or_default()
+                .iter()
+                .map(|member| StoredLocation::as_the_system_returned_it(&join(folder.as_bytes(), member)))
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    let waits = crate::what_never_leaves::WhatWaitsForAPress::now();
+    files.iter().filter_map(|file| a_local_path(file.as_bytes())).any(|path| {
+        if a_folder_row {
+            waits.by_its_folder(&path)
+        } else {
+            waits.holds(&path)
+        }
+    })
+}
+
 /// **`Dependency Upload & Remap` G14b: the landing places the files of rows a
 /// reading found would take** — a whole location's mirror, or each member of a
 /// set row as it stands here. Only rows found on the user's computer: no other
@@ -3841,7 +3889,10 @@ fn the_landings_found_rows_would_take(rows: &[ACheckedRow], of: &TheSittingIsOf)
         return Vec::new();
     };
     let mut landings = Vec::new();
-    for one in rows.iter().filter(|one| one.state == RowState::FoundOnYourComputer) {
+    for one in rows
+        .iter()
+        .filter(|one| one.state == RowState::FoundOnYourComputer && !the_row_waits_for_a_press(one))
+    {
         match what_the_row_sends(one) {
             Some(WhatARowSends::TheLocation(location)) => {
                 if let Ok(mirror) = mirror_of(layout, location) {
@@ -3891,6 +3942,7 @@ async fn the_rows_a_reading_found_join<C: AHeldConnection>(
     for (at, one) in found {
         if one.state != RowState::FoundOnYourComputer
             || (the_row_is_on_its_way_by(&one, of.layout.as_ref(), &on_its_way) && !the_row_sends_several_files(&one))
+            || the_row_waits_for_a_press(&one)
             || !carried.insert(one.the_real_file())
         {
             continue;
@@ -3965,6 +4017,12 @@ async fn one_file_goes_up<C: AHeldConnection>(
     let of = &asked.of;
     let request_text = request.as_text();
     let landing = file.mirror.as_bytes();
+    // **Asked again at the moment of sending** (`Dependency Upload & Remap`
+    // F27's paragraph of 2026-12-22): a file that never leaves this computer
+    // is never arranged, however it came to be on the send.
+    if a_local_path(file.source.as_bytes()).is_none_or(|path| crate::what_never_leaves::it_never_leaves(&path)) {
+        return HowItEnded::Failed;
+    }
     // **`Desktop app and delivery` R17: the slot is asked for per file**, and
     // the seat with it; while the line is down and the period stands, it waits.
     let Some((mut draw, mut subsystem)) = a_slot_and_a_seat(

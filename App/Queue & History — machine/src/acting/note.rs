@@ -102,9 +102,10 @@ use serde::{Deserialize, Serialize};
 // machine sends it and the desktop reads it.
 use smoozy_framing::framing::Fields;
 use smoozy_framing::requests as asked;
+use smoozy_state::identities::Identity;
 // Named by the store and by its tests, both on a unix only.
 #[cfg(unix)]
-use smoozy_state::identities::{Identity, IdentityKind};
+use smoozy_state::identities::IdentityKind;
 use smoozy_state::observed::Reading;
 #[cfg(unix)]
 use smoozy_state::observed::{Clock, MachineClock};
@@ -1010,6 +1011,45 @@ pub const THE_NOTES_SUFFIX: &str = ".note.json";
 /// Added at step 10c piece 5, when the supervisor first made the store.
 pub const THE_AREA_THE_NOTES_SIT_IN: &str = "per-job-notes";
 
+/// **One job's note file's own name**, which the store writes it under and the
+/// desktop reads it by.
+pub fn the_notes_file_name(job: &Identity) -> String {
+    format!("{}{THE_NOTES_SUFFIX}", job.as_text())
+}
+
+/// **What a note's file says about which files its ending left** — the sets of
+/// the completeness statement, which the answer to the desktop carries as
+/// counts alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhatTheNotesFileSaysWasWritten {
+    pub statement: smoozy_job_files_machine::reckoning::TheCompletenessStatement,
+    pub attempts: u32,
+    /// `Queue & History` N6's figure.
+    pub last_frame_figure: Option<i64>,
+}
+
+/// **Read off the bytes of a note's file, on the desktop** — `Download` J9b's
+/// reading, added 2026-12-23. Nothing where the ending carried no statement,
+/// or where the bytes do not read back.
+pub fn what_a_notes_file_says_was_written(bytes: &[u8]) -> Option<WhatTheNotesFileSaysWasWritten> {
+    #[derive(Deserialize)]
+    struct TheseThree {
+        attempts: u32,
+        last_frame_figure: Option<i64>,
+        #[serde(default)]
+        the_completeness_statement: Option<TheStatementAtTheEnding>,
+    }
+    let read: TheseThree = serde_json::from_slice(bytes).ok()?;
+    match read.the_completeness_statement? {
+        TheStatementAtTheEnding::It(statement) => Some(WhatTheNotesFileSaysWasWritten {
+            statement,
+            attempts: read.attempts,
+            last_frame_figure: read.last_frame_figure,
+        }),
+        TheStatementAtTheEnding::NoneWasTaken { .. } => None,
+    }
+}
+
 /// **Q3's one act: the per-job note and the job record, written by the
 /// supervisor together** — after the job's material is published, and before
 /// the event is journalled, which is the supervisor's own write and comes
@@ -1079,7 +1119,7 @@ impl ThePerJobNotesOnTheMachine {
     }
 
     fn published(&self, job: &Identity) -> PathBuf {
-        self.at.join(format!("{}{THE_NOTES_SUFFIX}", job.as_text()))
+        self.at.join(the_notes_file_name(job))
     }
 
     /// **Where one job's note sits**, for `Queue & History` L1's material
@@ -1159,7 +1199,10 @@ impl ThePerJobNotesOnTheMachine {
         let mut note = self.read(job)?.ok_or(WhatTheStoreSaid::ItIsNotAJobRecord {
             at: self.published(job).display().to_string(),
         })?;
-        if note.started.is_none() {
+        // **A first attempt always writes it** (N2 as added 2026-12-22): a
+        // job held at its start and let go starts a new operation, and the
+        // time it waited for its answer was not rendering.
+        if attempt <= 1 || note.started.is_none() {
             note.started = Some(at);
         }
         note.attempts = attempt;
@@ -1403,6 +1446,20 @@ mod tests {
         )
     }
 
+    /// **A note the server refuses to remove is never called removed**; one not
+    /// there is. Found 2026-12-23 by putting the fault in on purpose.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_removal_is_not_done() {
+        let root = a_root("refused-is-not-done");
+        let mut notes = ThePerJobNotesOnTheMachine::at(&root);
+        let job = Identity::issue(IdentityKind::Job).expect("randomness");
+        assert_eq!(notes.remove(&job), Ok(()));
+        std::fs::create_dir(notes.published(&job)).unwrap();
+        assert!(matches!(notes.remove(&job), Err(WhatTheStoreSaid::ItWasRefused { .. })));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// **N1: created with the label and a null ending, and the ending stays
     /// null until an outcome is written.**
     #[cfg(unix)]
@@ -1572,6 +1629,30 @@ mod tests {
         );
         // **The started moment is the first attempt's and does not move.**
         assert_eq!(note.started, Some(on_the_machine(10)));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// **N2's paragraph of 2026-12-22: the started moment is the operation's
+    /// that renders.** A job held at its start and let go hours later starts a
+    /// new operation, whose first attempt writes the moment afresh.
+    #[cfg(unix)]
+    #[test]
+    fn the_hours_a_held_job_waited_for_its_answer_are_not_told_as_rendering() {
+        let root = a_root("held-then-let-go");
+        let mut notes = ThePerJobNotesOnTheMachine::at(&root);
+        let job = a_job();
+        notes.create(&job, "a label").expect("written");
+        notes
+            .the_attempt_started(&job, 1, &[], on_the_machine(10))
+            .expect("the attempt that was held");
+        let let_go = notes
+            .the_attempt_started(&job, 1, &[], on_the_machine(40_000))
+            .expect("the attempt that renders");
+        assert_eq!(let_go.started, Some(on_the_machine(40_000)));
+        let re_run = notes
+            .the_attempt_started(&job, 2, &[], on_the_machine(50_000))
+            .expect("its re-run");
+        assert_eq!(re_run.started, Some(on_the_machine(40_000)), "a re-run moves nothing");
         std::fs::remove_dir_all(&root).ok();
     }
 

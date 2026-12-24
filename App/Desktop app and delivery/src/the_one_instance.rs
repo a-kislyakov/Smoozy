@@ -169,7 +169,7 @@ pub fn the_launch_takes_the_hold() -> TheLaunch {
             return TheLaunch::CouldNotBeTried(not_named.reported)
         }
     };
-    if let Err(failure) = files::ensure_directory(&folder) {
+    if let Err(failure) = files::ensure_the_data_folder(&folder) {
         return TheLaunch::CouldNotBeTried(failure.reported);
     }
     the_hold_is_tried_at(&hold, &door)
@@ -260,7 +260,7 @@ pub fn the_launch_waits_for_the_hold() -> TheLaunch {
             return TheLaunch::CouldNotBeTried(not_named.reported)
         }
     };
-    if let Err(failure) = files::ensure_directory(&folder) {
+    if let Err(failure) = files::ensure_the_data_folder(&folder) {
         return TheLaunch::CouldNotBeTried(failure.reported);
     }
     the_hold_is_waited_for_at(&hold, &door)

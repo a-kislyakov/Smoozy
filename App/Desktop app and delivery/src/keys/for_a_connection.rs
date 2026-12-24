@@ -732,7 +732,6 @@ mod tests {
             at.to_path_buf(),
             None,
             None,
-            false,
         )
         .expect("a row")
     }

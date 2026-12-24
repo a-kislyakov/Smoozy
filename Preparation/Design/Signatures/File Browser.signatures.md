@@ -129,3 +129,4 @@
 
 2026-12-19 — Claude Opus 5.5 (Claude Code) — Recorded the workflow review's changes.
 2026-12-20 — GPT-6 (Codex) — Kept both Windows picker choices in Files under Upload.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — While the connection is down a folder read before still opens; the deletion warning about partial transfers; the bars' colours are noted as changed. No auditor has seen it.

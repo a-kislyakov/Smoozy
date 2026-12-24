@@ -100,3 +100,4 @@
 2026-11-14 — GPT-6.1-Sol (Codex) — Planned the batch 2 repairs and their limits.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: §1.2 row.
 2026-12-21 — GPT-6 (Codex) — Recorded the single transition from automatically populated key lists to keys chosen by users.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — R20, a cleared preview keeps its line without its copy. No auditor has seen it.

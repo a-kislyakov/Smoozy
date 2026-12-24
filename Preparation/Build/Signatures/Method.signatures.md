@@ -27,3 +27,5 @@
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Put seats in each job brief and pointed to the current allowance limits.
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Recorded the board filing instructions.
 2026-11-29 — GPT-6.2 Sol at medium (Codex) — Recorded the release-cycle pin, from rustc 1.98.0 (88d9e12ae 2026-08-18) on the Mac.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — dropped the count of Architecture files.

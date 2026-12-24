@@ -1109,6 +1109,7 @@ mod tests {
             covered[0].1,
             Some(HowAnIdentityEnded::Failed { .. })
         ));
+        assert!(!TheActsRecord::AClear { covered: covered.clone() }.every_identity_is_done());
         assert_eq!(
             covered[1].1,
             Some(HowAnIdentityEnded::NotAttempted {
@@ -1357,6 +1358,27 @@ mod tests {
         assert!(where_it_sits.job_output_folder.as_ref().unwrap().join("0001.png").exists());
         assert!(!where_it_sits.job_record_directory.exists());
         assert!(!where_it_sits.per_job_note.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// **A removal or a clearing the server refuses is never called done.** Only
+    /// what is not there is. Found 2026-12-23 by putting the fault in on purpose:
+    /// every test passed with each refusal taken for done, so a clear could have
+    /// said a job was gone while its files stood.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_removal_is_not_done() {
+        let root = a_root("refused-is-not-done");
+        std::fs::write(root.join("a file"), b"x").unwrap();
+        assert_eq!(remove_whatever_is_there(&root.join("not there")), Ok(()));
+        let why = remove_whatever_is_there(&root.join("a file/under it")).expect_err("it was refused");
+        assert!(why.contains("a file/under it"), "it names what was not removed: {why}");
+        // A folder standing where an act's record would is refused as a file is.
+        let mut acts = TheActRecordsOnTheMachine::at(&root);
+        let act = an_operation();
+        assert_eq!(acts.cleared(&act), Ok(()), "a record not there is cleared");
+        std::fs::create_dir(acts.published(&act)).unwrap();
+        assert!(matches!(acts.cleared(&act), Err(WhatTheStoreSaid::ItWasRefused { .. })));
         std::fs::remove_dir_all(&root).ok();
     }
 

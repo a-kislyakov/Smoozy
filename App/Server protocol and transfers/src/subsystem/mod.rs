@@ -97,6 +97,33 @@ impl Announcement {
     pub const REVISION_THIS_DOCUMENT_USES: u32 = 3;
 }
 
+/// **§1.1 item 2, *every answer has a limit*, 2026-12-22: one packet from the
+/// server.** The draft names no largest one; OpenSSH sends and takes at most a
+/// quarter of this.
+pub const THE_LARGEST_PACKET_TAKEN: usize = 1024 * 1024;
+
+/// **What one read or write carries at most**, the largest packet less room for
+/// everything else in it: the kind, the identifier, a handle and the lengths.
+const THE_MOST_ONE_PACKET_CARRIES: usize = THE_LARGEST_PACKET_TAKEN - 1024;
+
+/// **The replies held for requests nobody has asked after yet**, together.
+pub const THE_MOST_REPLIES_HELD: usize = 64 * 1024 * 1024;
+
+/// **One folder's listing**, counted as it is held here.
+pub const THE_MOST_ONE_LISTING_HOLDS: usize = 256 * 1024 * 1024;
+
+/// **One record of a job, read whole.** A long job's record names every frame.
+pub const THE_MOST_ONE_JOB_RECORD_HOLDS: usize = 256 * 1024 * 1024;
+
+/// **What one job or one reading printed, read back whole** — added 2026-12-23.
+/// The server states the length, and it is held in memory here.
+pub const THE_MOST_ONE_STREAM_HOLDS: u64 = 1024 * 1024 * 1024;
+
+/// **The longest path a folder is asked for by** — added 2026-12-23. Linux takes
+/// 4,096 bytes and refuses a longer one itself, so only a server that lies gets
+/// here: folders inside folders without end, which no walk would come out of.
+pub const THE_LONGEST_PATH_ASKED_FOR: usize = 16 * 1024;
+
 /// The subsystem's declared operation limits — §1.2 item 2.
 ///
 /// **The fallback pair is the protocol's own published recommendation and not
@@ -136,14 +163,15 @@ impl Limits {
 
     /// **R6's byte half.** The write chunk is the largest write, chosen inside
     /// the negotiated limit — never above it, and never a figure of Smoozy's
-    /// own choosing where the server has stated one.
+    /// own choosing where the server has stated one **that one packet holds**
+    /// (§1.1 item 2, *every answer has a limit*, 2026-12-22).
     pub fn write_chunk(&self) -> usize {
-        usize::try_from(self.largest_write).unwrap_or(usize::MAX)
+        usize::try_from(self.largest_write).unwrap_or(usize::MAX).min(THE_MOST_ONE_PACKET_CARRIES)
     }
 
     /// The read chunk, on the same rule.
     pub fn read_chunk(&self) -> usize {
-        usize::try_from(self.largest_read).unwrap_or(usize::MAX)
+        usize::try_from(self.largest_read).unwrap_or(usize::MAX).min(THE_MOST_ONE_PACKET_CARRIES)
     }
 }
 

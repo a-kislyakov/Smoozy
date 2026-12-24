@@ -10,7 +10,6 @@
 //!   and two limits of its name half (§7).
 //! - [`downloads_folder`] — where a download is proposed to land (§8).
 //! - [`secrets`] — the secret store on each system (§9).
-//! - [`key_names`] — the existing name readings for `Keys` G11.
 //! - [`the_open_panel`] — macOS's own open panel with files and folders both
 //!   choosable (`File Browser` H3), which [`crate::picker`] reaches for that
 //!   one ask on that one system.
@@ -18,7 +17,6 @@
 pub mod collision;
 pub mod downloads_folder;
 pub mod files;
-pub mod key_names;
 pub mod locations;
 pub mod secrets;
 #[cfg(target_os = "macos")]

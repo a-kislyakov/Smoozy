@@ -845,4 +845,21 @@ mod tests {
             );
         }
     }
+
+    /// **Only what the server called a plain file is listed as one**, and the
+    /// two entries a server lists for the folder itself are walked past.
+    /// Added 2026-12-23.
+    #[test]
+    fn only_plain_files_are_listed_as_plain_files() {
+        let plain = ADirectoryEntry { kind: TheEntrysKind::APlainFile, ..file("a.png", 5) };
+        let mut machine = AFolderTree::default()
+            .holding(b"/jobs/abc", vec![folder("."), folder(".."), folder("in"), plain, file("a link", 5)])
+            .holding(b"/jobs/abc/in", Vec::new());
+        let answer = run(walk_the_folder_and_everything_under_it(&mut machine, b"/jobs/abc"));
+        assert_eq!(answer.the_plain_files, [b"a.png".to_vec()]);
+        let mut paths: Vec<Vec<u8>> =
+            answer.walk.entries().expect("the walk completed").iter().map(|entry| entry.path.clone()).collect();
+        paths.sort();
+        assert_eq!(paths, [b"a link".to_vec(), b"a.png".to_vec(), b"in".to_vec()]);
+    }
 }

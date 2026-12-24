@@ -387,7 +387,7 @@ mod words {
     // sentence.
     pub const THIS_BLENDER_COULD_NOT_OPEN: &str = "This Blender could not open this file.";
     pub const PICK_A_DIFFERENT_BLENDER: &str =
-        "Pick another Blender in Render settings, then check again.";
+        "Pick another Blender in Render settings, or upload the file’s whole folder, then check again.";
     pub const COULD_NOT_REACH_THE_SERVER: &str = "Could not reach the server.";
     pub const THE_READ_DID_NOT_FINISH: &str = "Reading the file did not finish.";
     /// **`§ When the file could not be read at all`, 2026-11-04: the server took

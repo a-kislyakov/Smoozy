@@ -1521,12 +1521,10 @@ impl TheSupervisorsCommandPath for TheCommandPathOverTheSupervisor {
         let standing = self.records.the_hold(&hold);
         let it_was_answered_before = standing.as_ref().is_some_and(|record| record.release.is_some());
         let (label, frames_held) = standing.as_ref().map(|record| self.records.the_label_and_count_of(record)).unwrap_or_default();
-        let waits_for = match &standing {
-            Some(record) if record.reason == crate::the_telegram_journal::THE_DRIVERS_REASON => {
-                WhatTheHoldWaitsFor::TheDriverUpdate
-            }
-            _ => WhatTheHoldWaitsFor::TheUsersAnswer,
-        };
+        let waits_for = standing.as_ref().map_or(
+            WhatTheHoldWaitsFor::TheUsersAnswer,
+            crate::the_telegram_journal::TheJournalReader::what_it_waits_for,
+        );
         let answered = self.a_command(
             asked_of_the_machine::THE_ANSWER_TO_A_HOLD_REQUEST,
             Fields::none()
@@ -4077,7 +4075,7 @@ pub mod a_simulated_conversation {
     /// **A status message's text** (`Telegram` C1, `Telegram` C7): its *Using* and
     /// *Updated* lines, or the words an old one is marked superseded with.
     pub fn it_is_a_status_message(text: &str) -> bool {
-        (text.contains("\nGPU memory: ") && text.contains("\nUpdated ")) || text.contains("No longer updated. See the newer status message.")
+        (text.contains("\nVRAM: ") && text.contains("\nUpdated ")) || text.contains("No longer updated. See the newer status message.")
     }
 
     struct ACaller {
@@ -4349,7 +4347,7 @@ pub mod a_simulated_conversation {
 mod tests {
     use super::*;
 
-    /// **The night's live pass, fault 2: Telegram's *Disk free* is the disk
+    /// **The night's live pass, fault 2: Telegram's *Free disk* is the disk
     /// Smoozy's folder is on**, as the window's is. On a pod whose folder was
     /// on a volume, the message read the container disk where the program
     /// sits. **Failed before the fix**: the package area was read whatever

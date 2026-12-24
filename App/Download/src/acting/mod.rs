@@ -41,7 +41,8 @@
 //! the wall `Dependency Upload & Remap` F13 already met and the rules half
 //! already answered. [`crate::fetching::TheReceivingSystemsRules`],
 //! [`probing::WritesTheProbe`], [`orphans::TheReservedStagingDirectory`] and
-//! [`revealing::OpensAFolder`] are those, and **nothing here fills one**:
+//! [`revealing::OpensAFolder`] are those, and **nothing here fills one** (the
+//! probe's is filled by `smoozy_desktop::downloading`, since 2026-12-22):
 //! the acts they name are that document's C3, C10, C13, F1 to F9, F10, F10a
 //! and K20 to K24. **F1 to F5, F7, F9 and F10 are built in that crate**, at
 //! its `platform/files.rs`; **C3, C10, C13, F6, F8, F10a's read of a stored

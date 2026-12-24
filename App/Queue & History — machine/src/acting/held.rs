@@ -543,6 +543,7 @@ mod tests {
                 the_predicate_the_placing_document_declared:
                     crate::waiting::THE_PREDICATE_H7_DECLARES.to_string(),
             }),
+            the_file_it_was_about: None,
             release: None,
         }
     }

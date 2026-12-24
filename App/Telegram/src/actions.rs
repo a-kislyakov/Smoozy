@@ -1636,14 +1636,14 @@ impl TheOwnersActs {
                 self.note("the release of a hold for the driver update: nothing told (A3)");
                 return None;
             }
-            AJournalledOutcome::ARelease { server, label, answer, frames_held, outcome: AReleasesOutcome::Applied, .. } => {
-                self.answer(AClassOfSend::RoutedAnswersAndAcknowledgements, the_answer_was_applied(&server, &label, answer, frames_held))
+            AJournalledOutcome::ARelease { server, label, answer, frames_held, waits_for, outcome: AReleasesOutcome::Applied } => {
+                self.answer(AClassOfSend::RoutedAnswersAndAcknowledgements, the_answer_was_applied(&server, &label, waits_for, answer, frames_held))
             }
-            AJournalledOutcome::ARelease { server, label, frames_held, outcome: AReleasesOutcome::AnotherAnswerWasApplied { answer, at }, .. } => {
+            AJournalledOutcome::ARelease { server, label, frames_held, waits_for, outcome: AReleasesOutcome::AnotherAnswerWasApplied { answer, at }, .. } => {
                 // `Rented-server runtime` U14: told which answer won, and when.
                 self.answer(
                     AClassOfSend::RoutedAnswersAndAcknowledgements,
-                    the_answer_already_applied(&server, &label, answer, frames_held, at),
+                    the_answer_already_applied(&server, &label, waits_for, answer, frames_held, at),
                 )
             }
             AJournalledOutcome::ASubmission { server, label, outcome } => {
@@ -2419,7 +2419,7 @@ mod tests {
             label: "Kitchen".into(),
             generation: "1".into(),
             attempt: 1,
-            at_frame: Some((13, 40)),
+            at_frame: Some((13, Some(40))),
             exit_status: Some(1),
             frames_on_the_server: 12,
             ordinary_output: ACollectionOutcome::Collected,

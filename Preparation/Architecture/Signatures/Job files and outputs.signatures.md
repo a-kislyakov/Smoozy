@@ -131,3 +131,5 @@
 2026-11-14 — Claude Opus 5.5 — added P19a, a run of / alone is case 2 (Rough share 3, 230 and 231).
 
 2026-11-29 — Claude Opus 5.5, builder — want 1 of the product review: L5a, `projects` beside the root.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — H6 and M9: a *yes* that stands, and an earlier operation's files set aside. No auditor has seen it.

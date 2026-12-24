@@ -153,3 +153,7 @@
 2026-11-16 — GPT-6 (Codex) — the Missing-list ruling and cancelled Linux password.
 
 2026-12-01 — Gemini 4 Neon at high (agy), builder — want 2 of the product review: L10, P1a, S13, and `Sources/Rendering.sources.md` `## C25`.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — L9: a dated line that add-ons are parked. No auditor has seen it.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — S16 and the line on *held for an answer*: how far a *yes* reaches. No auditor has seen it.

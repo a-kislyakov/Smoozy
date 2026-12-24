@@ -9334,7 +9334,7 @@ mod on_a_desk_with_a_socket_pair {
         // with nothing of a debugging rendering in it.**
         let said = smoozy_desktop::surface::set_up::what_it_came_to(&left.came_to).said;
         assert!(said.contains("Installing the unpack tool"), "{said}");
-        assert!(said.contains("admin access"), "{said}");
+        assert!(said.contains("login password"), "{said}");
         assert!(!said.contains("NoPasswordIsHeldYet") && !said.contains('{'), "{said}");
     }
 
@@ -9772,6 +9772,9 @@ mod on_a_desk_with_a_socket_pair {
     struct TheQuestionAnsweredHere {
         install_anyway: bool,
         asked_about: Arc<Mutex<Vec<String>>>,
+        sent: Arc<Mutex<Vec<(String, String)>>>,
+        /// Whether the build had gone up, each time the card was told of the run.
+        told_with_it_sent: Arc<Mutex<Vec<bool>>>,
     }
 
     impl AsksForThePassword for TheQuestionAnsweredHere {
@@ -9780,6 +9783,11 @@ mod on_a_desk_with_a_socket_pair {
             _step: smoozy_server_setup::ready_action::Step,
         ) -> smoozy_desktop::servers::sessions::ItsOwnFuture<'_, Option<smoozy_security_and_licence::plaintext::Origin>> {
             Box::pin(async { None })
+        }
+
+        fn the_run_is_as_read(&mut self, _read: &smoozy_desktop::setting_up::TheSetupAsRead) {
+            let sent = !self.sent.lock().expect("the sends").is_empty();
+            self.told_with_it_sent.lock().expect("the tellings").push(sent);
         }
 
         fn the_answer_below_the_floor(
@@ -9863,7 +9871,13 @@ mod on_a_desk_with_a_socket_pair {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let mut upload = TheUploadHere { archive, sent: Arc::clone(&sent) };
         let asked_about = Arc::new(Mutex::new(Vec::new()));
-        let mut screen = TheQuestionAnsweredHere { install_anyway, asked_about: Arc::clone(&asked_about) };
+        let mut screen = TheQuestionAnsweredHere {
+            install_anyway,
+            asked_about: Arc::clone(&asked_about),
+            sent: Arc::clone(&sent),
+            told_with_it_sent: Arc::default(),
+        };
+        let told_with_it_sent = Arc::clone(&screen.told_with_it_sent);
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -9897,6 +9911,9 @@ mod on_a_desk_with_a_socket_pair {
         let held = supervisor.lock().expect("the supervisor");
         let sent = sent.lock().expect("the sends").clone();
         let asked_about = asked_about.lock().expect("the questions").clone();
+        // **The card has the run's steps before the build goes up** (`Server
+        // Setup` Y7b, 2026-12-23), so its *Upload your build* sits among them.
+        assert_eq!(told_with_it_sent.lock().expect("the tellings").first(), Some(&false), "the card was told of no run before the upload");
         WhatTheUsersBuildLeft {
             came_to,
             steps: held.steps.clone(),
@@ -11090,7 +11107,7 @@ mod on_a_desk_with_a_socket_pair {
             async fn auth_publickey(
                 &mut self,
                 _user: &str,
-                _key: &russh::keys::PublicKey,
+                _key: russh::server::VerifiedPublicKey<'_>,
             ) -> Result<Auth, Self::Error> {
                 Ok(Auth::Accept)
             }

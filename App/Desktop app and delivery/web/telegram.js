@@ -430,12 +430,12 @@ function theCopyIcon() {
   svg.setAttribute("stroke-width", "1.3");
   svg.setAttribute("stroke-linejoin", "round");
   const box = document.createElementNS(SVG_NS, "rect");
-  for (const [name, value] of [["x", "5.5"], ["y", "5.5"], ["width", "8.2"], ["height", "8.2"], ["rx", "1.1"]]) {
+  for (const [name, value] of [["x", "5.6"], ["y", "5.6"], ["width", "8.1"], ["height", "8.1"], ["rx", "1.4"]]) {
     box.setAttribute(name, value);
   }
   svg.appendChild(box);
   const behind = document.createElementNS(SVG_NS, "path");
-  behind.setAttribute("d", "M10.5 2.3H3.4a1.1 1.1 0 0 0-1.1 1.1v7.1");
+  behind.setAttribute("d", "M10.4 5.6V3.7a1.4 1.4 0 0 0-1.4-1.4H3.7a1.4 1.4 0 0 0-1.4 1.4V9a1.4 1.4 0 0 0 1.4 1.4h1.9");
   svg.appendChild(behind);
   return svg;
 }
@@ -553,7 +553,7 @@ function theWalkthroughBoxes(host) {
   const go = aControl({ className: "btn" });
   go.id = "stgbotgo";
   go.hidden = true;
-  const held = { label: "", saveLabel: "", route: null, checking: false, theBotsName: "" };
+  const held = { label: "", saveLabel: "", yesLabel: "", route: null, checking: false, theBotsName: "" };
   go.addEventListener("click", () => {
     if (held.checking || !held.route) return;
     theTokenIsChecked();
@@ -620,7 +620,8 @@ function theWalkthroughBoxes(host) {
   replaceActs.append(replaceCancel, save);
   replace.box.append(replaceTitle, alreadyUsed, getTheNewToken, replaceActs);
 
-  // The bot answered — `set-bot-ok`, `set-bot-copyfail`, `set-bot-start`.
+  // The bot answered — `set-bot-ok`, `set-bot-copyfail`, `set-bot-you`,
+  // `set-bot-start`.
   const ok = aBox(host, "stgbotok");
   const okTitle = made("h3");
   const answered = made("p", { className: "msub" });
@@ -639,6 +640,26 @@ function theWalkthroughBoxes(host) {
   const press = made("li");
   okSteps.append(open, press);
   const waiting = made("p", { className: "msub" });
+  // **Whose Start it is** — `set-bot-you`, `Telegram` S5c. The answers stand
+  // beside the question and neither is the box's one act, so Return presses
+  // neither.
+  const you = made("div", { className: "botyou" });
+  const youAsks = made("p", { className: "msub" });
+  youAsks.setAttribute("role", "status");
+  const youActs = made("span", { className: "cbtns" });
+  const yes = aControl({ className: "mini" });
+  const no = aControl({ className: "mini" });
+  const theStartIsAnswered = (mine) => {
+    if (yes.disabled || no.disabled || yes.classList.contains("uway")) return;
+    if (mine) theMarkOnAControl(yes, held.yesLabel);
+    else yes.disabled = true;
+    no.disabled = true;
+    shell.core.invoke("the_start_is_answered", { mine });
+  };
+  yes.addEventListener("click", () => theStartIsAnswered(true));
+  no.addEventListener("click", () => theStartIsAnswered(false));
+  youActs.append(yes, no);
+  you.append(youAsks, youActs);
   const replied = made("p", { className: "msub" });
   const okFailure = made("div", { className: "tg-failure" });
   const okActs = made("div", { className: "mact" });
@@ -647,7 +668,7 @@ function theWalkthroughBoxes(host) {
   const done = aControl({ className: "btn" });
   done.addEventListener("click", theWalkthroughIsShut);
   okActs.append(okCancel, done);
-  ok.box.append(okTitle, answered, okSteps, waiting, replied, okFailure, okActs);
+  ok.box.append(okTitle, answered, okSteps, waiting, you, replied, okFailure, okActs);
 
   // **Whether the copy landed, said in place and never blocking Start.** The
   // words are the event's; which of the two is drawn is the clipboard's answer.
@@ -664,7 +685,7 @@ function theWalkthroughBoxes(host) {
     existingNote, cost, one, names, nameLab, nameIs, copyName, userLab, userIs, copyUser, another, replies,
     newField, newNote, failure, cancel, go, held, theTokenIsChecked, theCheckIsOver, theRouteIsDrawn,
     replace, replaceTitle, alreadyUsed, getTheNewToken, replaceCancel, save,
-    ok, okTitle, answered, openYourBot, link, copyTheName, copyResult, press, waiting, replied, okFailure,
+    ok, okTitle, answered, openYourBot, link, copyTheName, copyResult, press, waiting, you, youAsks, yes, no, replied, okFailure,
     okCancel, done, said, theCopyIsSaid,
   };
 }
@@ -776,6 +797,18 @@ whenTold(THE_WALKTHROUGH, (delivery) => {
   // Its gap is the line mark's own 7 pixels, not a space (UI consistency,
   // finding 39).
   b.waiting.replaceChildren(made("i", { className: "spin" }), document.createTextNode(said.waitingForStart || ""));
+  // ***@anna pressed Start. Is this you?*** — the name is a value, and a Start
+  // that named no one begins with *Someone*.
+  b.youAsks.replaceChildren(
+    ...(said.whoPressedStart ? [bold(said.whoPressedStart), document.createTextNode(" ")] : []),
+    document.createTextNode(`${said.pressedStart || ""} ${said.isThisYou || ""}`),
+  );
+  b.held.yesLabel = said.yes || "";
+  theMarkComesOffAControl(b.yes, b.held.yesLabel);
+  b.no.textContent = said.no || "";
+  b.yes.disabled = false;
+  b.no.disabled = said.answered === "yes";
+  if (said.answered === "yes") theMarkOnAControl(b.yes, b.held.yesLabel);
   b.replied.replaceChildren(bold(said.theBotReplied), document.createTextNode(" "), document.createTextNode(said.telegramIsSetUp || ""));
   // **The chat it connected to, named** — the Creator's ruling of 2026-11-14
   // on batch 1: a wrong chat is seen at once.
@@ -812,7 +845,7 @@ whenTold(THE_WALKTHROUGH, (delivery) => {
     b.ok.root.hidden = true;
     b.replace.root.hidden = false;
     theFocusMovesTo(b.save);
-  } else if (stage === "waiting" || stage === "replied" || stage === "notkept") {
+  } else if (stage === "waiting" || stage === "isthisyou" || stage === "replied" || stage === "notkept") {
     b.theCheckIsOver();
     b.held.theBotsName = said.theBotsName || "";
     // **`Telegram` S6a: the checked name, bare, copied once on entering
@@ -831,6 +864,7 @@ whenTold(THE_WALKTHROUGH, (delivery) => {
     b.ok.root.hidden = false;
     // **Start is a step**: while Smoozy waits there is no Done to press.
     b.waiting.hidden = stage !== "waiting";
+    b.you.hidden = stage !== "isthisyou";
     b.replied.hidden = stage !== "replied";
     // Done's room is kept until the bot replies (finding 18).
     b.done.classList.toggle("held", stage !== "replied");

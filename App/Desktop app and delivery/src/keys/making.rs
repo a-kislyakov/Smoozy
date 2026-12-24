@@ -23,16 +23,13 @@
 //! real and wrong clause.
 //!
 //! **Markers used below that belong to another document, each with the document
-//! it belongs to.** `Keys` G11, N1, U7, U7a, U7b, U9. `Security and licence`
+//! it belongs to.** `Keys` U7, U7a, U7b, U9. `Security and licence`
 //! B29.
 //!
 //! **A marker this crate's own plan also defines is deliberately not listed
 //! above, whichever document is meant, and is written out with its document
 //! at every site instead** — the header list cannot tell the two apart, and a
 //! bare one would resolve to a real and wrong clause.
-//!
-//! **`Keys` G11 is written out at its site too**, because it stands beside this
-//! crate's own G-clauses on the same line.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -139,18 +136,16 @@ pub fn probe_the_offered_set(temporary_area: &Path) -> OfferedSet {
 pub struct TheAsk<'a> {
     pub key_location: PathBuf,
     pub key_type: KeyType,
-    /// **Arbitrary text, passed to `-C` as one argument.** A comment is not a
-    /// secret, so an argument is a permitted place for it.
-    pub comment: String,
+    /// **What the user typed, which may be nothing.** `Keys` G7 makes the file's
+    /// name from it, and that name is the key's comment too (`Keys` R1a). A
+    /// comment is not a secret, so an argument is a permitted place for it.
+    pub typed_name: String,
     /// **`Security and licence` B29's origin, where the user typed one.** The
     /// act reaches it twice — `Keys` G3's delivery to the generator, and
     /// `Keys` G5's
     /// put to the store — and it is discarded when the act ends however it
     /// ends.
     pub passphrase: Option<&'a Origin>,
-    /// `Keys` G11's string as at the moment the dialog opened, for N1's
-    /// recorded bit.
-    pub the_default_name_now: String,
     /// **`Keys` G3's route**: Smoozy's own temporary area, where the channel
     /// is opened and where the one reading that needs a scratch file writes,
     /// and the program `SSH_ASKPASS` names.
@@ -280,16 +275,15 @@ pub fn generate(
         });
     };
 
-    // **The row.** N1's bit is recorded at entry and never computed later.
+    // **The row**, called what the file is called (`Keys` R1a).
     let identifier =
         Identity::issue(IdentityKind::LocalKey).map_err(|_| NotRun::NoIdentityCouldBeIssued)?;
-    let name = Name::what_the_user_typed(&ask.comment);
+    let name = Name::of_the_file(at);
     let row = KeyRow::entering(
         identifier.clone(),
         at.clone(),
         the_fingerprint_of(at, &ask.the_route.channel_area),
         name.clone(),
-        naming::was_default_at_entry(name.as_ref(), &ask.the_default_name_now),
     );
     let written = match &row {
         Some(row) => {
@@ -339,8 +333,8 @@ pub fn generate(
             // about the value.**
             a_passphrase_was_applied: ask.passphrase.is_some(),
             the_path_the_act_wrote: at.clone(),
-            // **The name the act passed to `-C` where the user typed one.**
-            name: name.clone(),
+            // **The name the act passed to `-C`.**
+            name,
         }),
     );
 
@@ -451,7 +445,7 @@ fn the_key_pair_unit(ask: &TheAsk<'_>) -> ThePair {
     // **`Keys` G7: the file is the name the user typed, made safe**, and
     // **`Keys` G8: the first integer whose three names are all free**, checked
     // immediately before the invocation, through the adapter.
-    let path = naming::compose_a_free_name(&ask.key_location, &ask.comment, ask.key_type, &|path: &Path| {
+    let path = naming::compose_a_free_name(&ask.key_location, &ask.typed_name, &|path: &Path| {
         !matches!(files::outside_program_wrote(path), files::Recheck::Absent)
     });
 
@@ -462,7 +456,7 @@ fn the_key_pair_unit(ask: &TheAsk<'_>) -> ThePair {
         // `Keys` G4 judges
         // the result as always.
         Ran::TheToolRefused => {
-            let again = naming::compose_a_free_name(&ask.key_location, &ask.comment, ask.key_type, &|path: &Path| {
+            let again = naming::compose_a_free_name(&ask.key_location, &ask.typed_name, &|path: &Path| {
                 !matches!(files::outside_program_wrote(path), files::Recheck::Absent)
             });
             match one_run(ask, &again) {
@@ -483,10 +477,15 @@ enum Ran {
     NoChannel { why: askpass::CouldNotDeliver },
 }
 
+/// `Keys` R1a and `Keys` G1: the comment is the file's own name.
+fn the_files_name(path: &Path) -> String {
+    Name::of_the_file(path).map_or_else(String::new, |name| name.as_str().to_string())
+}
+
 fn one_run(ask: &TheAsk<'_>, path: &Path) -> Ran {
     let asked = Asked {
         key_type: ask.key_type,
-        comment: ask.comment.clone(),
+        comment: the_files_name(path),
         with_a_passphrase: ask.passphrase.is_some(),
         path: path.to_path_buf(),
     };
@@ -512,7 +511,7 @@ fn one_run(ask: &TheAsk<'_>, path: &Path) -> Ran {
                 origin.a_delivery(),
                 &ask.the_route,
             ) {
-                Ok(askpass::ToolRun::Finished { exit_was_success: true }) => Ran::APairMayBeThere,
+                Ok(askpass::ToolRun::Finished { exit_was_success: true, .. }) => Ran::APairMayBeThere,
                 Ok(askpass::ToolRun::Finished { .. }) => Ran::TheToolRefused,
                 Err(why) => Ran::NoChannel { why },
             }
@@ -553,7 +552,7 @@ fn verify_or_undo(ask: &TheAsk<'_>, path: &Path) -> ThePair {
     };
     let asked = Asked {
         key_type: ask.key_type,
-        comment: ask.comment.clone(),
+        comment: the_files_name(path),
         with_a_passphrase: ask.passphrase.is_some(),
         path: path.to_path_buf(),
     };
@@ -673,9 +672,8 @@ mod tests {
         TheAsk {
             key_location: location.to_path_buf(),
             key_type: KeyType::Ed25519,
-            comment: typed.to_string(),
+            typed_name: typed.to_string(),
             passphrase,
-            the_default_name_now: "someone@their-mac".to_string(),
             // **This test binary is not the helper**, and no test here drives
             // the route: the one that does is at `tests/askpass_route.rs`, with
             // the built application's own path.
@@ -736,8 +734,7 @@ mod tests {
             ThePair::Made { at } => at.clone(),
             other => panic!("the pair was {other:?}"),
         };
-        // `Keys` G7's scheme — the name as typed, here the pre-filled
-        // default — and the pair is really there.
+        // `Keys` G7's scheme — the name as typed — and the pair is really there.
         assert_eq!(at.file_name().unwrap(), "someone@their-mac");
         assert!(at.exists() && locations::companions(&at).public_half.exists());
         // `Keys` G9: the location was made, and on this system at 0700.
@@ -757,7 +754,6 @@ mod tests {
             rows[0].fingerprint.as_ref().map(|reading| reading.read_from),
             Some(smoozy_keys::fingerprint::ReadFrom::PrivateFile)
         );
-        assert!(rows[0].was_default_at_entry, "N1's bit, recorded at entry");
         // Nothing was put: no passphrase was asked for.
         assert!(!made.the_passphrase_is_held);
         assert!(store.puts.borrow().is_empty());
@@ -811,7 +807,7 @@ mod tests {
         let rows = crate::record::key_rows::all(&connection).unwrap();
         assert!(smoozy_keys::listing::from_the_record(&rows).is_empty());
         assert!(locations::companions(&at).public_half.exists());
-        let added = crate::keys::acts::point_at_a_key(&at, "someone@their-mac", &record, &area)
+        let added = crate::keys::acts::point_at_a_key(&at, &record, &area)
             .expect("the verified pair can still be selected");
         assert_eq!(crate::record::key_rows::all(&connection).unwrap(), vec![added]);
         let _ = std::fs::remove_dir_all(&area);
@@ -841,8 +837,8 @@ mod tests {
 
     /// **`Keys` G7 and G8: a key's files take its name, and a second key of
     /// the same name takes the next free one** — checked by making two keys
-    /// named *hyperstack* in one throwaway location. The comment stays the
-    /// typed name on both.
+    /// named *hyperstack* in one throwaway location. **The list and the public
+    /// half say the file's name on both** (`Keys` R1a).
     #[test]
     fn a_key_named_hyperstack_is_stored_as_hyperstack_and_the_second_as_hyperstack_2() {
         if !there_is_a_generator() {
@@ -859,19 +855,19 @@ mod tests {
         // Nothing was overwritten: both pairs stand.
         assert!(location.join("hyperstack").exists());
         assert!(location.join("hyperstack_2").exists());
-        // The comment is the typed name on both, not the file's.
         for row in crate::record::key_rows::all(&connection).expect("the rows") {
-            assert_eq!(row.name.as_ref().map(|name| name.as_str()), Some("hyperstack"));
+            let file = row.path.file_name().unwrap().to_str().unwrap().to_string();
+            assert_eq!(row.name.as_ref().map(|name| name.as_str()), Some(file.as_str()));
             let public = std::fs::read_to_string(locations::companions(&row.path).public_half)
                 .expect("the public half");
-            assert!(public.trim_end().ends_with(" hyperstack"), "{public}");
+            assert!(public.trim_end().ends_with(&format!(" {file}")), "{public}");
         }
         let _ = std::fs::remove_dir_all(&area);
     }
 
     /// **`Keys` G7's making-safe and its fallback, with the real tool**: a
     /// character no file name can hold becomes `_`, and an empty name or one
-    /// Windows reserves falls back to `smoozy_<type>`, then `_2`.
+    /// Windows reserves falls back to `smoozy`, then `_2`.
     #[test]
     fn an_unsafe_an_empty_and_a_reserved_name_each_land_where_g7_says() {
         if !there_is_a_generator() {
@@ -882,8 +878,8 @@ mod tests {
         let connection = a_record();
         for (typed, expected) in [
             ("a/b:c", "a_b_c"),
-            ("", "smoozy_ed25519"),
-            ("CON", "smoozy_ed25519_2"),
+            ("", "smoozy"),
+            ("CON", "smoozy_2"),
         ] {
             assert_eq!(make_one(typed, &location, &area, &connection), location.join(expected));
         }
@@ -912,7 +908,6 @@ mod tests {
             old.clone(),
             None,
             Name::what_the_user_typed("hyperstack"),
-            false,
         )
         .expect("a row");
         crate::record::key_rows::add(&connection, &old_row).expect("the old row");

@@ -343,9 +343,17 @@ mod tests {
 
     /// **The site keeps every name the app opens** (K25's third narrowing):
     /// each listed answer is an answer on the site's Help page, by its id.
+    ///
+    /// **The page is read as the test runs**, and only where `Website/` is
+    /// there: the public copy has none, and a page taken in as the test was
+    /// compiled stopped the whole crate's tests from building in it.
     #[test]
     fn every_help_answer_the_app_opens_is_on_the_site() {
-        let page = include_str!("../../../Website/Site/help.html");
+        let website = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Website");
+        if !website.is_dir() {
+            return;
+        }
+        let page = std::fs::read_to_string(website.join("Site/help.html")).expect("the site's Help page");
         for answer in TheHelpAnswer::EVERY {
             if answer == TheHelpAnswer::ThePage {
                 continue;

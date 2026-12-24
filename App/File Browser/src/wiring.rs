@@ -598,6 +598,68 @@ mod tests {
         assert!(matches!(tag, Tag::SavedWith(_)));
     }
 
+    /// A subsystem whose far end answers the next request with this code.
+    async fn a_machine_answering(code: u32) -> Subsystem<tokio::io::DuplexStream> {
+        use smoozy_server_protocol::subsystem::wire::{kind, Composed, Fields};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (ours, mut theirs) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(async move {
+            loop {
+                let mut length = [0u8; 4];
+                if theirs.read_exact(&mut length).await.is_err() {
+                    return;
+                }
+                let mut whole = vec![0u8; u32::from_be_bytes(length) as usize];
+                if theirs.read_exact(&mut whole).await.is_err() {
+                    return;
+                }
+                let mut reply = Composed::new();
+                let reply = if whole[0] == kind::INIT {
+                    reply.u32(3).string(b"posix-rename@openssh.com").string(b"1").framed(kind::VERSION)
+                } else {
+                    let id = Fields::over(&whole[1..]).u32().expect("an identifier");
+                    reply.u32(id).u32(code).string(b"").string(b"").framed(kind::STATUS)
+                };
+                if theirs.write_all(&reply).await.is_err() {
+                    return;
+                }
+            }
+        });
+        Subsystem::negotiate(ours).await.expect("negotiated")
+    }
+
+    /// **What the machine refused is never read as done**, for every act that
+    /// changes files, and each refusal is read as the one it is: SFTP's 0 is
+    /// done, 2 not there, 3 not allowed, 4 a failure, which is *already there*
+    /// only for the acts that refuse over an existing name.
+    #[tokio::test]
+    async fn what_a_machine_refused_is_never_read_as_done() {
+        use WhatTheMachineSaid::{ItIsAlreadyThere, ItRefused, TheLoginMayNot, ThePathIsNotThere};
+        for (code, plainly, over_a_name) in [
+            (0, Ok(()), Ok(())),
+            (2, Err(ThePathIsNotThere), Err(ThePathIsNotThere)),
+            (3, Err(TheLoginMayNot), Err(TheLoginMayNot)),
+            (4, Err(ItRefused), Err(ItIsAlreadyThere)),
+        ] {
+            assert_eq!(a_machine_answering(code).await.remove_one_file(b"/w/a").await, plainly, "{code}: a file removed");
+            assert_eq!(a_machine_answering(code).await.remove_one_empty_folder(b"/w/a").await, plainly, "{code}: a folder removed");
+            assert_eq!(a_machine_answering(code).await.replacing_rename(b"/w/a", b"/w/b").await, plainly, "{code}: a replacing rename");
+            assert_eq!(a_machine_answering(code).await.base_rename(b"/w/a", b"/w/b").await, over_a_name, "{code}: a rename");
+            assert_eq!(a_machine_answering(code).await.make_one_directory(b"/w/a").await, over_a_name, "{code}: a new folder");
+        }
+        use WhatTheMachineSaidAboutAFolder as AFolder;
+        for (code, said) in [
+            (0, Ok(())),
+            (2, Err(AFolder::ItRefused)),
+            (3, Err(AFolder::TheLoginMayNot)),
+            (4, Err(AFolder::ItIsAlreadyThere)),
+        ] {
+            assert_eq!(a_machine_answering(code).await.make_one_folder(b"/w/a").await, said, "{code}: a landing folder");
+        }
+        assert_eq!(what_it_said(SubsystemFailure::TheChannelIsGone), WhatTheMachineSaid::TheChannelIsGone);
+        assert_eq!(what_it_said_about_a_folder(SubsystemFailure::TheChannelIsGone), AFolder::TheChannelIsGone);
+    }
+
     #[test]
     fn something_that_is_not_this_format_is_said_to_be_and_never_guessed_at() {
         let mut decoder = TheZstandardDecoder;

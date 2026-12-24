@@ -141,6 +141,16 @@ pub trait TheMachinesFileSurface {
         std::future::ready(Err(WhatTheMachineSaid::ItRefused))
     }
 
+    /// **Whose one place is, and who may write to it** — B10's paragraph of
+    /// 2026-12-22. **A link answers for itself** and never for what it points
+    /// at.
+    fn whose_it_is(
+        &mut self,
+        _path: &str,
+    ) -> impl Future<Output = Result<WhoseItIs, WhatTheMachineSaid>> + Send {
+        std::future::ready(Err(WhatTheMachineSaid::ItRefused))
+    }
+
     fn make_one_directory(
         &mut self,
         path: &str,
@@ -169,6 +179,22 @@ pub trait TheMachinesFileSurface {
         target: &str,
         at: &str,
     ) -> impl Future<Output = Result<(), WhatTheMachineSaid>> + Send;
+}
+
+/// **One place's owner, group and mode**, as the file-transfer channel reads
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WhoseItIs {
+    pub owner: u32,
+    pub group: u32,
+    /// The whole mode, the kind of thing it is included.
+    pub mode: u32,
+}
+
+impl WhoseItIs {
+    pub fn it_is_a_link(&self) -> bool {
+        self.mode & 0o170_000 == 0o120_000
+    }
 }
 
 // ------------------------------------------------------------ the commands
@@ -356,6 +382,17 @@ pub const THE_INSTALLED_STATE: &str = "installed";
 /// the two pruned trees; a rented machine's `find` was not run.
 pub const THE_SEARCH: CommandString = CommandString::constant(
     "find / -path /proc -prune -o -path /sys -prune -o -name blender ! -type d -print",
+);
+
+/// **B10's paragraph of 2026-12-22: the login's own number, the server's
+/// accounts and its groups**, asked once per search.
+///
+/// `getent` with no name lists the whole of one, *documented* (`getent(1)`,
+/// `Preparation/Architecture/Sources/Server Setup.sources.md`); where a server
+/// has no such tool, the file it would have read is read instead. The two
+/// marks between them are Smoozy's own.
+pub const WHO_IS_ON_THIS_SERVER: CommandString = CommandString::constant(
+    "id -u; echo smoozy-accounts; getent passwd || cat /etc/passwd; echo smoozy-groups; getent group || cat /etc/group",
 );
 
 /// **B1's version ask, through the planted-link carriage.**

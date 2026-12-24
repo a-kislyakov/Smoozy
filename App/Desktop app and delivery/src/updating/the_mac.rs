@@ -508,10 +508,11 @@ pub fn the_verified_bundle_is_published(
     staged: AVerifiedStagedBundle,
     places: &ThePlaces,
     record: &LocalRecord,
+    check: &dyn ChecksTheBundle,
     helper: &dyn StartsTheMacHelper,
     hold: &mut dyn HandsTheHold,
 ) -> WhatThePublicationCameTo {
-    let came = the_publication(staged, places, record, helper, hold);
+    let came = the_publication(staged, places, record, check, helper, hold);
     if matches!(came, WhatThePublicationCameTo::NotPublished(_)) {
         the_staging_folder_goes(places);
     }
@@ -522,11 +523,17 @@ fn the_publication(
     staged: AVerifiedStagedBundle,
     places: &ThePlaces,
     record: &LocalRecord,
+    check: &dyn ChecksTheBundle,
     helper: &dyn StartsTheMacHelper,
     hold: &mut dyn HandsTheHold,
 ) -> WhatThePublicationCameTo {
     use WhatThePublicationCameTo as Came;
     use WhyTheUpdateDidNotHappen as Why;
+    // **Z33 as added 2026-12-22: checked again at the press**, before anything
+    // is written — the box may have stood for hours since E16's check.
+    if let Err(why) = check.accepts(&staged.bundle) {
+        return Came::NotPublished(Why::TheSystemsOwnCheckRefusedIt(why));
+    }
     let connection = record.connection();
     let record_path = record.path().to_path_buf();
     // **L13's discard, owed since the last migration**: the running build
@@ -723,6 +730,7 @@ impl TheMacRoute {
                     staged,
                     &places,
                     record,
+                    &TheSystemsOwnCheck,
                     &ThisKeptBundleAsTheHelper,
                     &mut hold,
                 )
@@ -1244,6 +1252,7 @@ mod tests {
             staged,
             &installation.places,
             &installation.record,
+            &ACheckThatSays::accepting(true),
             &helper,
             &mut hold,
         );
@@ -1284,6 +1293,7 @@ mod tests {
             staged,
             &installation.places,
             &installation.record,
+            &ACheckThatSays::accepting(true),
             &helper,
             &mut hold,
         );
@@ -1315,6 +1325,40 @@ mod tests {
         );
     }
 
+    /// **Z33 as added 2026-12-22: the staged bundle is checked again at the
+    /// press**, and one that no longer passes is not put in place. It ends as
+    /// the check before the box does: nothing written, nothing left behind.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_bundle_changed_while_the_box_stood_is_not_put_in_place() {
+        let installation = an_installation("changed-meanwhile");
+        let staged = staged_in(&installation, &ACheckThatSays::accepting(true)).unwrap();
+        let bundle = staged.bundle().to_path_buf();
+        let at_the_press = ACheckThatSays::accepting(false);
+        let helper = RecordsTheMacHelper::accepting();
+        let mut hold = TheHoldAt::taken(&installation.folder);
+        let came = the_verified_bundle_is_published(
+            staged,
+            &installation.places,
+            &installation.record,
+            &at_the_press,
+            &helper,
+            &mut hold,
+        );
+        assert!(
+            matches!(came, WhatThePublicationCameTo::NotPublished(WhyTheUpdateDidNotHappen::TheSystemsOwnCheckRefusedIt(_))),
+            "{came:?}"
+        );
+        assert_eq!(*at_the_press.shown.lock().unwrap(), vec![bundle]);
+        assert_eq!(which(&installation.places.installed), "old");
+        assert!(!installation.places.staging.exists(), "the refused bundle was left behind");
+        let connection = installation.record.connection();
+        assert!(update_trust::read_the_trust_record(connection).unwrap().is_none(), "its sequence was kept");
+        assert_eq!(update_trust::the_update_in_probe(connection).unwrap(), None);
+        assert!(helper.handed.lock().unwrap().is_empty());
+        assert!(hold.held.is_some(), "the hold was handed over for an update that did not happen");
+    }
+
     /// **A replacement that fails is an update that did not happen**: nothing
     /// is published, the probe record is cleared, and no helper is started.
     ///
@@ -1333,6 +1377,7 @@ mod tests {
             staged,
             &installation.places,
             &installation.record,
+            &ACheckThatSays::accepting(true),
             &helper,
             &mut hold,
         );

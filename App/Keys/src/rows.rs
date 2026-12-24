@@ -36,18 +36,10 @@ pub struct KeyRow {
     /// legacy-PEM rarity this sentence named until 2026-09-03. U4 judges such
     /// a row on clause 4a alone.
     pub fingerprint: Option<Reading>,
-    /// **The name as last read** — at entry, and refreshed from the `.pub` at a
-    /// check where one is readable, since an encrypted private file does not
-    /// yield its comment (Fact 35).
+    /// **R1: the name, which is the file's own name** ([`Name::of_the_file`]),
+    /// taken when the key enters. A key listed before 2026-12-23 keeps the name
+    /// it showed then.
     pub name: Option<Name>,
-    /// **N1's recorded bit: this key's name equalled the default when it
-    /// entered.** Recorded at entry and never recomputed at the question.
-    ///
-    /// **N3: there is no absent form and none is invented.** A row that
-    /// entered before the rule existed arises in no planned state, so the
-    /// field is a plain bit rather than one with a third *unknown* value that
-    /// every reader would then have to guess at.
-    pub was_default_at_entry: bool,
     /// **The secret-store subject reference, held with its erase mark where one
     /// is owed** (`Security and licence` §5.1). This is the whole of what U9's
     /// availability answer reads.
@@ -65,7 +57,6 @@ impl KeyRow {
         path: std::path::PathBuf,
         fingerprint: Option<Reading>,
         name: Option<Name>,
-        was_default_at_entry: bool,
     ) -> Option<KeyRow> {
         if identifier.kind() != IdentityKind::LocalKey {
             return None;
@@ -75,7 +66,6 @@ impl KeyRow {
             path,
             fingerprint,
             name,
-            was_default_at_entry,
             passphrase: None,
         })
     }
@@ -120,15 +110,10 @@ pub struct PassphraseReference {
     pub owing_an_erase: bool,
 }
 
-/// **R1a: the name is the key's comment**, and the one reading that surfaces it
-/// is the comment field of `ssh-keygen -l -f`'s output line — the same
-/// invocation U7 already makes for the fingerprint, read from the `.pub` where
-/// the private file does not yield it. At a generation the value is instead
-/// the comment the act itself passed to `-C`.
-///
-/// **A row with no name is ordinary, not broken.** It is told apart from every
-/// other row by its fingerprint (F3), the passphrase box names it by that
-/// fingerprint (S15), and it shares a name with nobody (N1a).
+/// **R1a: a key has one name, and it is its file's** (Creator-stated 2026-12-23). A key
+/// made here carries the same name as its comment (G1), so the file, the list
+/// and the text pasted at a provider say one thing. A comment read off a key
+/// made elsewhere names nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Name(String);
 
@@ -139,6 +124,12 @@ pub struct Name(String);
 const THE_TOOLS_WORDS_FOR_NO_COMMENT: &str = "no comment";
 
 impl Name {
+    /// The name of the key at this path. Nothing only where the path ends in no
+    /// file name, which no key's does.
+    pub fn of_the_file(path: &std::path::Path) -> Option<Name> {
+        Name::what_the_user_typed(&path.file_name()?.to_string_lossy())
+    }
+
     /// Reads the comment field of the tool's line into a name.
     ///
     /// **A comment that is not recoverable is recorded as absent**, and so is
@@ -193,7 +184,6 @@ mod tests {
             PathBuf::from("/k"),
             None,
             None,
-            false
         )
         .is_none());
         assert!(KeyRow::entering(
@@ -201,7 +191,6 @@ mod tests {
             PathBuf::from("/k"),
             Some(a_reading()),
             None,
-            false
         )
         .is_some());
     }
@@ -213,7 +202,6 @@ mod tests {
             PathBuf::from("/k"),
             Some(a_reading()),
             None,
-            false,
         )
         .expect("a row");
         assert_eq!(row.store_item(), None);
@@ -226,7 +214,6 @@ mod tests {
             PathBuf::from("/k"),
             Some(a_reading()),
             None,
-            false,
         )
         .expect("a row");
         row.passphrase = Some(PassphraseReference {
@@ -258,5 +245,13 @@ mod tests {
     fn a_comment_the_user_left_empty_is_an_absent_name_and_not_an_empty_one() {
         assert_eq!(Name::what_the_user_typed(""), None);
         assert_eq!(Name::what_the_user_typed("  \t "), None);
+    }
+
+    #[test]
+    fn a_key_is_called_what_its_file_is_called() {
+        let name = |path: &str| Name::of_the_file(std::path::Path::new(path)).map(|name| name.0);
+        assert_eq!(name("/k/.ssh/hyperstack_2").as_deref(), Some("hyperstack_2"));
+        assert_eq!(name("/k/my key.pem").as_deref(), Some("my key.pem"));
+        assert_eq!(name("/"), None);
     }
 }

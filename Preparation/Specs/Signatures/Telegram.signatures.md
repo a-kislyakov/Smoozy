@@ -86,3 +86,5 @@
 2026-11-17 — Claude Opus 5.5, builder — note 12 on the 0.4.0 test copy: the running job's *Send a frame* button renamed *Send last frame*, Creator-stated.
 2026-11-30 — Claude Opus 5.5, builder — want 9 of the product review: `/pause`, `/resume`, the paused idle message. No auditor has seen it.
 2026-11-30 — Gemini 4 Neon at high (agy) — want 9 revision: `/pause` and `/resume` reply shortcut.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — The question of a job stopped at its start, commands older than a minute, and two old words. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code), build runner — *Is this you?*: a Start connects only once the user says it was them. No auditor has seen it.

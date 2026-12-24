@@ -325,3 +325,8 @@
 2026-12-04 — GPT-6 (Codex) — Closed the website follow-up after the live deployment and verification.
 2026-12-21 — GPT-6 (Codex) — Parked the update prompt question and moved the approved SSH key change into the plans and native checks.
 2026-12-21 — GPT-6 (Codex) — Closed the dialog question and listed the native check for the next test copy.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — removed *No upper limit on packet length from a server's file service*: built, with its siblings, in `Server protocol and transfers` §1.1 item 2.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — deleted the 5.3 re-read and the twelve product wants, keeping several cameras in one submission; a new Due line for the colour-substitution reader; today's words for a refused job.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — One want added: Resume on another server. No auditor has seen it.

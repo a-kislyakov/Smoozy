@@ -2299,7 +2299,7 @@ export function theRailIsReadAgain() {}"#,
             "the-machines-own-words.js",
             r#"export function theWordsPanel() { return { hidden: true }; }"#,
         ),
-        ("keys.js", r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {} });
+        ("keys.js", r#"export const mountSshKeysSection = () => ({ itIsCurrentNow() {}, itIsPutAway() {}, theServersChanged() {} });
 export function cancelSshKeyPicker() {}
 export function aServerDialogMakesAKey() {}
 export function aServerDialogPicksAKey() {}"#),
@@ -2312,6 +2312,7 @@ export function theServersAreAskedForAgain() {}"#,
         (
             "the-underway-shape.js",
             r#"export function theCountdown() { return document.createElement("span"); }
+export function theWaitSoFar() { return document.createElement("span"); }
 export function theMarkOnAControl(control) { return control; }
 export function theMarkComesOffAControl(control) { return control; }"#,
         ),

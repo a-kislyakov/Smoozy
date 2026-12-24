@@ -363,9 +363,12 @@ pub fn what_the_placement_came_to(placed: Result<WhatThePlacementReached, String
         Ok(WhatThePlacementReached::FailedBeforeCommit { because })
         | Ok(WhatThePlacementReached::RollingBack { because })
         | Ok(WhatThePlacementReached::Deferred { because }) => on_the_server(because),
-        Ok(WhatThePlacementReached::APackageTransactionIsInProgress { .. })
-        | Ok(WhatThePlacementReached::AClaimStandsWhoseOwnerCouldNotBeRead) => {
+        Ok(WhatThePlacementReached::APackageTransactionIsInProgress { .. }) => {
             on_the_server("Another install of Smoozy is in progress on this server.".to_string())
+        }
+        // The server does not say whose it is, so nothing says one is running.
+        Ok(WhatThePlacementReached::AClaimStandsWhoseOwnerCouldNotBeRead) => {
+            on_the_server("Another install of Smoozy may be in progress on this server.".to_string())
         }
         Err(said) => on_the_server(said),
     }

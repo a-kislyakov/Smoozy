@@ -97,6 +97,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use smoozy_framing::framing::Fields;
 use smoozy_framing::requests as asked;
+use smoozy_job_files_machine::holds::{the_conditions_a_hold_reason_names, WhatHoldsTheJob};
 use smoozy_job_files_machine::manifest::{FrameRange, SubmissionManifest, MANIFEST_FILE_NAME};
 use smoozy_queue_history_machine::acting::note::{
     TheNote, TheOutcomeAsWritten, ThePerJobNotesOnTheMachine, TheStatementAtTheEnding,
@@ -109,7 +110,7 @@ use smoozy_runtime::acting::operation_records::{
 };
 use smoozy_runtime::acting::stores::TheHoldRecordsOnTheMachine;
 use smoozy_runtime::capture::CollectionOutcome;
-use smoozy_runtime::holds::{HoldRecord, KeepsHoldRecords, Subject};
+use smoozy_runtime::holds::{HoldRecord, KeepsHoldRecords, Origin, Subject};
 use smoozy_runtime::the_program::the_record_at;
 use smoozy_state::identities::{Identity, IdentityKind};
 use smoozy_state::machine_operations::{Keeps, WhatTheMachineHoldsUnderAnIdentity};
@@ -123,7 +124,8 @@ use smoozy_telegram::job_messages::{
     the_stops_outcome, what_the_group_says, ACollectionOutcome, AFailedJob, AFinishedJob,
     AGivenUpJob, AKindOfReport, AMember, AMembersEnding, AStopsOutcome, AStream,
     ASubmissionsOutcome, AWaitingJob, TheAnswer, TheCause, TheDependencyEnded, TheIdleMessage,
-    TheReportingChoice, WhatTheHoldWaitsFor, ANSWER_A_WAITING_JOB,
+    TheReportingChoice, WhatTheHoldWaitsFor, WhyAJobIsHeldAtItsStart, ANSWER_A_WAITING_JOB, ASKED_AT_ITS_START,
+    A_START_ITS_QUESTION_REPLACED, the_question_at_its_start,
 };
 use smoozy_telegram::job_messages::{a_finished_video_fits, a_size_in_words, FIRST_FRAME_READY};
 use smoozy_telegram::media::{
@@ -1298,7 +1300,7 @@ pub struct TheJournalReader {
     /// since piece 4** ([`what_a_drops_entry_says`]); this fills what an entry
     /// an older program wrote leaves out, and a *no*'s release, which carries
     /// nothing.
-    remembered: HashMap<String, (String, u64, Option<i64>)>,
+    remembered: HashMap<String, (String, u64, Option<i64>, WhatTheHoldWaitsFor)>,
     /// **The map's piece 6: frame pictures through one keeper of the once
     /// per job of `Telegram` I3**, for the whole run.
     pictures: ThePictures,
@@ -2004,6 +2006,13 @@ impl TheJournalReader {
             return TheWork::Done;
         };
         if self.records.the_job_reports_nothing(&record) { return TheWork::Done; }
+        // **A start read once its job is held at it sends nothing**: the
+        // question tells it (`Telegram` A3 as added 2026-12-23).
+        if matches!(&record.state, QueueState::Held { hold }
+            if self.records.the_hold(hold).is_some_and(|hold| Self::what_it_waits_for(&hold) == WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart))
+        {
+            return TheWork::Done;
+        }
         let label = self.records.what_the_job_is_called(&job);
         let mut subject = self.the_subject_of_a_job(&job, &record);
         if let Some(attempt) = event
@@ -2386,10 +2395,11 @@ impl TheJournalReader {
         let (there, not_there) = self.records.the_frames_at_the_ending(record, note);
         // **A frame below zero keeps its number** (`Specs/Render Settings`;
         // the four questions, batch 4's S2 leftover).
+        let of = there + not_there;
         let at_frame = note
             .last_frame_figure
-            .map(|frame| (frame, there + not_there))
-            .filter(|(_, of)| *of > 0);
+            .filter(|_| of > 0)
+            .map(|frame| (frame, self.the_asked_range_starts_at_one(record).then_some(of)));
         // **`Telegram` Y4a as changed 2026-11-11 (the four questions, scout
         // 1.5): the app's two ways.** *Submit again* counts the frames the job
         // asked for; *Resume* starts at the note's `Queue & History` N6 figure,
@@ -2428,6 +2438,14 @@ impl TheJournalReader {
         let subject = self.the_subject_of_a_job(job, record);
         let sent = self.messages.send_with_buttons(&the_failure_message(&failed), &subject);
         self.sent_with_buttons(sent)
+    }
+
+    /// **`Telegram` E1 as added 2026-12-23**: *of 240* is said only where the
+    /// first frame asked for is 1.
+    fn the_asked_range_starts_at_one(&self, record: &JobRecord) -> bool {
+        self.records
+            .the_manifest(record)
+            .is_some_and(|manifest| self.records.the_frames_of(record, &manifest).first() == Some(&1))
     }
 
     /// **`Telegram` Y4a: the app's two ways, as the app's History reckons
@@ -3074,9 +3092,11 @@ impl TheJournalReader {
 
     /// **What a hold waits for**, read off its reason (`Rented-server
     /// runtime` U2; `Telegram` A3).
-    fn what_it_waits_for(hold: &HoldRecord) -> WhatTheHoldWaitsFor {
+    pub(crate) fn what_it_waits_for(hold: &HoldRecord) -> WhatTheHoldWaitsFor {
         if hold.reason == THE_DRIVERS_REASON {
             WhatTheHoldWaitsFor::TheDriverUpdate
+        } else if hold.origin == Origin::RenderStart || the_conditions_a_hold_reason_names(&hold.reason).is_some() {
+            WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart
         } else {
             WhatTheHoldWaitsFor::TheUsersAnswer
         }
@@ -3109,7 +3129,7 @@ impl TheJournalReader {
         }
         let (label, held) = self.the_label_and_count_of(&record);
         let the_first_frame = self.the_first_frame_of(&record);
-        self.remembered.insert(hold.as_text(), (label, held, the_first_frame));
+        self.remembered.insert(hold.as_text(), (label, held, the_first_frame, Self::what_it_waits_for(&record)));
         if let Some(dependency) = &record.dependency {
             let finished = self
                 .records
@@ -3205,6 +3225,9 @@ impl TheJournalReader {
             return TheWork::Done;
         };
         if self.records.the_hold_reports_nothing(hold, &held) { return TheWork::Done; }
+        if Self::what_it_waits_for(hold) == WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart {
+            return self.the_question_at_a_jobs_start(hold, held_job, &held);
+        }
         // **A question already recorded as the held job's message is not
         // asked again** — a restart replaying the ending (`Telegram` C7a; Sol's fresh
         // look, round 1).
@@ -3320,21 +3343,8 @@ impl TheJournalReader {
         let asked = self.messages.send_the_waiting_question(&waiting, no_picture, &subject);
         // **`Telegram` C1d and `Telegram` C7a: once the question is accepted it is the held
         // range's job's message**, and the check job's own is cut (`Telegram` C1e).
-        let accepted = match &asked {
-            Ok(Some(question))
-            | Err(WhyAMessageWasNotSent::SentWithoutItsButtons { message: question })
-            | Err(WhyAMessageWasNotSent::TheButtonsWereNotAdded { message: question }) => Some(*question),
-            _ => None,
-        };
-        if let Some(question) = &accepted {
-            let record = smoozy_telegram::worker_state::AJobsMessage {
-                job: held_job.as_text(),
-                generation: self.records.action_generation(&held),
-                message: *question,
-            };
-            if let Err(why) = self.messages.store.record_a_jobs_message(record) {
-                self.note(&format!("the question {question} was not recorded as the job's message: {}", why.0));
-            }
+        let Some(asked) = asked.transpose() else { return TheWork::Done };
+        if self.the_question_is_the_jobs_message(&asked, held_job, &held) {
             if let Some(check) = &the_check {
                 let word = the_word_an_ending_is_cut_to(
                     TheReportingChoice::Everything,
@@ -3347,10 +3357,82 @@ impl TheJournalReader {
                 }
             }
         }
-        match asked {
-            Ok(_) => TheWork::Done,
-            Err(why) => self.sent_with_buttons(Err(why)),
+        self.sent_with_buttons(asked)
+    }
+
+    /// **`Telegram` A3 as added 2026-12-23 — a job held at the start of its
+    /// render is asked about**, in the app's words and with its two answers.
+    /// Its start already went as its message, and an edit makes no sound, so
+    /// that message is cut to one line and the question is sent as a new one,
+    /// which is the job's message from then on (`Telegram` C7a).
+    ///
+    /// **Once per hold**: the message recorded for the job carries the answers
+    /// of this very hold once it went, which a restart reads too.
+    fn the_question_at_a_jobs_start(&mut self, hold: &HoldRecord, job: &Identity, held: &JobRecord) -> TheWork {
+        let key = hold.hold.as_text();
+        let already = self.messages.store.the_jobs_message_of(&job.as_text()).is_some_and(|recorded| {
+            self.messages
+                .store
+                .the_action_contexts_bound_to(recorded.message)
+                .is_ok_and(|bound| bound.iter().any(|context| context.hold.as_deref() == Some(key.as_str())))
+        });
+        if already {
+            return TheWork::Done;
         }
+        let label = self.records.what_the_job_is_called(job);
+        let cut = self.the_jobs_message_is_cut(job, &label, A_START_ITS_QUESTION_REPLACED);
+        if cut != TheWork::Done {
+            return cut;
+        }
+        let why: Vec<WhyAJobIsHeldAtItsStart> = the_conditions_a_hold_reason_names(&hold.reason)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|condition| match condition {
+                WhatHoldsTheJob::TheJobWillWriteNothingAtAll => WhyAJobIsHeldAtItsStart::ItWritesNoFiles,
+                WhatHoldsTheJob::TwoDestinationsAimedAtOneNameInOnePlace => {
+                    WhyAJobIsHeldAtItsStart::TwoOutputsWriteToOneFile
+                }
+                WhatHoldsTheJob::ADestinationCannotBeBroughtUnderTheJobsFolder => {
+                    WhyAJobIsHeldAtItsStart::PartOfItIsWrittenOutsideItsFolder
+                }
+            })
+            .collect();
+        let subject = TheSubject {
+            owning_machine: self.machine.clone(),
+            job: Some(job.as_text()),
+            hold: Some(key.clone()),
+            generation: key,
+        };
+        let asked = self
+            .messages
+            .send_with_buttons(&the_question_at_its_start(&self.server, &label, &why), &subject);
+        self.the_question_is_the_jobs_message(&asked, job, held);
+        self.sent_with_buttons(asked)
+    }
+
+    /// **`Telegram` C7a: a question Telegram accepted is recorded as its job's
+    /// message**, with or without its buttons. Gives back whether it was.
+    fn the_question_is_the_jobs_message(
+        &mut self,
+        asked: &Result<i64, WhyAMessageWasNotSent>,
+        job: &Identity,
+        held: &JobRecord,
+    ) -> bool {
+        let question = match asked {
+            Ok(question)
+            | Err(WhyAMessageWasNotSent::SentWithoutItsButtons { message: question })
+            | Err(WhyAMessageWasNotSent::TheButtonsWereNotAdded { message: question }) => *question,
+            Err(_) => return false,
+        };
+        let record = smoozy_telegram::worker_state::AJobsMessage {
+            job: job.as_text(),
+            generation: self.records.action_generation(held),
+            message: question,
+        };
+        if let Err(why) = self.messages.store.record_a_jobs_message(record) {
+            self.note(&format!("the question {question} was not recorded as the job's message: {}", why.0));
+        }
+        true
     }
 
     /// **What the phone was shown of a hold** — the label and the held count
@@ -3358,14 +3440,19 @@ impl TheJournalReader {
     /// records in the worker's own store. **Found by the store's one way of
     /// going through its records**, a removal whose test removes nothing: no
     /// record goes and no request is made.
-    fn what_the_phone_was_shown_of(&self, hold: &Identity) -> Option<(String, u64)> {
-        let found: Mutex<Option<(String, u64)>> = Mutex::new(None);
+    fn what_the_phone_was_shown_of(&self, hold: &Identity) -> Option<(String, u64, WhatTheHoldWaitsFor)> {
+        let found: Mutex<Option<(String, u64, WhatTheHoldWaitsFor)>> = Mutex::new(None);
         let mut store = self.store.clone();
         let _ = store.remove_action_contexts_where(&|record| {
             if record.hold.as_deref() == Some(hold.as_text().as_str()) && record.action == ANSWER_A_WAITING_JOB {
                 let label = record.payload["labels"]["label"].as_str().unwrap_or_default().to_string();
                 let held = record.payload["frames_held"].as_u64().unwrap_or(0);
-                *found.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((label, held));
+                let asked = if record.payload[ASKED_AT_ITS_START] == serde_json::json!(true) {
+                    WhatTheHoldWaitsFor::TheUsersAnswerAtItsStart
+                } else {
+                    WhatTheHoldWaitsFor::TheUsersAnswer
+                };
+                *found.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((label, held, asked));
             }
             false
         });
@@ -3406,14 +3493,14 @@ impl TheJournalReader {
                 if entry.the_phone_is_silent { return TheWork::Done; }
                 let remembered = self.remembered.get(&hold.as_text()).cloned();
                 let label = if entry.label.is_empty() {
-                    remembered.as_ref().map(|(label, _, _)| label.clone()).unwrap_or_default()
+                    remembered.as_ref().map(|(label, ..)| label.clone()).unwrap_or_default()
                 } else {
                     entry.label.clone()
                 };
-                let frames_held = entry.frames_held.or(remembered.as_ref().map(|(_, held, _)| *held)).unwrap_or(0);
+                let frames_held = entry.frames_held.or(remembered.as_ref().map(|(_, held, ..)| *held)).unwrap_or(0);
                 let the_frame_shown = entry
                     .the_first_frame
-                    .or(remembered.as_ref().and_then(|(_, _, frame)| *frame))
+                    .or(remembered.as_ref().and_then(|(_, _, frame, _)| *frame))
                     .unwrap_or(1);
                 let text = the_drop_message(
                     &self.server,
@@ -3426,19 +3513,25 @@ impl TheJournalReader {
                 return self.once(event, "the drop", |reader| reader.told_in_place_or_sent(held.as_deref(), text, false));
             }
         }
+        // **A range let go with its check** (`Queue & History` H7a) was never
+        // asked about here: the answer told is the check's (`Telegram` A3 as
+        // added 2026-12-23).
+        if record.as_ref().and_then(|record| record.release.as_ref()).is_some_and(|release| {
+            release.produced_by == crate::unix::THE_RANGE_WENT_WITH_CONTINUE_ANYWAY
+        }) {
+            return TheWork::Done;
+        }
         // **What the phone was shown first**: a *no* removes its subject and
         // the hold record with it in the same act (`Rented-server runtime`
         // U12a), so the records are usually gone by now.
         let remembered = self.remembered.get(&hold.as_text()).cloned();
         let shown = self
             .what_the_phone_was_shown_of(&hold)
-            .or_else(|| remembered.as_ref().map(|(label, held, _)| (label.clone(), *held)));
+            .or_else(|| remembered.as_ref().map(|(label, held, _, asked)| (label.clone(), *held, *asked)));
         let (label, frames_held, waits_for) = match (&shown, &record) {
-            (Some((label, held)), record) => (
-                label.clone(),
-                *held,
-                record.as_ref().map_or(WhatTheHoldWaitsFor::TheUsersAnswer, Self::what_it_waits_for),
-            ),
+            (Some((label, held, asked)), record) => {
+                (label.clone(), *held, record.as_ref().map_or(*asked, Self::what_it_waits_for))
+            }
             (None, Some(record)) => {
                 let (label, held) = self.the_label_and_count_of(record);
                 (label, held, Self::what_it_waits_for(record))
@@ -3462,7 +3555,7 @@ impl TheJournalReader {
             );
             let the_frame_shown = remembered
                 .as_ref()
-                .and_then(|(_, _, frame)| *frame)
+                .and_then(|(_, _, frame, _)| *frame)
                 .or_else(|| record.as_ref().and_then(|record| self.the_first_frame_of(record)))
                 .unwrap_or(1);
             let text = the_drop_message(&self.server, &label, frames_held, the_frame_shown, why);
@@ -3480,7 +3573,7 @@ impl TheJournalReader {
         // its last. A question an older release sent is answered as before.
         let held = subject.as_ref().and_then(|subject| subject.job.clone());
         if let Some(held) = held.filter(|held| self.messages.store.the_jobs_message_of(held).is_some()) {
-            let text = smoozy_telegram::job_messages::the_answer_was_applied(&self.server, &label, answer, frames_held);
+            let text = smoozy_telegram::job_messages::the_answer_was_applied(&self.server, &label, waits_for, answer, frames_held);
             return self.once(event, "the answer applied", |reader| {
                 reader.told_in_place_or_sent(Some(&held), text, answer == TheAnswer::GoOn)
             });

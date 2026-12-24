@@ -37,3 +37,5 @@
 
 2026-10-27 — Codex Sol 6.1 high (gpt-6.1-sol) — Applied the wave 7b privacy fixes.
 2026-12-21 — GPT-6 (Codex) — Keys covers selection, generation and removal from the app. No automatic discovery or key-file deletion.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent) — Server Setup's scope: a dated line that add-ons are parked. No auditor has seen it.

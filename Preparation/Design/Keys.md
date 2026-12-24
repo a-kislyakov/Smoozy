@@ -136,7 +136,7 @@
 
 **A dialog, and the provider suggestion is the first thing in it.** The [spec](../Specs/Keys.md) asks Design to make that suggestion prominent, and the reason is worth the room: a key is made for a provider once and used for every machine rented there, so the name is the only thing that later says which key belongs where. A user who names it after their computer will pick blind in the Add Server dialog months later.
 
-**So the name field leads, and the line under it is the suggestion rather than a rule.** *Use your provider's name.* The field is pre-filled with the default the spec describes, and the suggestion sits beneath as a sentence the user can ignore — which they can, since anything they type is accepted and the default stands if they leave it alone.
+**So the name field leads, and the suggestion is in it.** It opens empty with *Your provider's name* in grey, which goes as the user types. Left empty, the key is called *smoozy*. *Changed 2026-12-23, Creator-stated: the suggestion was a line under the field, and the field was to open filled in. No auditor has seen it.*
 
 **A passphrase is one optional field, not a section.** It is a real choice and a short one. **On Windows the New key box draws no passphrase field**: the Windows limit's sentence stands in its place, so the limit is read before *Create*, not after. *(Added 2026-11-11, the four questions, scout 2.13: the field was offered and the key then refused. No auditor has seen it.)*
 
@@ -174,7 +174,7 @@
 
 ## Taking a key away
 
-Every key offers **Remove from Smoozy** in normal text after the divider. Its tooltip explains that the files stay on the computer. Delete and Backspace on a focused key use this same action. When no server uses the key, remove it directly. Otherwise name the servers that will need a key to reconnect or say that the check failed. Confirm removal only after this warning. Keep the files, forget any saved passphrase and leave open connections alone. Report a failed removal separately from a saved passphrase that could not be cleared.
+Every key offers **Remove from Smoozy** in normal text after the divider. Its tooltip explains that the files stay on the computer. Delete and Backspace on a focused key use this same action. When no server uses the key, remove it directly. Otherwise name the servers that will need a key to reconnect or say that the check failed. Confirm removal only after this warning; the box's **Remove** is red *(2026-12-22, the build runner's ruling that every box's removing button is; no auditor has seen it)*. Keep the files, forget any saved passphrase and leave open connections alone. Report a failed removal separately from a saved passphrase that could not be cleared.
 
 ## Opened from a server dialog
 
@@ -216,8 +216,8 @@ Creator-stated, 2026-12-06, the All servers redesign ([Servers](Servers.md#the-a
 
 **A key is one line on the Servers grid**: a small key mark and the key's name | how many servers use it | the short fingerprint with the copy icon straight after it | **Add server**, as wide as the connect control | **⋯**.
 
-- The name falls back to the key's path where it has none, as before.
-- The count reads *3 servers*, *1 server*, or *Not used yet* in the grey; the dash where the saved servers could not be read. Holding the pointer over it outlines those servers in the list above with the outline a server's open menu gives it.
+- **The name is the key file's name, on one line, in the ordinary weight of a name.** One too long for its column ends in an ellipsis and shows whole on hover. The path is in **⋯ → Details**, never in the row. *Changed 2026-12-23, Creator-stated: a key with no name drew its path over five lines, as a link. No auditor has seen it.*
+- The count reads *3 servers*, *1 server*, or *Not used yet* in the grey; the dash where the saved servers could not be read. Holding the pointer over it outlines those servers in the list above with the outline a server's open menu gives it. The count changes as soon as a server is added, removed or given another key. *Added 2026-12-22, from the Creator's report. No auditor has seen it.*
 - The short fingerprint is the first eight characters after the hash's name, more only where two keys on the list start the same way. Copy and **Add server** show when they did before.
 - **⋯** holds what it held: Details with the full fingerprint, the path and the servers named; the maintenance acts and Remove from Smoozy. Its menu floats over the list rather than inside a scrolling area, stays inside the window, and shifts nothing beside it. *Added 2026-12-06, Creator-stated, fresh test copy note 4. No auditor has seen it.*
 - A key being checked shows its mark in the button column, where **Add server** will appear. An unusable key keeps its one-line shape: its reason sits in the third column in place of the short fingerprint (with any second sentence directly under it; the full fingerprint stays in **⋯ → Details**), and **Locate…** takes the button column. *Changed 2026-12-06, Creator-approved Option B. No auditor has seen it.*

@@ -39,3 +39,7 @@
 2026-11-11 — Claude Opus 5.5 (Claude Code subagent), builder on `Audits/Build/The four questions/Brief — batch 3, words a user can't act on.md`, outside any round — The amber ending is named *interrupted*, not *abandoned* (scout 3.24). No value changed. No auditor has seen it.
 
 2026-11-18 — Claude Opus 5.5, builder — note 11 on the 0.4.0 test copy: `--ok` also paints an upload's bar in Files, beside a download's `--accent-fill`. Creator-stated.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — Transfer bar colours, the red button's reach, state marks and the 740 floor corrected.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — *Interrupted* for *abandoned*. No auditor has seen it.
+
+2026-12-23 — Claude Opus 5.6 (Claude Code), runner — The icons redrawn, and Settings a pair of sliders. No auditor has seen it.

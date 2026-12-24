@@ -288,7 +288,6 @@ mod tests {
                 read_from: ReadFrom::PrivateFile,
             }),
             name.and_then(Name::what_the_user_typed),
-            false,
         )
         .expect("a row");
         if holding {

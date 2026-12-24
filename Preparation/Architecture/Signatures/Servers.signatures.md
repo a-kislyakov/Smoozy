@@ -126,3 +126,6 @@
 
 2026-12-06 — Claude Opus 5.5 (Claude Code), builder — P16c on the redesigned All servers.
 2026-12-21 — GPT-6 (Codex) — The server picker reads saved keys only. Reconnection still matches by fingerprint.
+
+2026-12-22 — Claude Opus 5.6 (Claude Code subagent), builder — after Q17, one warning for each break. No auditor has seen it.
+2026-12-23 — Claude Opus 5.6 (Claude Code subagent), builder — W41 to W42 withdrawn; W19b named Remove all servers.

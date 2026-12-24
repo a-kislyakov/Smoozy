@@ -40,7 +40,7 @@
       "App/",
       "Preparation/"
     ],
-    "match": "\\/Volumes\\/(?:|<name>|…|Archive|Assets|Backup|Blender|Lib|More|NAS|NoSuchShare|Old|Old Projects|Other|Renders|SAMSUNG T7|SMOOZYTINY|Studio|T|Team|Tex Drive|Textures|U|Work|Work — renders|stick|unplugged|work)",
+    "match": "\\/Volumes\\/(?:|<name>|…|Archive|Assets|Backup|Blender|Drive|Lib|More|NAS|NoSuchShare|Old|Old Projects|Other|Renders|SAMSUNG T7|SMOOZYTINY|Studio|T|Team|Tex Drive|Textures|U|Work|Work — renders|stick|unplugged|work)",
     "reason": "Invented external-drive fixture paths in App tests, the Design mockup, and Blender Research mount tests."
   },
   {
